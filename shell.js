@@ -46,8 +46,7 @@
     ['reports.html', 'التقارير', 'chart', 'perm_view_reports', 'المالية', ['customers.html']],
     ['settings.html', 'الإعدادات', 'gear', 'perm_system_config', 'النظام', ['forms.html', 'activity_logs.html']],
     ['settings.html#health', 'فحص النظام', 'shield', 'perm_system_config', 'النظام'],
-    ['users.html', 'المستخدمين', 'lock', 'perm_users', 'النظام'],
-    ['add_order.html', 'أوردر جديد', 'cart', 'perm_add_order', 'التشغيل']
+    ['users.html', 'المستخدمين', 'lock', 'perm_users', 'النظام']
   ];
 
   function currentUser() {

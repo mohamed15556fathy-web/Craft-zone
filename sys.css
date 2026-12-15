@@ -399,3 +399,10 @@ body.cz-has-side > .side{position:fixed;inset-inline-end:0;top:0;bottom:0;width:
   .page{padding:12px 10px 90px}
   .strip{grid-template-columns:1fr}
 }
+
+/* icons injected by shell.js */
+[data-ic]{display:inline-flex;align-items:center;justify-content:center;flex:none}
+[data-ic] svg{width:18px;height:18px;stroke-width:1.7}
+.btn [data-ic] svg,.iconbtn [data-ic] svg{width:16px;height:16px}
+.side .ni [data-ic]{color:#7f96b0}
+.side .ni.on [data-ic]{color:var(--gold)}
