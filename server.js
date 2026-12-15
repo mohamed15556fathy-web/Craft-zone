@@ -10,6 +10,7 @@ const archiver = require('archiver');
 const unzipper = require('unzipper');
 const ACCOUNTING_RULES = require('./lib/accounting_rules');
 const FORM_RULES = require('./lib/form_rules');
+const ORDER_PRICING = require('./lib/order_pricing');
 
 function stripWrappingQuotes(value = '') {
   const text = String(value || '').trim();
@@ -1600,6 +1601,11 @@ async function getCashSummary({ from='', to='' } = {}) {
     safeQuery(failures, 'رأس مال الشركاء', getAsync(`SELECT COALESCE(SUM(delta),0) total FROM partner_capital_ledger WHERE 1=1${partnerDrawsFilter.sql.replace(/withdrawal_date/g, 'entry_date')}`, partnerDrawsFilter.params), ZERO_TOTAL)
   ]);
   if (failures.length) console.error('cash-summary partial failures:', failures);
+  // رأس المال الافتتاحي (v10.7): كان بيتحفظ في الإعدادات ومش مقروء في أي حساب،
+  // فكان ضبطه مالوش أي أثر. بقى بند ظاهر لوحده في السيولة. القيمة الافتراضية
+  // صفر، فمفيش أي رقم بيتحرك لحد ما يحط قيمة بنفسه.
+  const openingCapitalRow = await getAsync(`SELECT opening_capital FROM capital_settings WHERE id=1`).catch(() => null);
+  const openingCapital = roundMoney(Math.max(0, num(openingCapitalRow?.opening_capital)));
   const paidCostMap = {};
   for (const row of (ordersForCashCosts || [])) paidCostMap[String(row.order_cost_field || '').trim()] = roundMoney(num(row.total));
 
@@ -1628,7 +1634,7 @@ async function getCashSummary({ from='', to='' } = {}) {
   const totalPartnerCapitalOut = roundMoney(Math.max(0, -partnerCapitalNet));
   const totalInflows = roundMoney(totalSalesPaid + totalReceivablesCollected + totalPartnerCapitalIn);
   const totalOutflows = roundMoney(totalPurchases + totalExpenses + totalOperationalPaid + totalDebtPaid + totalPartnerDraws + totalFixedAssetPurchases + totalPartnerCapitalOut);
-  const currentCash = roundMoney(totalAdjustments + totalManualAdminCash + totalInflows - totalOutflows);
+  const currentCash = roundMoney(openingCapital + totalAdjustments + totalManualAdminCash + totalInflows - totalOutflows);
   const totalAssets = roundMoney(
     currentCash +
     inventory.totalInventoryValue +
@@ -1642,7 +1648,7 @@ async function getCashSummary({ from='', to='' } = {}) {
   const netAssets = roundMoney(totalAssets - num(businessAssets.totalLiabilities));
 
   return {
-    openingCapital: 0,
+    openingCapital,
     currentCapital: currentCash,
     currentCash,
     totalPurchases,
@@ -2911,6 +2917,58 @@ function distributeSharedOrderFinancials(items=[], groupTotal=0, groupPaid=0, gr
       remaining_amount: paymentState.remaining_amount,
       paymentType: paymentState.paymentType
     };
+  });
+}
+
+// توزيع إجمالي الأوردر والعربون على أصنافه (v10.7).
+// الأعمدة الأصلية (total_price / paid_amount / remaining_amount) بتفضل زي ما هي
+// بالظبط: الإجمالي على أول صنف وصفر على الباقي، وبكده كل مجاميع النظام - المبيعات،
+// المتبقي، مدفوع الأوردرات، كشف العميل - تفضل مطابقة بالقرش. التوزيع بيتحفظ في
+// أعمدة مستقلة (alloc_*) وتقرأ منها شاشات الصنف الواحد. الأوردرات القديمة الأعمدة
+// دي فيها NULL، فبتفضل معروضة بنفس طريقتها القديمة بدون أي إعادة حساب.
+async function applyGroupItemAllocations({ orderIds = [], weights = [], groupTotal = null, groupPaid = null, status = '' } = {}) {
+  const ids = (Array.isArray(orderIds) ? orderIds : []).map((id) => num(id)).filter(Boolean);
+  if (!ids.length) return [];
+  const rows = await allAsync(`SELECT * FROM orders WHERE id IN (${ids.map(() => '?').join(',')}) ORDER BY item_no ASC, id ASC`, ids);
+  if (!rows.length) return [];
+  const total = (groupTotal === null || groupTotal === undefined)
+    ? roundMoney(rows.reduce((sum, row) => sum + num(row.total_price), 0))
+    : roundMoney(Math.max(0, num(groupTotal)));
+  const paid = (groupPaid === null || groupPaid === undefined)
+    ? roundMoney(rows.reduce((sum, row) => sum + num(row.paid_amount), 0))
+    : roundMoney(Math.max(0, num(groupPaid)));
+  const rowStatus = String(status || rows[0].status || '').trim();
+  const useWeights = rows.map((row, index) => {
+    const fromCaller = Array.isArray(weights) ? num(weights[index]) : 0;
+    if (fromCaller > 0) return fromCaller;
+    const stored = num(row.alloc_total_price);
+    if (stored > 0) return stored;
+    return Math.max(0, num(row.total_price));
+  });
+  const shares = ORDER_PRICING.itemAllocations({ weights: useWeights, groupTotal: total, groupPaid: paid, status: rowStatus });
+  for (let index = 0; index < rows.length; index += 1) {
+    const share = shares[index] || { total: 0, paid: 0, remaining: 0 };
+    await runAsync(`UPDATE orders SET alloc_total_price=?, alloc_paid_amount=?, alloc_remaining_amount=? WHERE id=?`, [share.total, share.paid, share.remaining, num(rows[index].id)]);
+  }
+  return shares;
+}
+
+// إعادة توزيع إجمالي وعربون الأوردر على أصنافه بعد أي تعديل أو تغيير حالة.
+async function refreshOrderAllocationsForOrder(orderId, status = '') {
+  const order = await getAsync(`SELECT * FROM orders WHERE id=?`, [num(orderId)]);
+  if (!order) return [];
+  const groupCode = String(order.group_code || '').trim();
+  const rows = groupCode
+    ? await allAsync(`SELECT id FROM orders WHERE TRIM(COALESCE(group_code,''))=? ORDER BY item_no ASC, id ASC`, [groupCode])
+    : [{ id: num(order.id) }];
+  const ids = rows.map((row) => num(row.id)).filter(Boolean);
+  if (!ids.length) return [];
+  const totals = await getAsync(`SELECT COALESCE(SUM(total_price),0) total, COALESCE(SUM(paid_amount),0) paid FROM orders WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
+  return await applyGroupItemAllocations({
+    orderIds: ids,
+    groupTotal: num(totals?.total),
+    groupPaid: num(totals?.paid),
+    status: status || order.status
   });
 }
 function resolveBostaSelectedCityRow(cities=[], cityToken='', cityLabel='') {
@@ -4486,6 +4544,7 @@ async function ensureSchema({ force = false } = {}) {
     ['bag_returned_to_stock', 'INTEGER DEFAULT 0'],['ready_stock_deducted', 'INTEGER DEFAULT 0'],
     ['paper_cut_done', 'INTEGER DEFAULT 0'],['last_cut_layout', "TEXT DEFAULT 'pieceByPiece'"],['last_cut_paper_label', 'TEXT'],['last_cut_paper_id', 'INTEGER DEFAULT 0'],['last_cut_allocations', "TEXT DEFAULT ''"],
     ['priority', "TEXT DEFAULT 'عادي'"],['due_date', 'TEXT'],['notes', "TEXT DEFAULT ''"],['shipping_cost', 'REAL DEFAULT 0'],['previous_shipping_cost', 'REAL DEFAULT 0'],['reship_count', 'INTEGER DEFAULT 0'],['reship_carrier', "TEXT DEFAULT ''"],['reshipped_at', 'TEXT'],['reship_notes', "TEXT DEFAULT ''"],['group_code', "TEXT DEFAULT ''"],['item_no', 'INTEGER DEFAULT 1'],['item_count', 'INTEGER DEFAULT 1'],
+    ['alloc_total_price', 'REAL'],['alloc_paid_amount', 'REAL'],['alloc_remaining_amount', 'REAL'],
     ['order_scope', "TEXT DEFAULT 'customer'"],['trader_id', 'INTEGER DEFAULT 0'],['trader_batch_id', 'INTEGER DEFAULT 0'],['trader_name', "TEXT DEFAULT ''"],['trader_batch_name', "TEXT DEFAULT ''"],
     ['bosta_delivery_id', "TEXT DEFAULT ''"],['bosta_tracking_number', "TEXT DEFAULT ''"],['bosta_status', "TEXT DEFAULT ''"],['bosta_sent_at', 'TEXT'],['bosta_city_code', "TEXT DEFAULT ''"],['bosta_city_label', "TEXT DEFAULT ''"],['bosta_zone', "TEXT DEFAULT ''"],['bosta_zone_code', "TEXT DEFAULT ''"],['bosta_zone_label', "TEXT DEFAULT ''"],['bosta_district', "TEXT DEFAULT ''"],['bosta_building_number', "TEXT DEFAULT ''"],['bosta_floor', "TEXT DEFAULT ''"],['bosta_apartment', "TEXT DEFAULT ''"],['bosta_second_line', "TEXT DEFAULT ''"],['bosta_receiver_name', "TEXT DEFAULT ''"],['bosta_receiver_phone', "TEXT DEFAULT ''"],['bosta_receiver_email', "TEXT DEFAULT ''"],['bosta_business_reference', "TEXT DEFAULT ''"],['bosta_package_type', "TEXT DEFAULT 'Parcel'"],['bosta_package_description', "TEXT DEFAULT ''"],['bosta_product_value', 'REAL DEFAULT 0'],['bosta_allow_open', 'INTEGER DEFAULT 0'],['bosta_shipping_fee', 'REAL DEFAULT 0'],['bosta_raw_shipping_fee', 'REAL DEFAULT 0'],['bosta_open_package_fees', 'REAL DEFAULT 0'],['bosta_material_fee', 'REAL DEFAULT 0'],['bosta_extra_cod_fee', 'REAL DEFAULT 0'],['bosta_expedite_fee', 'REAL DEFAULT 0'],['bosta_vat_rate', 'REAL DEFAULT 0'],['bosta_vat_amount', 'REAL DEFAULT 0'],['bosta_price_before_vat', 'REAL DEFAULT 0'],['bosta_price_after_vat', 'REAL DEFAULT 0'],['bosta_estimate_source', "TEXT DEFAULT ''"],['bosta_estimated_fees', 'REAL DEFAULT 0'],['bosta_insurance_fees', 'REAL DEFAULT 0'],['bosta_estimated_fees_text', "TEXT DEFAULT ''"],['bosta_cod', 'REAL DEFAULT 0'],['bosta_notes', "TEXT DEFAULT ''"],['bosta_last_response', "TEXT DEFAULT ''"]
   ]) await addColumnIfMissing('orders', name, def);
@@ -5680,6 +5739,19 @@ async function refreshOrderPaymentSummary(orderId, userName='system') {
   await runAsync(`UPDATE orders SET paid_amount=?, remaining_amount=?, paymentType=? WHERE id=?`, [paid, remaining, paymentType, order.id]);
   const refreshed = await getAsync(`SELECT * FROM orders WHERE id=?`, [order.id]);
   await syncSaleForOrder(refreshed, userName);
+  const groupCode = String(order.group_code || '').trim();
+  if (groupCode) {
+    const groupRows = await allAsync(`SELECT id FROM orders WHERE TRIM(COALESCE(group_code,''))=? ORDER BY item_no ASC, id ASC`, [groupCode]);
+    if (groupRows.length > 1) {
+      const groupTotals = await getAsync(`SELECT COALESCE(SUM(total_price),0) total, COALESCE(SUM(paid_amount),0) paid FROM orders WHERE TRIM(COALESCE(group_code,''))=?`, [groupCode]);
+      await applyGroupItemAllocations({
+        orderIds: groupRows.map((row) => num(row.id)),
+        groupTotal: num(groupTotals?.total),
+        groupPaid: num(groupTotals?.paid),
+        status: refreshed.status
+      });
+    }
+  }
   return refreshed;
 }
 
@@ -5723,6 +5795,7 @@ async function applyWholeGroupFinancials(orderId, { total = 0, paid = 0, payment
   for (const refreshed of refreshedRows) {
     await syncSaleForOrder(refreshed, createdBy);
   }
+  await refreshOrderAllocationsForOrder(num(primary.id), createdBy);
   return true;
 }
 
@@ -11188,6 +11261,54 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
       has_stretch: (String(item.has_stretch ?? b.has_stretch ?? '') === '1' || num(item.has_stretch ?? b.has_stretch) === 1) ? 1 : 0,
       item_no: idx + 1
     }));
+    // تسعير السيرفر (v10.7): بنعيد حساب سعر كل صنف بنفس قواعد الشاشة.
+    // - من المخزن الجاهز: سعر بيع الشنطة × الكمية (+ زيادة سلك سكرين)، بنفس مطابقة
+    //   المقاس واللون واليد اللي الصفحة بتستخدمها بالظبط.
+    // - مخصص: تكلفته + هامش الربح، لو الشاشة بعتت الهامش.
+    // الفرق أكبر من قرش = بنحفظ رقم السيرفر ونسجل تنبيه في فحص النظام.
+    // لو المستخدم كتب السعر بإيده (price_manual=1) بنسيب رقمه زي ما هو ونسجل فقط.
+    const priceMismatches = [];
+    for (const item of items) {
+      const submitted = roundMoney(Math.max(0, num(item.total_price)));
+      const manual = String(item.price_manual ?? b.price_manual ?? '').trim() === '1';
+      let expected = null;
+      let source = '';
+      if (num(item.useReadyStock) === 1 && num(item.qty) > 0) {
+        const exactBag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? ORDER BY id DESC LIMIT 1`, [num(item.l), num(item.w), num(item.g), String(item.color || '').trim(), String(item.handle || '').trim()]);
+        if (exactBag && num(exactBag.sell_price) > 0) {
+          expected = ORDER_PRICING.readyStockTotal({
+            sellPrice: num(exactBag.sell_price),
+            qty: num(item.qty),
+            printType: item.printType,
+            silkExtraPerUnit: getCachedNumberSetting('silk_ready_stock_extra_unit', 5, 0)
+          });
+          source = 'ready_stock';
+        }
+      } else if (String(item.profit_margin ?? b.profit_margin ?? '').trim() !== '' && num(item.qty) > 0) {
+        expected = ORDER_PRICING.customPricing({
+          costParts: item,
+          marginPct: num(item.profit_margin ?? b.profit_margin),
+          qty: num(item.qty)
+        }).totalPrice;
+        source = 'custom';
+      }
+      if (expected === null) continue;
+      if (!ORDER_PRICING.differs(submitted, expected)) continue;
+      priceMismatches.push({ item_no: num(item.item_no), submitted, expected, source, manual });
+      if (!manual) item.total_price = expected;
+    }
+    if (priceMismatches.length) {
+      const details = priceMismatches.map((m) => `صنف ${m.item_no}: ${m.submitted.toFixed(2)} → ${m.expected.toFixed(2)} (${m.source === 'ready_stock' ? 'مخزن جاهز' : 'مخصص'}${m.manual ? ' - سعر مكتوب بإيد المستخدم ولم يتغير' : ''})`).join(' | ');
+      await writeSystemHealthCheck(
+        'order_price_mismatch',
+        priceMismatches.some((m) => !m.manual) ? 'error' : 'info',
+        `فرق بين سعر الشاشة وسعر السيرفر عند حفظ أوردر - ${details}`,
+        { mismatches: priceMismatches, customer: String(b.custName || '').trim() },
+        req.user.full_name || req.user.username
+      );
+    }
+    // سعر كل صنف لوحده قبل أي توزيع - هو الوزن اللي بيتوزع عليه إجمالي المجموعة.
+    const itemOwnTotals = items.map((item) => Math.max(0, num(item.total_price)));
     const selectedCustomerId = num(b.selected_customer_id, 0);
     const selectedCustomerGovernorate = String(b.customer_governorate || '').trim();
     const selectedCustomerZone = String(b.customer_zone || '').trim();
@@ -11312,6 +11433,13 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
           }
         }
       }
+      await applyGroupItemAllocations({
+        orderIds: createdIds,
+        weights: itemOwnTotals,
+        groupTotal: items.reduce((sum, item) => sum + num(item.total_price), 0),
+        groupPaid: items.reduce((sum, item) => sum + num(item.paid_amount), 0),
+        status: 'أوردر جديد'
+      });
       await runAsync('COMMIT');
     } catch (err) {
       await runAsync('ROLLBACK');
@@ -11492,6 +11620,7 @@ app.post('/update-status', authRequired, requirePerm('perm_change_status'), asyn
       ]
     });
     if(String(before.store_ref||'').trim()){const ref=String(before.store_ref||'').trim();await runAsync(`UPDATE orders SET store_synced_at=NULL,store_synced_status='',store_synced_paid=-1,store_synced_total=-1 WHERE TRIM(COALESCE(store_ref,''))=?`,[ref]).catch(()=>{});await pushStoreRefSnapshot(ref).catch(()=>{});}
+    await refreshOrderAllocationsForOrder(num(id), status).catch(() => {});
     res.json({ success: true, paymentType, paid_amount: paid, remaining_amount: remaining });
   } catch (e) { res.status(num(e?.statusCode, 500)).json({ error: e.message, code: e.code || '' }); }
 });
@@ -11827,6 +11956,7 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
         touch_refs: orderTouchRefs([num(b.id)])
       });
       await runAsync('COMMIT');
+      await refreshOrderAllocationsForOrder(num(b.id)).catch(() => {});
       const editedRef=String(before.store_ref||'').trim();
       if(editedRef){
         await runAsync(`UPDATE orders SET store_synced_at=NULL, store_synced_status='', store_synced_paid=-1, store_synced_total=-1 WHERE TRIM(COALESCE(store_ref,''))=?`,[editedRef]).catch(()=>{});
@@ -14462,7 +14592,7 @@ app.get('/orders-material-margin', authRequired, async (req, res) => {
     let totals = { material_cost: 0, material_charge: 0, material_margin: 0 };
     for (const row of paperRows) {
       const margin = await getOrderMaterialMargin(num(row.order_id));
-      const order = await getAsync(`SELECT id,custName,orderDate,status,total_price FROM orders WHERE id=?`, [num(row.order_id)]).catch(() => null);
+      const order = await getAsync(`SELECT id,custName,orderDate,status,COALESCE(alloc_total_price,total_price) total_price FROM orders WHERE id=?`, [num(row.order_id)]).catch(() => null);
       totals.material_cost = roundMoney(totals.material_cost + margin.material_cost);
       totals.material_charge = roundMoney(totals.material_charge + margin.material_charge);
       totals.material_margin = roundMoney(totals.material_margin + margin.material_margin);
@@ -15352,7 +15482,9 @@ app.get('/partners-dashboard-data', authRequired, requireAnyPerm('perm_view_part
     if (from) { settlementWhere.push(`COALESCE(period_to,period_from,'')>=?`); settlementParams.push(from); }
     if (to) { settlementWhere.push(`COALESCE(period_from,period_to,'')<=?`); settlementParams.push(to); }
     const settlementSql = settlementWhere.length ? ` WHERE ${settlementWhere.join(' AND ')}` : '';
-    const [partners, withdrawals, fundRows, expenses, capitalRows, settlements, salesTotals, capitalBalanceRows] = await Promise.all([
+    const [generalExpensesRow, partners, withdrawals, fundRows, expenses, capitalRows, settlements, salesTotals, capitalBalanceRows] = await Promise.all([
+      // نفس تعريف لوحة التحكم للمصاريف العامة، علشان نصيب الشريك يتحسب من نفس الربح.
+      getAsync(`SELECT COALESCE(SUM(amount),0) total FROM expenses WHERE COALESCE(linked_to_order,0)=0 AND COALESCE(source_type,'')<>'production_order'${expenseFilter.sql}`, expenseFilter.params),
       getFinancialPartners({ includeInactive: hasPerm(req.user, 'perm_manage_financial_partners') }),
       allAsync(`SELECT * FROM partner_withdrawals WHERE 1=1${withdrawalFilter.sql} ORDER BY withdrawal_date DESC, id DESC`, withdrawalFilter.params),
       allAsync(`SELECT * FROM partner_fund_ledger WHERE 1=1${fundFilter.sql} ORDER BY entry_date DESC, id DESC`, fundFilter.params),
@@ -15373,6 +15505,8 @@ app.get('/partners-dashboard-data', authRequired, requireAnyPerm('perm_view_part
     const partnerByName = Object.fromEntries(partners.map(p => [partnerNameKey(p.name), p]));
     const capitalBalanceByName = Object.fromEntries((capitalBalanceRows || []).map(r => [partnerNameKey(r.partner_name), roundMoney(num(r.capital_balance))]));
     const totalProfit = roundMoney(num(salesTotals?.net_profit));
+    const generalExpenses = roundMoney(num(generalExpensesRow?.total));
+    const profitAfterExpenses = roundMoney(totalProfit - generalExpenses);
     const summary = names.map(name => {
       const key = partnerNameKey(name);
       const partner = partnerByName[key] || { name, share_percent: 0 };
@@ -15392,8 +15526,13 @@ app.get('/partners-dashboard-data', authRequired, requireAnyPerm('perm_view_part
       const capitalAdded = roundMoney(pCapitalRows.filter(r=>num(r.delta)>0).reduce((a,r)=>a+num(r.delta),0));
       const capitalWithdrawn = roundMoney(pCapitalRows.filter(r=>num(r.delta)<0).reduce((a,r)=>a+Math.abs(num(r.delta)),0));
       const capitalBalance = roundMoney(capitalBalanceByName[key] || 0);
+      // نصيب الشريك بالطريقة القديمة (ربح المبيعات بدون مصاريف عامة) وبالطريقة
+      // الجديدة (نفس ربح لوحة التحكم بعد المصاريف). الاتنين بيتعرضوا جنب بعض
+      // للقراءة فقط، والافتراضي لسه القديم لحد ما يتقرر غير كده.
       const profitShare = partnerType === 'murabaha' ? roundMoney(capitalBalance * profitRatePercent / 100) : roundMoney(totalProfit * sharePercent / 100);
+      const profitShareAfterExpenses = partnerType === 'murabaha' ? profitShare : roundMoney(profitAfterExpenses * sharePercent / 100);
       const finalAmount = roundMoney(profitShare - withdrawalsTotal);
+      const finalAmountAfterExpenses = roundMoney(profitShareAfterExpenses - withdrawalsTotal);
       const lastCandidates = [
         ...pWithdrawals.map(r => ({ date: r.withdrawal_date, type: 'سحب شريك', amount: -num(r.amount) })),
         ...pFundRows.map(r => ({ date: r.entry_date, type: r.entry_kind || 'حركة عهدة', amount: num(r.delta) })),
@@ -15401,12 +15540,16 @@ app.get('/partners-dashboard-data', authRequired, requireAnyPerm('perm_view_part
         ...pCapitalRows.map(r => ({ date: r.entry_date, type: r.entry_kind === 'sub' ? 'استرداد رأس مال' : 'إضافة رأس مال', amount: num(r.delta) })),
         ...pSettlements.map(r => ({ date: r.period_to || r.period_from, type: 'تسوية شراكة', amount: num(r.final_amount) }))
       ].filter(r => String(r.date || '').trim()).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))[0] || null;
-      return { name, partner_type: partnerType, share_percent: sharePercent, profit_rate_percent: profitRatePercent, profit_share: profitShare, final_amount: finalAmount, withdrawals_total: withdrawalsTotal, fund_received: received, fund_spent: spent, fund_balance: balance, custody_expenses_total: expensesTotal, capital_added: capitalAdded, capital_withdrawn: capitalWithdrawn, capital_balance: capitalBalance, movements_count: pWithdrawals.length + pFundRows.length + pExpenses.length + pCapitalRows.length + pSettlements.length, last_activity: lastCandidates };
+      return { name, partner_type: partnerType, share_percent: sharePercent, profit_rate_percent: profitRatePercent, profit_share: profitShare, final_amount: finalAmount, profit_share_after_expenses: profitShareAfterExpenses, final_amount_after_expenses: finalAmountAfterExpenses, withdrawals_total: withdrawalsTotal, fund_received: received, fund_spent: spent, fund_balance: balance, custody_expenses_total: expensesTotal, capital_added: capitalAdded, capital_withdrawn: capitalWithdrawn, capital_balance: capitalBalance, movements_count: pWithdrawals.length + pFundRows.length + pExpenses.length + pCapitalRows.length + pSettlements.length, last_activity: lastCandidates };
     });
     const totals = {
       total_sale: roundMoney(num(salesTotals?.total_sale)),
       total_cost: roundMoney(num(salesTotals?.total_cost)),
       net_profit: totalProfit,
+      general_expenses: generalExpenses,
+      net_profit_after_expenses: profitAfterExpenses,
+      profit_shares_after_expenses_total: roundMoney(summary.reduce((a,r)=>a+num(r.profit_share_after_expenses),0)),
+      final_amount_after_expenses_total: roundMoney(summary.reduce((a,r)=>a+num(r.final_amount_after_expenses),0)),
       paid_amount: roundMoney(num(salesTotals?.paid_amount)),
       remaining_amount: roundMoney(num(salesTotals?.remaining_amount)),
       orders_count: num(salesTotals?.orders_count),

@@ -1,7 +1,7 @@
 {
   "name": "bag-orders-system",
-  "version": "10.6.0",
-  "description": "Order and inventory system with two-way store sync, unified CZ order codes, branded login (phone/username/email), quick link to the sales-site settings, and a configurable mobile app download link.",
+  "version": "10.7.0",
+  "description": "Order and inventory system with server-side order pricing, per-item allocation of order totals, opening capital in cash summary, partner profit comparison after general expenses, two-way store sync, unified CZ order codes, branded login, quick link to the sales-site settings, and a configurable mobile app download link.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -197,7 +197,8 @@ table{width:100%;border-collapse:collapse;min-width:760px}th,td{padding:10px;bor
       <div class="actions"><button class="filled" onclick="closeSettlement()">قفل/تحديث تسوية الفترة المعروضة</button><button onclick="printPage()">طباعة</button></div>
     </div>
     <h3 class="mini-title">نصيب الربح الحالي قبل القفل</h3>
-    <div class="table-wrap"><table><thead><tr><th>الشريك</th><th>النوع</th><th>نسبة الشراكة</th><th>نسبة المرابحة</th><th>طريقة الحساب</th><th>نصيبه/ربحه</th><th>سحوباته/مصروف له</th><th>النهائي</th><th>رأس المال</th><th>عهدة مفتوحة</th></tr></thead><tbody id="profitShareBody"></tbody></table></div>
+    <div class="note-box" id="profitRuleNote">مقارنة للقراءة فقط: «القاعدة القديمة» = صافي ربح المبيعات بدون المصاريف العامة. «بعد المصاريف» = نفس ربح لوحة التحكم بعد خصم المصاريف العامة. الحساب الافتراضي لسه على القاعدة القديمة لحد ما يتقرر غير كده.</div>
+    <div class="table-wrap"><table><thead><tr><th>الشريك</th><th>النوع</th><th>نسبة الشراكة</th><th>نسبة المرابحة</th><th>طريقة الحساب</th><th>نصيبه/ربحه (القاعدة القديمة)</th><th>نصيبه/ربحه بعد المصاريف العامة</th><th>النهائي (قديم)</th><th>النهائي بعد المصاريف</th><th>سحوباته/مصروف له</th><th>رأس المال</th><th>عهدة مفتوحة</th></tr></thead><tbody id="profitShareBody"></tbody></table></div>
     <h3 class="mini-title">التسويات المقفولة</h3>
     <div class="table-wrap"><table><thead><tr><th>الفترة</th><th>الشريك</th><th>النوع</th><th>نسبة الشراكة</th><th>نسبة المرابحة</th><th>صافي الربح</th><th>ربحه</th><th>مصروف له</th><th>النهائي</th><th>ملاحظة</th><th>بواسطة</th><th>تحكم</th></tr></thead><tbody id="settlementsBody"></tbody></table></div>
   </div>
@@ -341,7 +342,12 @@ function renderCapital(){
 }
 function renderProfitShares(){
   const rows=data.summary;
-  profitShareBody.innerHTML=rows.length?rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${typeTag(r.partner_type)}</td><td>${getPartnerType(r)==='murabaha'?'-':percent(r.share_percent)}</td><td>${getPartnerType(r)==='murabaha'?percent(r.profit_rate_percent):'-'}</td><td>${esc(calcLabel(r))}</td><td>${money(r.profit_share)}</td><td>${money(r.withdrawals_total)}</td><td>${signed(r.final_amount)}</td><td>${money(r.capital_balance)}</td><td>${money(r.fund_balance)}</td></tr>`).join(''):'<tr><td colspan="10">لا توجد بيانات</td></tr>';
+  profitShareBody.innerHTML=rows.length?rows.map(r=>`<tr><td>${esc(r.name)}</td><td>${typeTag(r.partner_type)}</td><td>${getPartnerType(r)==='murabaha'?'-':percent(r.share_percent)}</td><td>${getPartnerType(r)==='murabaha'?percent(r.profit_rate_percent):'-'}</td><td>${esc(calcLabel(r))}</td><td>${money(r.profit_share)}</td><td>${money(r.profit_share_after_expenses)}</td><td>${signed(r.final_amount)}</td><td>${signed(r.final_amount_after_expenses)}</td><td>${money(r.withdrawals_total)}</td><td>${money(r.capital_balance)}</td><td>${money(r.fund_balance)}</td></tr>`).join(''):'<tr><td colspan="12">لا توجد بيانات</td></tr>';
+  const ruleNote=document.getElementById('profitRuleNote');
+  if(ruleNote){
+    const t=data.totals||{};
+    ruleNote.innerHTML=`مقارنة للقراءة فقط — صافي ربح المبيعات: <b>${money(t.net_profit)}</b>، المصاريف العامة: <b>${money(t.general_expenses)}</b>، الربح بعد المصاريف: <b>${money(t.net_profit_after_expenses)}</b>. إجمالي أنصبة الشركاء: <b>${money(t.profit_shares_total)}</b> بالقاعدة القديمة و<b>${money(t.profit_shares_after_expenses_total)}</b> بعد المصاريف. الحساب الافتراضي لسه على القاعدة القديمة.`;
+  }
   settlementsBody.innerHTML=data.settlements.length?data.settlements.map(r=>`<tr><td>${esc(r.period_from||'')} → ${esc(r.period_to||'')}</td><td>${esc(r.partner_name||'-')}</td><td>${typeTag(r.partner_type)}</td><td>${getPartnerType(r)==='murabaha'?'-':percent(r.share_percent)}</td><td>${getPartnerType(r)==='murabaha'?percent(r.profit_rate_percent):'-'}</td><td>${money(r.total_profit)}</td><td>${money(r.profit_share)}</td><td>${money(r.withdrawals_total)}</td><td>${signed(r.final_amount)}</td><td>${esc(r.note||'-')}</td><td>${esc(r.created_by||'-')}</td><td>${canManageTransactions?`<button class="danger" onclick="deleteSettlement(${Number(r.id)})">حذف</button>`:'-'}</td></tr>`).join(''):'<tr><td colspan="12">لا توجد تسويات مقفولة لهذه الفترة</td></tr>';
 }
 function renderStatementDetail(){

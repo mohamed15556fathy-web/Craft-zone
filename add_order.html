@@ -768,6 +768,8 @@ function collectItems() {
       printType,
       colorSpecs,
       total_price: el(index, 'total_price').value,
+      // السعر اللي المستخدم كتبه بإيده بيتبعت للسيرفر علشان مايتغيرش.
+      price_manual: el(index, 'total_price').dataset.manual ? '1' : '0',
       paymentType: el(index, 'paymentType').value,
       paid_amount: el(index, 'paid_amount').value,
       paperGrammage: el(index, 'paperGrammage').value,

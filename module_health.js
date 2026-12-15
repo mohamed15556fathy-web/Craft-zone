@@ -357,6 +357,32 @@ function register(ctx) {
   /* ===================== 3) الفحص الشامل ===================== */
   let lastRunAt = null;
 
+  /* ===================== 1.b) فروق تسعير الأوردرات (v10.7) ===================== */
+  // السيرفر بيعيد حساب سعر كل أوردر جديد ويحفظ رقمه هو لو لقى فرق أكبر من قرش،
+  // وبيسجل الحالة في system_health_checks. قبل كده الجدول ده كان بيتكتب فيه
+  // ومحدش بيقراه، فالتنبيهات كانت بتضيع. دلوقتي بتظهر هنا في فحص النظام.
+  async function recordedPricingAlerts() {
+    const issues = [];
+    let rows = [];
+    try {
+      rows = await allAsync(
+        `SELECT id, check_key, severity, message, created_at FROM system_health_checks
+         WHERE check_key IN ('order_price_mismatch','order_overpayment')
+         ORDER BY id DESC LIMIT 20`
+      );
+    } catch (_) { return issues; }
+    for (const row of rows || []) {
+      const key = clean(row.check_key);
+      issues.push({
+        severity: clean(row.severity) === 'info' ? 'warn' : 'error',
+        title: key === 'order_overpayment' ? 'تحصيل أكبر من إجمالي الأوردر' : 'سعر أوردر اتحفظ بسعر مختلف عن الشاشة',
+        details: `${clean(row.message)} — ${clean(row.created_at)}`,
+        data: { module: 'core', repair_mode: 'manual', action_hint: 'راجع الأوردر في صفحة الأوردرات واتأكد من السعر والتكاليف قبل التحصيل.' }
+      });
+    }
+    return issues;
+  }
+
   async function runFullHealthCheck() {
     const buckets = [];
     const failed = [];
@@ -368,6 +394,7 @@ function register(ctx) {
 
     await collect('الأوردرات والحسابات', legacyHealthCheck);
     await collect('فحوصات عامة', coreExtraChecks);
+    await collect('فروق تسعير الأوردرات', recordedPricingAlerts);
     for (const [name, mod] of Object.entries(modules || {})) await collect(name, mod?.check);
 
     // مفتاح ثابت لكل مشكلة علشان نقدر نصلحها لوحدها ونتأكد إنها اتصلحت

@@ -353,6 +353,7 @@ async function showDetails(type) {
     detailsContent.innerHTML = detailsTable(
       ["البند", "القيمة"],
       [
+        ["رأس المال الافتتاحي", money(cashSummary.openingCapital)],
         ["السيولة الحالية", money(cashSummary.currentCash)],
         ["قيمة المخزون", money(cashSummary.totalInventoryValue)],
         ["إجمالي الموجودات", money(cashSummary.totalAssets)],
@@ -496,6 +497,10 @@ async function loadCash() {
     ? money(summary.totalOutflows)
     : "مخفي";
   const parts = [];
+  // رأس المال الافتتاحي بند ظاهر لوحده جوه السيولة، علشان لو الرقم اتغير يبان سببه.
+  if (canViewCurrentCashTotal && Number(summary.openingCapital || 0) > 0) {
+    parts.push(`رأس المال الافتتاحي: <b>${money(summary.openingCapital)}</b>`);
+  }
   if (canViewFinancialTotals) {
     parts.push(`مشتريات مدفوعة: <b>${money(summary.totalPurchases)}</b>`);
     parts.push(`مصاريف عامة: <b>${money(summary.totalExpenses)}</b>`);
