@@ -167,6 +167,8 @@
   }
 
   function fill() {
+    // حساب التاجر مالوش دعوة بواجهة الإدارة: أي صفحة إدارية ترجّعه لصفحته.
+    if (currentUser().role === 'trader' && !/trader\.html$/i.test(location.pathname)) { location.replace('trader.html'); return; }
     var side = document.querySelector('[data-shell="side"], .side');
     if (side && !side.getAttribute('data-filled')) {
       side.innerHTML = buildSide();

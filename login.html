@@ -169,7 +169,9 @@ body{
       }
       localStorage.setItem('token',data.token);
       localStorage.setItem('user',JSON.stringify(data.user));
-      location.href='index.html';
+      // التاجر بيدخل على صفحته هو، مش على واجهة الإدارة.
+      var dest=data.redirect||((data.user&&data.user.role==='trader')?'trader.html':'index.html');
+      location.href=dest;
     }catch(e){
       setBusy(false);
       showError('تعذر الاتصال بالسيرفر، جرّب تاني');

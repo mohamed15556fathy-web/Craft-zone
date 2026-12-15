@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="theme-color" content="#071a30">
+<title>احسب أوردر | Craft Zone</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon-64.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/favicon-180.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script id="auth-flicker-guard">(function(){try{if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script>
+<style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
+<link rel="stylesheet" href="sys.css?v=10.17">
+<script src="assets/theme-boot.js"></script>
+<link rel="stylesheet" href="assets/dark-theme.css?v=1">
+<style>
+/* بوابة التاجر: صفحة واحدة، بدون سايدبار الإدارة. */
+body.trader-page{background:var(--cream)}
+.tbar{background:linear-gradient(180deg,#081d35 0%,#071a30 60%,#061729 100%);color:#fff;display:flex;align-items:center;gap:12px;padding:0 22px;height:64px;position:sticky;top:0;z-index:20}
+.tbar .brand{display:flex;align-items:center;gap:10px}
+.tbar .brand img{height:28px}
+.tbar .brand .sub{display:block;font-size:9.5px;letter-spacing:.6px;color:#7f96b0;font-weight:800;padding-inline-start:2px}
+.tbar .sp{flex:1}
+.tbar .ib{width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;line-height:1}
+.tbar .ib:hover{background:rgba(255,255,255,.12)}
+.tbar .who{display:flex;align-items:center;gap:9px;padding-inline-start:12px;border-inline-start:1px solid rgba(255,255,255,.12)}
+.tbar .who .av{width:32px;height:32px;border-radius:9px;background:var(--gold);color:#2a1d07;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px}
+.tbar .who b{display:block;font-size:12.5px;line-height:1.2}
+.tbar .who span{font-size:10px;color:#7f96b0;font-weight:700}
+.tmain{max-width:1180px;margin:0 auto;padding:22px 22px 40px;display:flex;flex-direction:column;gap:16px}
+.tcols{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:14px;align-items:start}
+.frm{display:flex;flex-direction:column;gap:13px}
+.frm .f label{font-size:11.5px;font-weight:900;color:var(--ink2);display:block;margin-bottom:6px}
+.tin{width:100%;height:42px;border:1px solid var(--line);background:#fff;border-radius:11px;padding:0 12px;font-family:inherit;font-size:13px;font-weight:700;color:var(--ink);outline:none}
+.tin:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(213,154,56,.14)}
+select.tin{padding-inline-end:34px;cursor:pointer}
+.tin.num{direction:ltr;text-align:right;font-variant-numeric:tabular-nums;font-weight:900;font-size:15px}
+.addbtn{height:44px;justify-content:center;font-size:13.5px}
+.hintline{font-size:11.5px;color:var(--muted);font-weight:700;line-height:1.7}
+.credit{display:flex;align-items:center;gap:9px;background:var(--goldsoft);border:1px solid #efdfbe;border-radius:12px;padding:11px 13px;font-size:12px;font-weight:800;color:#8a6a2f}
+.credit b{margin-inline-start:auto;font-size:14px;font-weight:900;color:#7a5c26}
+.tblwrap{overflow-x:auto}
+.tblwrap table.tbl{min-width:520px}
+.tblwrap table.tbl tbody td,.tblwrap table.tbl thead th{text-align:center}
+.tblwrap table.tbl tbody td.r{text-align:right}
+.rm{border:0;background:transparent;color:var(--red);font-weight:900;cursor:pointer;font-size:15px;line-height:1;padding:4px}
+.empty{padding:30px 16px;text-align:center;color:var(--muted);font-weight:800;font-size:12.5px}
+.sum{display:flex;align-items:center;gap:12px;padding:14px 16px;border-top:1px solid var(--line2);background:#faf7f1}
+.sum .k{font-size:12.5px;font-weight:900;color:var(--ink2)}
+.sum .k small{display:block;font-size:10.5px;color:var(--muted);font-weight:700;margin-top:2px}
+.sum b{margin-inline-start:auto;font-size:23px;font-weight:900;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.sum b .cur{font-size:12px;font-weight:800;color:var(--muted);margin-inline-start:4px}
+.err{background:var(--redsoft);border:1px solid #eab9b4;color:#a5342c;border-radius:11px;padding:9px 12px;font-size:12px;font-weight:800;display:none}
+.err.on{display:block}
+html[data-theme="dark"] body.trader-page{background:var(--cream)}
+html[data-theme="dark"] .tbar{background:linear-gradient(180deg,#0a1c30 0%,#081625 100%)}
+html[data-theme="dark"] .tin{background:#14263a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] select.tin{background:#14263a;color:var(--ink)}
+html[data-theme="dark"] .btn-gold,html[data-theme="dark"] .btn-gold:hover{background:var(--gold)!important;border-color:var(--gold)!important;color:#2a1d07!important}
+html[data-theme="dark"] .btn-ghost{background:#16283c!important;border-color:var(--line)!important;color:var(--ink)!important}
+html[data-theme="dark"] .sum{background:#0e2033}
+html[data-theme="dark"] .credit{background:#2b2417;border-color:#4a3a1c;color:#e8b45c}
+html[data-theme="dark"] .credit b{color:#f0c67e}
+html[data-theme="dark"] .err{background:#2c1a19;border-color:#5a2b27;color:#f0a9a2}
+@media(max-width:900px){.tcols{grid-template-columns:1fr}}
+@media(max-width:640px){
+  .tblwrap table.tbl{min-width:0}
+  .tblwrap table.tbl thead{display:none}
+  .tblwrap table.tbl tbody tr{display:block;border:1px solid var(--line);border-radius:12px;margin:10px;background:#fff;box-shadow:var(--sh)}
+  .tblwrap table.tbl tbody tr.emptyrow{border:0;background:transparent;box-shadow:none;margin:0}
+  .tblwrap table.tbl tbody td{display:flex;align-items:center;justify-content:space-between;gap:10px;border:0;border-bottom:1px dashed var(--line2);padding:8px 12px;text-align:start}
+  .tblwrap table.tbl tbody td:last-child{border-bottom:0}
+  .tblwrap table.tbl tbody td:before{content:attr(data-label);color:var(--muted);font-weight:800;font-size:11px}
+  .tblwrap table.tbl tbody td[data-label=""]:before{content:none}
+  .tblwrap table.tbl tbody td.r{text-align:start}
+  html[data-theme="dark"] .tblwrap table.tbl tbody tr{background:#12233a;border-color:var(--line)}
+}
+@media(max-width:640px){.tmain{padding:16px 14px 32px}.tbar{padding:0 12px;gap:8px;height:58px}.tbar .who{padding-inline-start:8px}.tbar .who b{font-size:11.5px;white-space:nowrap}.tbar .brand img{height:22px}.tbar .brand .sub{display:none}}
+</style>
+</head>
+<body class="trader-page">
+<header class="tbar">
+  <div class="brand"><img src="assets/logo-dark.png" alt="Craft Zone"><span class="sub">بوابة التاجر</span></div>
+  <div class="sp"></div>
+  <button class="ib" type="button" data-theme-toggle onclick="czTrader.toggleTheme()" title="الوضع الليلي">☾</button>
+  <div class="who"><div class="av" id="av">ت</div><div><b id="tname">—</b><span>تاجر</span></div></div>
+  <button class="ib" type="button" onclick="czTrader.logout()" title="خروج">⏻</button>
+</header>
+
+<main class="tmain">
+  <div class="phead">
+    <div>
+      <h1>احسب أوردر</h1>
+      <div class="sub">اختار الشنطة والكمية، والسعر اللي بيظهرلك هو سعرك النهائي.</div>
+    </div>
+  </div>
+
+  <div class="tcols">
+    <section class="panel">
+      <div class="ph"><h3>بيانات الطلب</h3><div class="hint">خط واحد في المرة</div></div>
+      <div class="pb">
+        <div class="frm">
+          <div class="f">
+            <label for="bag">الشنطة</label>
+            <select id="bag" class="tin"><option value="">جاري التحميل…</option></select>
+          </div>
+          <div class="f">
+            <label for="qty">الكمية</label>
+            <input id="qty" class="tin num" type="number" min="1" step="1" value="1000" inputmode="numeric">
+          </div>
+          <div id="err" class="err"></div>
+          <button id="add" class="btn btn-gold addbtn" type="button" onclick="czTrader.add()">أضف للطلب</button>
+          <div class="hintline">السعر بيتحسب على حسابك، ومفيش أي حاجة تانية بتظهر هنا غير السعر النهائي.</div>
+          <div class="credit" id="credit" style="display:none">حد الائتمان<b id="creditVal">—</b></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="ph"><h3>الطلب</h3><div class="tools"><button class="btn btn-ghost btn-sm" type="button" onclick="czTrader.clear()">مسح الكل</button></div></div>
+      <div class="pb tight">
+        <div class="tblwrap">
+          <table class="tbl">
+            <thead><tr><th>الشنطة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th></th></tr></thead>
+            <tbody id="rows"><tr><td colspan="5"><div class="empty">لسه مفيش حاجة في الطلب. اختار شنطة وكمية واضغط «أضف للطلب».</div></td></tr></tbody>
+          </table>
+        </div>
+        <div class="sum"><div class="k">إجمالي الطلب<small id="cnt">0 صنف</small></div><b><span id="grand">0</span><span class="cur">ج.م</span></b></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  var items=[], bags=[], trader=null;
+  function tk(){ return localStorage.getItem('token')||''; }
+  function money(v){ var n=Number(v||0); return n.toLocaleString('en-US',{minimumFractionDigits:(n%1?2:0),maximumFractionDigits:2}); }
+  function el(id){ return document.getElementById(id); }
+  function showErr(msg){ var e=el('err'); e.textContent=msg||''; e.classList.toggle('on',!!msg); }
+  function api(path,opts){
+    opts=opts||{};
+    opts.headers=Object.assign({'Content-Type':'application/json',Authorization:'Bearer '+tk()},opts.headers||{});
+    return fetch(path,opts).then(function(r){
+      return r.json().catch(function(){return {};}).then(function(d){
+        if(r.status===401){ location.replace('login.html'); throw new Error('unauth'); }
+        if(!r.ok) throw new Error(d && d.error ? d.error : 'حصل خطأ، جرّب تاني');
+        return d;
+      });
+    });
+  }
+  function paintToggle(){
+    var b=document.querySelector('[data-theme-toggle]'); if(!b) return;
+    var dark=document.documentElement.getAttribute('data-theme')==='dark';
+    b.textContent=dark?'☀':'☾';
+    b.setAttribute('title',dark?'الوضع النهاري':'الوضع الليلي');
+  }
+  function toggleTheme(){
+    var dark=document.documentElement.getAttribute('data-theme')!=='dark';
+    document.documentElement.setAttribute('data-theme',dark?'dark':'light');
+    try{ localStorage.setItem('cz-theme',dark?'dark':'light'); }catch(e){}
+    try{ var u=JSON.parse(localStorage.getItem('user')||'{}'); u.theme=dark?'dark':'light'; localStorage.setItem('user',JSON.stringify(u)); }catch(e){}
+    paintToggle();
+    api('/set-theme',{method:'POST',body:JSON.stringify({theme:dark?'dark':'light'})}).catch(function(){});
+  }
+  function bagLabel(b){ return b.size + (b.color?(' — '+b.color):'') + (b.handle?(' / '+b.handle):''); }
+  function render(){
+    var body=el('rows');
+    if(!items.length){
+      body.innerHTML='<tr class="emptyrow"><td colspan="5"><div class="empty">لسه مفيش حاجة في الطلب. اختار شنطة وكمية واضغط «أضف للطلب».</div></td></tr>';
+    } else {
+      body.innerHTML=items.map(function(it,i){
+        return '<tr><td class="r" data-label="الشنطة">'+it.label+'</td><td class="num" data-label="الكمية">'+money(it.qty)+'</td><td class="num" data-label="سعر الوحدة">'+money(it.unit)+'</td><td class="num" data-label="الإجمالي">'+money(it.total)+'</td><td data-label=""><button class="rm" type="button" title="حذف" onclick="czTrader.remove('+i+')">✕ حذف</button></td></tr>';
+      }).join('');
+    }
+    var grand=items.reduce(function(s,it){ return s+Number(it.total||0); },0);
+    el('grand').textContent=money(grand);
+    el('cnt').textContent=items.length? (items.length===1?'صنف واحد':(items.length+' أصناف')) : '0 صنف';
+  }
+  function loadBags(){
+    return api('/trader/bags').then(function(d){
+      trader=d.trader||null; bags=d.bags||[];
+      if(trader){
+        el('tname').textContent=trader.name||'تاجر';
+        el('av').textContent=String(trader.name||'ت').trim().charAt(0);
+        if(Number(trader.credit_limit)>0){ el('creditVal').textContent=money(trader.credit_limit)+' ج.م'; el('credit').style.display='flex'; }
+      }
+      var sel=el('bag');
+      if(!bags.length){ sel.innerHTML='<option value="">مفيش شنط متاحة دلوقتي</option>'; return; }
+      sel.innerHTML='<option value="">اختار الشنطة</option>'+bags.map(function(b){
+        return '<option value="'+b.id+'">'+bagLabel(b)+'</option>';
+      }).join('');
+    });
+  }
+  function add(){
+    showErr('');
+    var sel=el('bag'); var bagId=Number(sel.value||0);
+    var qty=Number(el('qty').value||0);
+    if(!bagId){ showErr('اختار الشنطة الأول'); sel.focus(); return; }
+    if(!(qty>0)||qty%1!==0){ showErr('الكمية لازم تكون رقم صحيح أكبر من صفر'); el('qty').focus(); return; }
+    var btn=el('add'); btn.disabled=true; btn.textContent='بيتحسب…';
+    api('/trader/price',{method:'POST',body:JSON.stringify({bag_id:bagId,qty:qty})}).then(function(d){
+      items.push({ bag_id:bagId, label:bagLabel(d.bag||{size:'',color:'',handle:''}), qty:Number(d.qty||qty), unit:Number(d.unit_price||0), total:Number(d.total||0) });
+      render();
+    }).catch(function(e){ showErr(e.message||'مش قادر أحسب السعر دلوقتي'); })
+      .then(function(){ btn.disabled=false; btn.textContent='أضف للطلب'; });
+  }
+  function remove(i){ items.splice(i,1); render(); }
+  function clear(){ items=[]; render(); showErr(''); }
+  function logout(){ try{ localStorage.clear(); }catch(e){} location.href='login.html'; }
+
+  window.czTrader={ add:add, remove:remove, clear:clear, logout:logout, toggleTheme:toggleTheme };
+
+  var user=null;
+  try{ user=JSON.parse(localStorage.getItem('user')||'null'); }catch(e){}
+  if(!user || user.role!=='trader'){ location.replace('index.html'); return; }
+  if(!document.documentElement.getAttribute('data-theme')){
+    var t=localStorage.getItem('cz-theme')||user.theme;
+    if(t==='dark'||t==='light') document.documentElement.setAttribute('data-theme',t);
+  }
+  paintToggle(); render();
+  loadBags().catch(function(e){
+    if(String(e.message||'').indexOf('unauth')>=0) return;
+    showErr(e.message||'مش قادر أحمّل الشنط');
+    el('bag').innerHTML='<option value="">مش قادر أحمّل الشنط</option>';
+  }).then(function(){
+    document.documentElement.classList.remove('auth-loading');
+    document.documentElement.classList.add('auth-ready');
+  });
+})();
+</script>
+</body>
+</html>

@@ -4069,7 +4069,7 @@ function safeDownloadFilename(name='') {
 }
 /* عزل حساب التاجر (v10.16): الدور 'trader' بيشوف صفحته ومسارات /trader بس.
    أي مسار تاني بيترفض من السيرفر نفسه، مش من الواجهة. */
-const TRADER_ALLOWED_PATHS = new Set(['/auth/me', '/current-user', '/logout', '/set-theme', '/session-refresh', '/health', '/trader/me', '/trader/price']);
+const TRADER_ALLOWED_PATHS = new Set(['/auth/me', '/current-user', '/logout', '/set-theme', '/session-refresh', '/health', '/trader/me', '/trader/bags', '/trader/price']);
 app.use((req, res, next) => {
   const token = String(req.headers.authorization || req.headers['x-access-token'] || (req.query && req.query.token) || '').replace('Bearer ', '').trim();
   const sessionRow = token ? sessions.get(token) : null;
@@ -9891,12 +9891,13 @@ app.post('/login', async (req, res) => {
 });
 // الوضع الليلي/النهاري: محفوظ لكل مستخدم في قاعدة البيانات، وبيتطبّق على طول من غير إعادة تحميل.
 /* ===== مسارات التاجر (v10.16) — كل رد هنا مبني للتاجر لوحده ===== */
+/* اللي بيروح للتاجر عن نفسه: الاسم والتليفون وحد الائتمان.
+   الهامش نسبة داخلية فوق التكلفة، فمش بتطلع للتاجر ولا لأي عميل. */
 function traderPublicRow(row) {
   return {
     id: row.id,
     name: row.name || '',
     phone: row.phone || '',
-    margin_pct: num(row.margin_pct),
     credit_limit: num(row.credit_limit)
   };
 }
@@ -9934,6 +9935,34 @@ app.post('/trader/price', authRequired, async (req, res) => {
       unit_price: unitPrice,
       total
     });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// كتالوج التاجر: نفس الشنط اللي في المخزن، بلا أي تكلفة وبلا أي كمية متاحة.
+// الرد فيه المقاس واللون واليد وسعر الوحدة بعد هامش التاجر، وخلاص.
+app.get('/trader/bags', authRequired, async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    const marginPct = num(row.margin_pct);
+    const rows = await allAsync(`SELECT id,length,width,gusset,color,handle,buy_price,sell_price FROM bags ORDER BY id DESC`);
+    const seen = new Set();
+    const bags = [];
+    for (const b of rows) {
+      const key = [num(b.length), num(b.width), num(b.gusset), String(b.color || '').trim(), String(b.handle || '').trim()].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const cost = num(b.buy_price) > 0 ? num(b.buy_price) : num(b.sell_price);
+      if (!(cost > 0)) continue;
+      bags.push({
+        id: b.id,
+        size: `${num(b.length)}×${num(b.width)}×${num(b.gusset)}`,
+        color: String(b.color || '').trim(),
+        handle: String(b.handle || '').trim(),
+        unit_price: Math.round(cost * (1 + marginPct / 100) * 100) / 100
+      });
+    }
+    bags.sort((a, b) => String(a.size).localeCompare(String(b.size), 'ar', { numeric: true }) || String(a.color).localeCompare(String(b.color), 'ar'));
+    res.json({ trader: traderPublicRow(row), bags });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/set-theme', authRequired, async (req, res) => {
