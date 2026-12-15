@@ -227,7 +227,19 @@ function renderHealthResult(d){
     if(skipped.length) head+=`<div class="hint warn">اتخطى: <ul style="margin:6px 18px 0">${skipped.map(x=>`<li>${esc(x.key||'')} — ${esc(x.reason||'')}</li>`).join('')}</ul></div>`;
   }
 
-  if(!issues.length){ box.innerHTML=head+'<div class="hint ok">✅ مفيش أي مشاكل في السيستم دلوقتي — الحسابات والمخازن والشركاء والتجار والورشة كلهم متظبطين.</div>'; return; }
+  // ملخص لكل فحص: عدد الحالات، أعلى خطورة، وهل ينفع يتصلح، ولينك على الأوردرات المتأثرة.
+  let checkTable='';
+  if(Array.isArray(d.checks)&&d.checks.length){
+    const rowsC=d.checks.map(c=>{
+      const links=(c.order_ids||[]).slice(0,4).map(id=>`<a class="mini" href="orders_list.html?order=${Number(id)}" target="_blank" rel="noopener">#${Number(id)}</a>`).join(' ');
+      const sev=String(c.severity||'warn');
+      return `<tr><td>${esc(c.title||'')}</td><td><b>${Number(c.count)||0}</b></td><td><span class="${sev==='error'?'off':'warn'}">${sev==='error'?'خطأ':'تحذير'}</span></td><td>${Number(c.manual)>0?'<span class="warn">محتاج قرارك</span>':'<span class="ok">ينفع يتصلح</span>'}</td><td>${links||'-'}</td></tr>`;
+    }).join('');
+    checkTable=`<h4 style="margin:18px 0 6px">الملخص لكل فحص</h4>
+      <div class="table-wrap"><table><thead><tr><th>الفحص</th><th>عدد الحالات</th><th>أعلى خطورة</th><th>الإصلاح</th><th>أوردرات</th></tr></thead><tbody>${rowsC}</tbody></table></div>`;
+  }
+
+  if(!issues.length){ box.innerHTML=head+checkTable+'<div class="hint ok">✅ مفيش أي مشاكل في السيستم دلوقتي — الحسابات والمخازن والشركاء والتجار والورشة كلهم متظبطين.</div>'; return; }
 
   const rows=issues.map(i=>{
     const data=i.data||{};
@@ -245,9 +257,9 @@ function renderHealthResult(d){
       <td><span class="${i.severity==='error'?'off':'warn'}">${i.severity==='error'?'خطأ':'تحذير'}</span><br><small class="muted">${mod}</small></td>
       <td><b>${esc(i.title||'')}</b>${orderLabel?`<br><small class="muted">${esc(orderLabel)}</small>`:''}</td>
       <td style="text-align:start">${esc(i.details||'')}${data.affected_count?`<br><small class="muted">عدد الحالات: ${Number(data.affected_count)}</small>`:''}</td>
-      <td>${action}</td></tr>`;}).join('');
+      <td>${action}${orderId?`<br><a class="mini" style="margin-top:6px;display:inline-block" href="orders_list.html?order=${orderId}" target="_blank" rel="noopener">افتح الأوردر</a>`:''}</td></tr>`;}).join('');
 
-  box.innerHTML=head+`<div class="hint">اضغط «أصلح دي» جنب أي مشكلة علشان تتصلح لوحدها والفحص يتعاد على طول، أو «فحص وإصلاح شامل» فوق علشان يعدّي على كل المشاكل القابلة للإصلاح.</div>
+  box.innerHTML=head+checkTable+`<div class="hint">اضغط «أصلح دي» جنب أي مشكلة علشان تتصلح لوحدها والفحص يتعاد على طول، أو «فحص وإصلاح شامل» فوق علشان يعدّي على كل المشاكل القابلة للإصلاح.</div>
     <div class="table-wrap"><table><thead><tr><th>المستوى</th><th>المشكلة</th><th>التفاصيل</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   bindHealthButtons();
 }

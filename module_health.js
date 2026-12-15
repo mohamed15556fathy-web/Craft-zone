@@ -36,6 +36,8 @@ function register(ctx) {
     legacyRepairCosts, legacySyncDueCosts,
     syncFixedAssetCash, syncCostSnapshots, syncSalesHistory, normalizeReturnedBalances,
     syncOrderPaymentCash, syncPurchasePaymentCash, syncExpenseCash,
+    refreshOrderPaymentSummary,      // v10.9: إصلاح مدفوع الأوردر من دفعاته
+    refreshOrderAllocationsForOrder, // v10.9: إعادة توزيع أصناف المجموعة
     modules,                    // { workshop, traders, partners }
   } = ctx;
 
@@ -282,6 +284,27 @@ function register(ctx) {
 
   /* ===================== 2) جدول الإصلاحات ===================== */
   const CORE_REPAIRS = {
+    // إصلاح مدفوع الأوردر: بنعيد حسابه من جدول الدفعات (مصدر الحقيقة) لأوردر واحد.
+    // قابل للتكرار: تشغيله تاني على نفس الأوردر مش بيغير حاجة.
+    accounting_order_paid_sync: {
+      label: 'إعادة حساب مدفوع الأوردر من دفعاته',
+      run: async (actor, orderId) => {
+        const id = num(orderId);
+        if (!id) return ['محتاج أوردر محدد — الإصلاح ده بيتعمل أوردر أوردر.'];
+        await refreshOrderPaymentSummary?.(id, actor || 'health-repair');
+        return [`إعادة حساب مدفوع الأوردر #${id} من دفعاته`];
+      },
+    },
+    // إصلاح توزيع أصناف المجموعة: بيعيد كتابة أعمدة alloc_* بس.
+    accounting_group_alloc_sync: {
+      label: 'إعادة توزيع إجمالي المجموعة على أصنافها',
+      run: async (actor, orderId) => {
+        const id = num(orderId);
+        if (!id) return ['محتاج أوردر من المجموعة.'];
+        await refreshOrderAllocationsForOrder?.(id);
+        return [`إعادة توزيع أصناف المجموعة (أوردر #${id})`];
+      },
+    },
     core_sync_inventory_flags: {
       label: 'مزامنة أعلام خصم المخزون مع السجلات',
       run: async () => { const r = await legacySyncInventoryFlags?.('system'); return [`مزامنة أعلام المخزون${r?.fixed ? ` (${r.fixed} أوردر)` : ''}`]; },
@@ -383,6 +406,155 @@ function register(ctx) {
     return issues;
   }
 
+
+  /* ===================== 1.c) فحوصات الحسابات الجديدة (v10.9) ===================== */
+  // كل فحص هنا بيقول: بيكشف إيه، بيلاقيه إزاي، وهل ينفع يتصلح أوتوماتيك.
+  // القاعدة: مفيش أي حذف تلقائي. الإصلاح بيتعمل على صف واحد وبس، وقابل للتكرار.
+  async function accountingGapChecks() {
+    const issues = [];
+    const failures = [];
+    const push = (severity, title, details, data = {}) => issues.push({ severity, title, details, data: { module: 'accounting', ...data } });
+    const safe = async (label, promise, fallback) => {
+      try { return await promise; }
+      catch (e) { failures.push(`${label}: ${e.message}`); return fallback; }
+    };
+    const label = (id, name) => `أوردر #${num(id)}${String(name || '').trim() ? ` - ${String(name).trim()}` : ''}`;
+
+    /* --- 1) سعر الأوردر مش مطابق لسعر السيرفر (من المخزن الجاهز) --- */
+    // بيكشف: أوردر سحب من المخزن الجاهز وسعره المحفوظ مختلف عن سعر بيع الشنطة × الكمية.
+    // مش بيصلح: السعر قراره. بيوري الرقمين جنب بعض.
+    const readyPriceRows = await safe('أسعار أوردرات المخزن الجاهز', allAsync(
+      `SELECT o.id, o.custName, o.qty, o.printType, o.total_price,
+              (SELECT b.sell_price FROM bags b
+                WHERE b.length=o.l AND b.width=o.w AND b.gusset=COALESCE(o.g,0)
+                  AND b.color=o.color AND b.handle=o.handle
+                ORDER BY b.id DESC LIMIT 1) AS sell_price
+         FROM orders o
+        WHERE COALESCE(o.useReadyStock,0)=1 AND COALESCE(o.qty,0)>0
+          AND TRIM(COALESCE(o.status,''))<>'مرتجع'
+        LIMIT 800`), []);
+    const silkRow = await safe('إعداد سلك سكرين', getAsync(`SELECT setting_value AS setting_value FROM app_settings WHERE setting_key='silk_ready_stock_extra_unit' LIMIT 1`), null);
+    const silkExtra = num(silkRow?.setting_value, 5);
+    const priceMismatch = [];
+    for (const row of readyPriceRows || []) {
+      const sell = num(row.sell_price);
+      if (!(sell > 0)) continue;
+      const expected = roundMoney(sell * num(row.qty) + (String(row.printType || '').trim() === 'سلك سكرين' ? num(row.qty) * silkExtra : 0));
+      const stored = roundMoney(num(row.total_price));
+      if (Math.abs(expected - stored) <= 0.01) continue;
+      priceMismatch.push({ id: num(row.id), name: row.custName, stored, expected });
+    }
+    if (priceMismatch.length) {
+      push('warn', 'سعر أوردر جاهز مختلف عن سعر المخزن',
+        `${priceMismatch.length} أوردر سعره مش مطابق لسعر بيع الشنطة × الكمية. أولهم: ${priceMismatch.slice(0, 3).map(r => `${label(r.id, r.name)} (محفوظ ${r.stored.toFixed(2)} / متوقع ${r.expected.toFixed(2)})`).join(' | ')}`,
+        { repair_mode: 'manual', affected_count: priceMismatch.length, order_ids: priceMismatch.slice(0, 20).map(r => r.id), action_hint: 'افتح الأوردر وراجع السعر. السعر مش بيتغير تلقائي لأنه قرارك.' });
+    }
+
+    /* --- 2) مدفوع الأوردر مش مطابق لمجموع دفعاته --- */
+    // بيكشف: orders.paid_amount ≠ مجموع order_payments لنفس الأوردر (قائد المجموعة بس).
+    // يتصلح: بنعيد حساب المدفوع والمتبقي من جدول الدفعات، أوردر واحد في المرة.
+    const paidDrift = await safe('مدفوع الأوردر مقابل الدفعات', allAsync(
+      `SELECT o.id, o.custName, o.total_price, o.paid_amount, COALESCE(SUM(p.amount),0) paid_now
+         FROM orders o LEFT JOIN order_payments p ON p.order_id=o.id
+        WHERE (TRIM(COALESCE(o.group_code,''))='' OR COALESCE(o.item_no,1)=1)
+        GROUP BY o.id
+       HAVING ABS(COALESCE(o.paid_amount,0) - COALESCE(SUM(p.amount),0)) > 0.01
+        LIMIT 200`), []);
+    for (const row of paidDrift || []) {
+      const stored = roundMoney(num(row.paid_amount));
+      const real = roundMoney(num(row.paid_now));
+      push('error', 'مدفوع الأوردر مش مطابق لدفعاته',
+        `${label(row.id, row.custName)} | المحفوظ ${stored.toFixed(2)} ج / مجموع الدفعات ${real.toFixed(2)} ج`,
+        { repair_mode: 'auto', repair_key: 'accounting_order_paid_sync', order_id: num(row.id), order_label: label(row.id, row.custName), stored, real });
+    }
+
+    /* --- 3) توزيع المجموعة مش مساوي إجماليها --- */
+    // بيكشف: مجموع alloc_total_price أو alloc_paid_price لأصناف المجموعة ≠ إجمالي المجموعة.
+    // يتصلح: إعادة حساب أعمدة alloc_* بس. الأعمدة الأصلية مش بتتلمس.
+    const allocDrift = await safe('توزيع أصناف المجموعة', allAsync(
+      `SELECT TRIM(group_code) g, MIN(CASE WHEN COALESCE(item_no,1)=1 THEN id END) leader_id, MIN(id) any_id,
+              COUNT(*) c, SUM(COALESCE(total_price,0)) t, SUM(COALESCE(paid_amount,0)) p,
+              SUM(COALESCE(alloc_total_price,0)) at, SUM(COALESCE(alloc_paid_amount,0)) ap
+         FROM orders
+        WHERE TRIM(COALESCE(group_code,''))<>''
+        GROUP BY TRIM(group_code)
+       HAVING c > 1
+          -- المجموعات القديمة اللي لسه ملهاش توزيع خالص مش مشكلة، دي حالة تاريخية عادية.
+          AND SUM(CASE WHEN alloc_total_price IS NOT NULL OR alloc_paid_amount IS NOT NULL THEN 1 ELSE 0 END) > 0
+          AND (ABS(SUM(COALESCE(total_price,0)) - SUM(COALESCE(alloc_total_price,0))) > 0.01
+            OR ABS(SUM(COALESCE(paid_amount,0)) - SUM(COALESCE(alloc_paid_amount,0))) > 0.01)
+        LIMIT 200`), []);
+    for (const row of allocDrift || []) {
+      const leaderId = num(row.leader_id) || num(row.any_id);
+      push('warn', 'توزيع أصناف المجموعة مش مساوي إجماليها',
+        `مجموعة ${String(row.g || '').trim()} | ${num(row.c)} صنف | الإجمالي ${roundMoney(num(row.t)).toFixed(2)} / الموزع ${roundMoney(num(row.at)).toFixed(2)} | المدفوع ${roundMoney(num(row.p)).toFixed(2)} / الموزع ${roundMoney(num(row.ap)).toFixed(2)}`,
+        { repair_mode: 'auto', repair_key: 'accounting_group_alloc_sync', order_id: leaderId, order_label: `مجموعة ${String(row.g || '').trim()}`, group_code: String(row.g || '').trim() });
+    }
+
+    /* --- 4) تحويل ورشة متسجل من ناحية واحدة --- */
+    // بيكشف: حركة رأس مال في الورشة من غير حركة خارجة مقابلة في المصنع خلال 7 أيام.
+    // مش بيصلح: الفلوس دي محتاجة قرار — إما تتسجل خارجة من المصنع أو تتشال من الورشة.
+    const oneSided = await safe('تحويلات الورشة من ناحية واحدة', allAsync(
+      `SELECT w.id, w.entry_date, w.amount, w.note FROM workshop_cash_ledger w
+        WHERE w.entry_kind='capital_in'
+          AND NOT EXISTS (
+            SELECT 1 FROM expenses e
+             WHERE ABS(COALESCE(e.amount,0) - COALESCE(w.amount,0)) < 0.01
+               AND ABS(julianday(e.expense_date) - julianday(w.entry_date)) <= 7)
+        ORDER BY w.id DESC LIMIT 200`), []);
+    if ((oneSided || []).length) {
+      push('error', 'تحويل ورشة من غير حركة مقابلة في المصنع',
+        `${oneSided.length} حركة رأس مال في الورشة ملهاش حركة خارجة مقابلة. أولهم: ${oneSided.slice(0, 3).map(r => `${r.entry_date} — ${num(r.amount).toFixed(2)} ج${String(r.note || '').trim() ? ` (${String(r.note).trim()})` : ''}`).join(' | ')}`,
+        { repair_mode: 'manual', affected_count: oneSided.length, action_hint: 'لو التحويل جاي من المصنع، سجّله حركة خارجة في المصنع. لو مش جاي منه، شيله من الورشة. مفيش إصلاح تلقائي هنا.' });
+    }
+
+    /* --- 5) مصروف مكرر بين الورشة والمصنع --- */
+    // بيكشف: نفس المبلغ في مصاريف الورشة ومصاريف المصنع خلال 3 أيام.
+    // مش بيصلح: مفيش حذف تلقائي لمصروف حقيقي.
+    const duplicates = await safe('مصاريف مكررة بين الورشة والمصنع', allAsync(
+      `SELECT w.id workshop_cost_id, w.cost_date, w.total_amount, w.item_name, e.id expense_id, e.expense_date
+         FROM workshop_costs w JOIN expenses e
+           ON ABS(COALESCE(e.amount,0) - COALESCE(w.total_amount,0)) < 0.01
+          AND ABS(julianday(e.expense_date) - julianday(w.cost_date)) <= 3
+        ORDER BY w.cost_date DESC LIMIT 100`), []);
+    if ((duplicates || []).length) {
+      push('warn', 'مصروف متسجل في الورشة والمصنع',
+        `${duplicates.length} مصروف ليه صف مطابق في الطرف التاني. أولهم: ${duplicates.slice(0, 3).map(r => `${r.cost_date} — ${num(r.total_amount).toFixed(2)} ج (${String(r.item_name || '').trim() || 'بدون اسم'})`).join(' | ')}`,
+        { repair_mode: 'manual', affected_count: duplicates.length, action_hint: 'راجع الصفين وامسح اللي مش صح — مفيش حذف تلقائي.' });
+    }
+
+    /* --- 6) ربط متجر مكرر --- */
+    const dupRefs = await safe('ربط المتجر المكرر', allAsync(
+      `SELECT TRIM(store_ref) r, COUNT(DISTINCT COALESCE(NULLIF(TRIM(group_code),''),'O'||id)) c
+         FROM orders WHERE TRIM(COALESCE(store_ref,''))<>''
+        GROUP BY TRIM(store_ref) HAVING c > 1 LIMIT 100`), []);
+    if ((dupRefs || []).length) {
+      push('error', 'ربط متجر مكرر على أكتر من أوردر',
+        `${dupRefs.length} رقم ربط مستخدم لأكتر من أوردر: ${dupRefs.slice(0, 5).map(r => String(r.r || '').trim()).join('، ')}`,
+        { repair_mode: 'manual', affected_count: dupRefs.length, action_hint: 'الربط المكرر بيخلي المزامنة تعدّل الأوردر الغلط. راجع الأوردرات دي.' });
+    }
+
+    /* --- 7) أوردر بسعر أقل من تكلفته --- */
+    const belowCost = await safe('أوردر تحت التكلفة', allAsync(
+      `SELECT id, custName, total_price,
+              (COALESCE(cost_cut,0)+COALESCE(cost_print,0)+COALESCE(cost_zinc,0)+COALESCE(cost_design,0)
+              +COALESCE(cost_make,0)+COALESCE(cost_hand,0)+COALESCE(cost_paper,0)+COALESCE(cost_hand_fix,0)
+              +COALESCE(cost_forme,0)+COALESCE(cost_lamination,0)+COALESCE(cost_breaking,0)+COALESCE(cost_stretch,0)) AS total_cost
+         FROM orders
+        WHERE COALESCE(total_price,0) > 0 AND TRIM(COALESCE(status,''))<>'مرتجع'
+          AND (TRIM(COALESCE(group_code,''))='' OR COALESCE(item_no,1)=1)
+        LIMIT 800`), []);
+    const under = (belowCost || []).filter(r => num(r.total_cost) > num(r.total_price) + 0.01);
+    if (under.length) {
+      push('warn', 'أوردر سعره أقل من تكلفته',
+        `${under.length} أوردر السعر أقل من مجموع تكاليفه. أولهم: ${under.slice(0, 3).map(r => `${label(r.id, r.custName)} (سعر ${num(r.total_price).toFixed(2)} / تكلفة ${num(r.total_cost).toFixed(2)})`).join(' | ')}`,
+        { repair_mode: 'manual', affected_count: under.length, order_ids: under.slice(0, 20).map(r => num(r.id)), action_hint: 'مش غلط بالضرورة — بس راجع السعر أو التكلفة.' });
+    }
+
+    if (failures.length) push('warn', 'فحوصات الحسابات ما قدرتش تشتغل', failures.join(' | '), { repair_mode: 'manual' });
+    return issues;
+  }
+
   async function runFullHealthCheck() {
     const buckets = [];
     const failed = [];
@@ -395,6 +567,7 @@ function register(ctx) {
     await collect('الأوردرات والحسابات', legacyHealthCheck);
     await collect('فحوصات عامة', coreExtraChecks);
     await collect('فروق تسعير الأوردرات', recordedPricingAlerts);
+    await collect('فحوصات الحسابات', accountingGapChecks);
     for (const [name, mod] of Object.entries(modules || {})) await collect(name, mod?.check);
 
     // مفتاح ثابت لكل مشكلة علشان نقدر نصلحها لوحدها ونتأكد إنها اتصلحت
@@ -433,10 +606,26 @@ function register(ctx) {
       byModule[m].total++;
     }
 
+    // تجميع لكل فحص: كام مشكلة، أعلى خطورة، هل ينفع يتصلح، وأول الصفوف المتأثرة.
+    const byCheck = {};
+    for (const i of issues) {
+      const title = clean(i.title) || 'فحص بدون عنوان';
+      byCheck[title] = byCheck[title] || { title, module: i.data.module || 'core', count: 0, error: 0, warn: 0, info: 0, fixable: 0, manual: 0, order_ids: [] };
+      const entry = byCheck[title];
+      entry.count += 1;
+      entry[i.severity] = num(entry[i.severity]) + 1;
+      if (i.data.repair_mode === 'manual') entry.manual += 1; else entry.fixable += 1;
+      const oid = num(i.data.order_id);
+      if (oid && entry.order_ids.length < 10 && !entry.order_ids.includes(oid)) entry.order_ids.push(oid);
+    }
+    const checks = Object.values(byCheck)
+      .map((c) => ({ ...c, severity: c.error ? 'error' : (c.warn ? 'warn' : 'info') }))
+      .sort((a, b) => (b.error - a.error) || (b.warn - a.warn) || (b.count - a.count));
+
     lastRunAt = new Date().toISOString();
     return {
       ok: totals.error === 0 && totals.warn === 0,
-      totals, issues,
+      totals, issues, checks,
       by_module: Object.values(byModule),
       scan_failed: failed,
       checked_at: lastRunAt,
@@ -459,7 +648,7 @@ function register(ctx) {
           done.push(`إصلاح شامل للأوردر #${oid}${r?.fixed ? ` (${r.fixed})` : ''}`);
           return true;
         }
-        if (CORE_REPAIRS[key]) { done.push(...(await CORE_REPAIRS[key].run(actor) || [])); return true; }
+        if (CORE_REPAIRS[key]) { done.push(...(await CORE_REPAIRS[key].run(actor, oid) || [])); return true; }
         for (const [name, fn] of Object.entries(modRepairs)) {
           if (String(key).startsWith(name.slice(0, 6)) || String(key).startsWith(name)) {
             done.push(...(await fn(key) || []));
@@ -581,7 +770,7 @@ function register(ctx) {
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
-  return { runFullHealthCheck, runRepair, coreExtraChecks };
+  return { runFullHealthCheck, runRepair, coreExtraChecks, accountingGapChecks };
 }
 
 module.exports = { register };

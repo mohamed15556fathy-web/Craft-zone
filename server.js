@@ -19808,6 +19808,8 @@ try {
     legacyRepairOrder: repairSystemUntilStable,
     legacySyncInventoryFlags: (actor) => syncInventoryDeductionFlagsFromHistories({ actor }),
     legacyRebuildAdminCash: rebuildAdminCashBalances,
+    refreshOrderPaymentSummary,
+    refreshOrderAllocationsForOrder,
     syncFixedAssetCash: syncAllFixedAssetCashLedgers,
     syncCostSnapshots: syncAllOrderCostSnapshots,
     syncSalesHistory: syncAllSalesHistory,

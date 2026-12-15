@@ -1655,7 +1655,8 @@ function applyFilters(){
     // البحث بيدور على: اسم العميل، كود الأوردر CZ-YYMM-XXXX، ورقم الأوردر الظاهر.
     // الكود بيتقارن من غير شرط الشرطات أو الحروف الكبيرة، فـ cz26081847 و CZ-2608-1847
     // الاتنين بيلاقوا نفس الأوردر.
-    const a=!name||(o.custName||'').toLowerCase().includes(name)||orderMatchesCode(o,name)||String(o.order_display_no||'')===name.trim()||String(o.id||'')===name.trim();
+    // البحث برقم أوردر بيقبل رقم الأوردر الظاهر، أو رقم أي صنف جوه المجموعة (لينكات فحص النظام).
+    const a=!name||(o.custName||'').toLowerCase().includes(name)||orderMatchesCode(o,name)||String(o.order_display_no||'')===name.trim()||String(o.id||'')===name.trim()||items.some(item=>String(item.id||'')===name.trim());
     const b=!phone||(o.custPhone||'').toLowerCase().includes(phone);
     const c=allStatusesSelected||items.some(item=>selectedStatusFilters.has(normalizedStatusText(item.status)));
     const d=!payment||items.some(item=>(item.paymentType||'')===payment);
@@ -1674,7 +1675,21 @@ function applyFilters(){
 }
 function resetSearch(){ document.getElementById('searchName').value=''; document.getElementById('searchPhone').value=''; applyFilters(); }
 function resetFilters(){ selectedStatusFilters=new Set(ALL_ORDER_STATUSES); syncStatusFilterUI(); closeStatusFilterMenu(); document.getElementById('paymentFilter').value=''; document.getElementById('printTypeFilter').value=''; document.getElementById('printSizeFilter').value=''; document.getElementById('createdByFilter').value=''; document.getElementById('pageFilter').value=''; document.getElementById('sourceFilter').value=''; document.getElementById('dateFrom').value=''; document.getElementById('dateTo').value=''; document.getElementById('priorityFilter').value=''; activeOnlyFilter=false; updateActiveOnlyButton(); applyFilters(); }
-async function load(){ ordersData=(await authFetch('/get-orders')).map(o=>({ ...o, notes:cleanOrderNoteText(o.notes), items:Array.isArray(o.items)?o.items.map(item=>({...item,notes:cleanOrderNoteText(item.notes)})):o.items, custPhone:normalizePhoneDigits(o.custPhone||''), status: normalizedStatusText(o.status) })).sort((a,b)=>Number(b.order_sort_id||b.id||0)-Number(a.order_sort_id||a.id||0)); populateOrderMetaFilters(); updateActiveOnlyButton(); applyFilters(); }
+// لينك من صفحة فحص النظام: orders_list.html?order=<id> يفتح الصفحة مفلترة على الأوردر ده.
+function applyOrderDeepLink(){
+  try{
+    const raw=String(new URLSearchParams(location.search).get('order')||'').trim();
+    const id=Number(raw);
+    if(!id) return;
+    const box=document.getElementById('searchName');
+    if(!box) return;
+    box.value=String(id);
+    applyFilters();
+    const panel=document.getElementById('searchPanel');
+    if(panel&&panel.scrollIntoView) panel.scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(_){}
+}
+async function load(){ ordersData=(await authFetch('/get-orders')).map(o=>({ ...o, notes:cleanOrderNoteText(o.notes), items:Array.isArray(o.items)?o.items.map(item=>({...item,notes:cleanOrderNoteText(item.notes)})):o.items, custPhone:normalizePhoneDigits(o.custPhone||''), status: normalizedStatusText(o.status) })).sort((a,b)=>Number(b.order_sort_id||b.id||0)-Number(a.order_sort_id||a.id||0)); populateOrderMetaFilters(); updateActiveOnlyButton(); applyFilters(); applyOrderDeepLink(); }
 const STATUS_FLOW=['أوردر جديد','تحت الإنتاج','مستني الزنكات','في القص','تحت الطباعة','تحت التصنيع','جاهز للشحن','تم الشحن','تم التسليم'];
 function isBackwardFromCut(currentStatus,newStatus){ const cutIndex=STATUS_FLOW.indexOf('في القص'); const cur=STATUS_FLOW.indexOf(currentStatus); const next=STATUS_FLOW.indexOf(newStatus); if(cur===-1||next===-1) return false; return cur>=cutIndex && next < cutIndex; }
 function collectReturnPaymentDecision(order){
