@@ -1,0 +1,75 @@
+/* Craft Zone — forms library skin.
+   The page ships its own dark-only palette through :root variables, so the skin
+   remaps those variables per theme instead of rewriting every rule. */
+
+body.forms-page{--bg:#f6f3ec;--panel:#ffffff;--panel2:#faf7f1;--line:#e6e0d4;--text:#1b2a3a;--muted:#6f8094;
+  --cyan:#c98f34;--green:#2f9e5f;--red:#c8433a;--gold:#c98f34;--violet:#7c5cd6;
+  background:var(--bg);color:var(--text);padding:0;font-family:Cairo,system-ui,sans-serif}
+body.forms-page .wrap{max-width:none;margin:0}
+
+html[data-theme="dark"] body.forms-page{--bg:#0c1d31;--panel:#101f31;--panel2:#16283c;--line:#20364c;--text:#e9eff7;--muted:#94a9be;
+  --cyan:#e0a94a;--green:#4fbf7a;--red:#e2695f;--gold:#e0a94a;--violet:#a78bfa;
+  background:var(--bg);color:var(--text)}
+
+/* one gold primary on every action */
+body.forms-page .btn,body.forms-page button{border-radius:11px;font-weight:800;font-size:12.5px}
+body.forms-page .btn.dark{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+body.forms-page .header .actions > button,
+body.forms-page .header .actions > .btn:not(.dark){background:var(--gold);color:#2a1d07;border:none}
+
+/* section headers: flat surface with a gold rule, never a tinted band */
+body.forms-page .panel-head{padding-bottom:10px;border-bottom:1px solid var(--line);border-inline-start:3px solid var(--gold);padding-inline-start:10px;margin-bottom:12px}
+
+body.forms-page .stat,body.forms-page .panel{box-shadow:0 1px 2px rgba(20,30,45,.06)}
+
+body.forms-page ::-webkit-scrollbar{height:10px;width:10px}
+body.forms-page ::-webkit-scrollbar-track{background:var(--panel2)}
+body.forms-page ::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+
+/* surfaces the page hard-coded in navy: remapped to the theme tokens */
+body.forms-page{background:var(--bg) !important}
+body.forms-page .header,
+body.forms-page .panel,
+body.forms-page .stat,
+body.forms-page .workflow,
+body.forms-page .modal-card{background:var(--panel);border:1px solid var(--line);box-shadow:0 1px 2px rgba(20,30,45,.06)}
+body.forms-page .eyebrow{color:var(--gold)}
+body.forms-page .stat b{color:var(--gold)}
+body.forms-page button,body.forms-page .btn{background:var(--gold);color:#2a1d07;background-image:none}
+body.forms-page button.dark,body.forms-page .btn.dark{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+body.forms-page button.ghost,body.forms-page .btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+body.forms-page button.red{background:var(--red);color:#fff}
+body.forms-page .step-num{background:var(--panel2);color:var(--muted)}
+body.forms-page .step.active .step-num{background:var(--gold);color:#2a1d07;box-shadow:0 0 0 5px rgba(201,143,52,.12)}
+body.forms-page .step.done .step-num{background:var(--green);color:#fff}
+body.forms-page .upload-box{background:var(--panel2);border:1.5px dashed var(--line)}
+body.forms-page .ai-status{background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+body.forms-page .preview-frame{background:var(--panel2)}
+body.forms-page .ai-result{background:var(--panel2);border:1px solid rgba(201,143,52,.35)}
+body.forms-page .confidence{color:var(--gold)}
+body.forms-page .progress{background:var(--panel2)}
+body.forms-page label{color:var(--text)}
+body.forms-page input,body.forms-page select,body.forms-page textarea{background:var(--panel);border:1px solid var(--line);color:var(--text)}
+body.forms-page input:focus,body.forms-page select:focus,body.forms-page textarea:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(201,143,52,.12)}
+body.forms-page .derived-card,
+body.forms-page .image-upload,
+body.forms-page .detail-item{background:var(--panel2);border:1px solid var(--line)}
+body.forms-page .derived-card b{color:var(--gold)}
+body.forms-page .product-placeholder,
+body.forms-page .thumb-empty{border:1px dashed var(--line);color:var(--muted)}
+body.forms-page .save-bar{background:var(--panel);border:1px solid var(--line)}
+body.forms-page .table-wrap{background:var(--panel);border:1px solid var(--line)}
+body.forms-page table{background:var(--panel)}
+body.forms-page th{background:var(--panel2);color:var(--text)}
+body.forms-page td{color:var(--text)}
+body.forms-page tr:hover td{background:var(--panel2)}
+body.forms-page .pill{background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+body.forms-page .type-filter-trigger{background:var(--panel);border:1px solid var(--line);color:var(--text)}
+body.forms-page .type-filter-menu{background:var(--panel);border:1px solid var(--line)}
+body.forms-page .type-filter-action{background:var(--panel2);border:1px solid var(--line);color:var(--text)}
+body.forms-page .type-filter-option{color:var(--text) !important}
+body.forms-page .type-filter-option.selected{background:rgba(201,143,52,.1);border-color:rgba(201,143,52,.35);color:var(--text) !important}
+body.forms-page .type-filter-count{background:rgba(201,143,52,.12);border:1px solid rgba(201,143,52,.35);color:var(--gold)}
+body.forms-page .evidence{color:var(--muted)}
+body.forms-page .warnings{color:var(--gold2)}
+body.forms-page .detail-image{background:var(--panel2)}
