@@ -105,8 +105,6 @@ textarea{resize:vertical;min-height:82px}
       <div class="field"><label>نوع الطباعة</label><select id="printType" onchange="updatePrintFields()"><option value="سادة">سادة</option><option value="سلك سكرين">سلك سكرين</option><option value="أوفست">أوفست</option></select></div>
       <div class="field" id="colorsField"><label>عدد الألوان</label><input id="colorsCount" type="number" value="1" min="1"></div>
       <div class="field"><label>هامش الربح % (اختياري)</label><input id="profitMargin" type="number" value="35"></div>
-      <div class="field"><label>تسعير الخامات</label><select id="materialPricingModeSelect" onchange="setMaterialPricingMode(this.value)"><option value="sell">بسعر البيع (ربح على الخامة)</option><option value="buy">بسعر الشراء (بدون ربح خامة)</option></select></div>
-      <div class="field"><label>هامش الخامات الافتراضي %</label><input id="defaultMaterialMargin" type="number" value="20" oninput="calculateAll()"></div>
       <div class="field"><label>&nbsp;</label><button class="btn fill" onclick="calculateAll()">احسب الآن</button></div>
       <div class="field" style="grid-column:1/-1"><label>Note / ملاحظة الأوردر (اختياري)</label><textarea id="notes" rows="3" placeholder="مثال: العميل عايز يد لوحدها، أو فيه مشكلة/تفصيلة خاصة بالأوردر"></textarea></div>
     </div>
@@ -120,7 +118,6 @@ textarea{resize:vertical;min-height:82px}
       <div class="field"><label>الجرام</label><input id="virtual_grammage" type="number" value="100"></div>
       <div class="field"><label>لون الفرخ</label><select id="virtual_color"><option value="">نفس لون الشنطة</option><option>بني</option><option>أبيض</option><option>أسود</option></select></div>
       <div class="field"><label>سعر الكيلو المستخدم (شراء)</label><input id="virtual_buy_price_kg" type="number" value="50"></div>
-      <div class="field"><label>سعر بيع الكيلو</label><input id="virtual_sell_price_kg" type="number" placeholder="سيبه فاضي = هامش الخامات"></div>
       <div class="field"><label>سعر كرافت بني الافتراضي</label><input id="default_price_kraft_brown" type="number" value="50"></div>
       <div class="field"><label>سعر كرافت أبيض الافتراضي</label><input id="default_price_kraft_white" type="number" value="60"></div>
       <div class="field"><label>سعر ورق طبع أبيض الافتراضي</label><input id="default_price_print_white" type="number" value="54"></div>
@@ -184,12 +181,8 @@ textarea{resize:vertical;min-height:82px}
       <div class="box"><small>إجمالي التكلفة</small><b id="totalCost">0 ج</b></div>
       <div class="box"><small>تكلفة القطعة</small><b id="unitCost">0 ج</b></div>
       <div class="box"><small>سعر بيع مقترح</small><b id="sellSuggestion">0 ج</b></div>
-      <div class="box"><small>تكلفة الخامات الحقيقية</small><b id="materialTrueCost">0 ج</b></div>
-      <div class="box"><small>ربح الخامات</small><b id="materialMarginBox" style="color:#4ade80">0 ج</b></div>
-      <div class="box"><small>ربح التشغيل</small><b id="conversionMarginBox">0 ج</b></div>
       <div class="box"><small>إجمالي الربح المتوقع</small><b id="totalProfitBox" style="color:#22d3ee">0 ج</b></div>
     </div>
-    <div class="note" id="materialPricingNote" style="margin-top:10px"></div>
   </div>
 </div>
 
@@ -708,12 +701,6 @@ function getVirtualPaper(){
   const forceColorForVirtual = isWhiteFixedPaperType(paper_type.value) ? 'أبيض' : '';
   let buyPriceKg = num(virtual_buy_price_kg.value);
   if(buyPriceKg <= 0) buyPriceKg = currentDefaultVirtualKgPrice() || getBestVirtualKgPrice(length, width, grammage, colorValue);
-  // سعر بيع الفرخ الافتراضي: يدوي لو اتكتب، وإلا هامش الخامات فوق سعر الشراء.
-  let sellPriceKg = num(document.getElementById('virtual_sell_price_kg')?.value);
-  if(sellPriceKg <= 0){
-    const pct = defaultMaterialMarginPct();
-    sellPriceKg = pct > 0 ? +(buyPriceKg * (1 + pct/100)).toFixed(4) : buyPriceKg;
-  }
   const totalKg = ((length * width * grammage * sheets) / 10000000);
   return {
     id: 'virtual-sheet',
@@ -726,9 +713,7 @@ function getVirtualPaper(){
     total_sheets: sheets,
     total_kg: totalKg,
     buy_price_kg: buyPriceKg,
-    sell_price_kg: sellPriceKg,
     buy_price_sheet: computeSheetCostPrice({ length, width, grammage, buy_price_kg: buyPriceKg }),
-    sell_price_sheet: computeSheetPrice({ length, width, grammage, buy_price_kg: buyPriceKg, sell_price_kg: sellPriceKg })
   };
 }
 function computeCut(mode, d){
@@ -779,44 +764,22 @@ function getPlateTier(option){
   if(mxW <= setting('sheet_full_max_long',100) && mxH <= setting('sheet_full_max_short',70)) return { size:'فرخ', zincCost:setting('zinc_price_full',250), printCost:setting('print_price_full',300), rank:3 };
   return { size:'أكبر من فرخ', zincCost:0, printCost:0, rank:999 };
 }
-// تسعير الخامات: الافتراضي إن الأوردر يتسعّر بسعر بيع الورق واليد مش بسعر الشراء،
-// عشان ربح الخامات يبقى جزء من التسعيرة مش مدفون جواها.
-let materialPricingMode = 'sell';
-function isSellPricingOn(){ return materialPricingMode === 'sell'; }
-function setMaterialPricingMode(mode){
-  materialPricingMode = mode === 'buy' ? 'buy' : 'sell';
-  try{ localStorage.setItem('cz_material_pricing_mode', materialPricingMode); }catch(_){}
-  calculateAll();
-}
-function defaultMaterialMarginPct(){
-  const el = document.getElementById('defaultMaterialMargin');
-  return Math.max(0, num(el?.value, 0));
-}
-// ترتيب الأولوية: سعر بيع مسجّل على الصنف ← هامش الخامات الافتراضي ← سعر الشراء.
+// تسعير الخامة بسعرها الواحد: سعر الورق للي بيدخله في المخزن، وسعر اليد.
+// مفيش سعر بيع للخامة ولا هامش عليها — الهامش الوحيد هو هامش الأوردر.
 function paperPricingKg(paper){
-  const buy = num(paper?.buy_price_kg);
-  if(!isSellPricingOn()) return buy;
-  const sell = num(paper?.sell_price_kg);
-  if(sell > 0) return sell;
-  const pct = defaultMaterialMarginPct();
-  return pct > 0 ? +(buy * (1 + pct/100)).toFixed(4) : buy;
+  return num(paper?.buy_price_kg);
 }
 function handlePricingUnit(handleRow){
-  const buy = num(handleRow?.buy_price);
-  if(!isSellPricingOn()) return buy;
-  const sell = num(handleRow?.sell_price);
-  if(sell > 0) return sell;
-  const pct = defaultMaterialMarginPct();
-  return pct > 0 ? +(buy * (1 + pct/100)).toFixed(4) : buy;
+  return num(handleRow?.buy_price);
 }
 function computeSheetPrice(paper){
   const kgPrice = paperPricingKg(paper);
   const sheetWeight = ((num(paper.length) * num(paper.width) * num(paper.grammage)) / 10000000);
   if(kgPrice > 0 && sheetWeight > 0) return +(kgPrice * sheetWeight).toFixed(4);
-  const fallbackSheet = isSellPricingOn() && num(paper.sell_price_sheet) > 0 ? num(paper.sell_price_sheet) : num(paper.buy_price_sheet);
+  const fallbackSheet = num(paper.buy_price_sheet);
   return +fallbackSheet.toFixed(4);
 }
-// نفس الفرخ بسعر الشراء، عشان نحسب ربح الخامات المدفون في التسعيرة.
+// نفس الفرخ بسعر الشراء (نفس سعر الورق الواحد).
 function computeSheetCostPrice(paper){
   const kgPrice = num(paper?.buy_price_kg);
   const sheetWeight = ((num(paper.length) * num(paper.width) * num(paper.grammage)) / 10000000);
@@ -1019,14 +982,6 @@ function autoHandCost(d){
   const wantedType = normalizeHandleType(d.handleType, d.paperType);
   const match = handles.find(h => String(h.color||'').trim() === String(d.handleColor||'').trim() && normalizeHandleType(h.handle_type, d.paperType) === wantedType) || handles.find(h => String(h.color||'').trim() === String(d.handleColor||'').trim()) || handles[0];
   return +(handlePricingUnit(match) * d.qty).toFixed(2);
-}
-// تكلفة اليد الحقيقية (سعر شراء) لحساب ربح اليد داخل التسعيرة.
-function autoHandBuyCost(d){
-  if(isButterPaperType(d.paperType)) return 0;
-  if(d.handle !== 'بيد' || d.qty <= 0) return 0;
-  const wantedType = normalizeHandleType(d.handleType, d.paperType);
-  const match = handles.find(h => String(h.color||'').trim() === String(d.handleColor||'').trim() && normalizeHandleType(h.handle_type, d.paperType) === wantedType) || handles.find(h => String(h.color||'').trim() === String(d.handleColor||'').trim()) || handles[0];
-  return +(num(match?.buy_price) * d.qty).toFixed(2);
 }
 function setting(key, def){ return num(stageSettings?.[key], def); }
 function autoHandFix(d){
@@ -1340,31 +1295,12 @@ function renderSummary(){
   unitCost.textContent = money(unit);
   sellSuggestion.textContent = money(sell);
 
-  // تقسيم الربح: جزء جاي من فرق سعر الخامة، وجزء جاي من التشغيل والهامش.
-  const paperBuy = o ? num(o.paperBuyCost) : 0;
-  const handSellCharge = num(document.getElementById('cost_hand')?.value);
-  const handBuyCost = autoHandBuyCost(d);
-  const materialCharge = +(paper + handSellCharge).toFixed(2);
-  const materialTrue = +(paperBuy + handBuyCost).toFixed(2);
-  const materialMargin = +(materialCharge - materialTrue).toFixed(2);
+  // الربح المتوقع = إجمالي البيع − إجمالي التكلفة. مفيش أي هامش على الخامة،
+  // فالهامش الوحيد في التسعيرة هو الهامش اللي فوق (35% افتراضيًا).
   const totalSale = +(sell * d.qty).toFixed(2);
-  const totalProfit = +(totalSale - (total - materialMargin)).toFixed(2);
-  const conversionMargin = +(totalProfit - materialMargin).toFixed(2);
+  const totalProfit = +(totalSale - total).toFixed(2);
   const el = id => document.getElementById(id);
-  if(el('materialTrueCost')) el('materialTrueCost').textContent = money(materialTrue);
-  if(el('materialMarginBox')){
-    el('materialMarginBox').textContent = money(materialMargin);
-    el('materialMarginBox').style.color = materialMargin < 0 ? '#f87171' : '#4ade80';
-  }
-  if(el('conversionMarginBox')) el('conversionMarginBox').textContent = money(conversionMargin);
   if(el('totalProfitBox')) el('totalProfitBox').textContent = money(totalProfit);
-  if(el('materialPricingNote')){
-    const modeLabel = isSellPricingOn()
-      ? `التسعيرة محسوبة بسعر <b>بيع</b> الخامات. تكلفتها الحقيقية ${money(materialTrue)} وبتحمّلها على العميل بـ ${money(materialCharge)}.`
-      : 'التسعيرة محسوبة بسعر <b>شراء</b> الخامات، يعني مفيش ربح على الخامة نفسها.';
-    const warn = materialMargin < 0 ? ' <span style="color:#f87171">⚠️ سعر البيع أقل من سعر الشراء — راجع أسعار الخامات.</span>' : '';
-    el('materialPricingNote').innerHTML = modeLabel + warn;
-  }
 }
 ['l','w','g','qty','product_type','paper_type','color','handle','handle_type','handle_color','printType','colorsCount','profitMargin','cost_cut','cost_print','cost_zinc','cost_design','cost_other','has_stretch','has_breaking','breaking_sheet_class','has_lamination','lamination_type','lamination_sheet_class'].forEach(id=>{
   window.addEventListener('DOMContentLoaded', ()=>{
@@ -1408,16 +1344,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     renderFormSelect();
     applyProductTypeUI();
     if(!virtual_color.value) virtual_color.value = '';
-    // استرجاع وضع تسعير الخامات المحفوظ للمستخدم.
-    try{
-      const savedMode = localStorage.getItem('cz_material_pricing_mode');
-      if(savedMode === 'buy' || savedMode === 'sell'){
-        materialPricingMode = savedMode;
-        const sel = document.getElementById('materialPricingModeSelect');
-        if(sel) sel.value = savedMode;
-      }
-    }catch(_){}
-    ['virtual_length','virtual_width','virtual_grammage','virtual_color','virtual_buy_price_kg','virtual_sell_price_kg','virtual_sheets','default_price_kraft_brown','default_price_kraft_white','default_price_print_white'].forEach(id=>{
+    ['virtual_length','virtual_width','virtual_grammage','virtual_color','virtual_buy_price_kg','virtual_sheets','default_price_kraft_brown','default_price_kraft_white','default_price_print_white'].forEach(id=>{
       const el = document.getElementById(id);
       if(!el) return;
       const evt = el.tagName === 'SELECT' ? 'change' : 'input';

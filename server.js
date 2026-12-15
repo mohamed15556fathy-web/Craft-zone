@@ -1020,18 +1020,8 @@ function paperWithPricingVisibility(row, user) {
   if (isCoatedPaperType(r.paper_type)) r.color = 'أبيض';
   const weight = ((num(r.length) * num(r.width) * num(r.grammage)) / 10000000);
   r.buy_price_sheet = weight > 0 ? num(r.buy_price_kg) * weight : num(r.buy_price_sheet);
-  r.sell_price_sheet = weight > 0 ? roundMoney(num(r.sell_price_kg) * weight) : num(r.sell_price_sheet);
-  r.unit_margin_kg = roundMoney(num(r.sell_price_kg) - num(r.buy_price_kg));
-  r.margin_percent_effective = num(r.buy_price_kg) > 0 ? roundMoney(((num(r.sell_price_kg) - num(r.buy_price_kg)) / num(r.buy_price_kg)) * 100) : 0;
   if (canViewPurchaseTotals(user)) r.total_purchase_price = roundMoney(num(r.total_kg) * num(r.buy_price_kg));
   else delete r.total_purchase_price;
-  if (canViewSellingTotals(user)) {
-    r.total_selling_price = roundMoney(num(r.total_kg) * num(r.sell_price_kg));
-    r.total_expected_margin = roundMoney(num(r.total_kg) * (num(r.sell_price_kg) - num(r.buy_price_kg)));
-  } else {
-    delete r.total_selling_price;
-    delete r.total_expected_margin;
-  }
   return r;
 }
 function bagWithPricingVisibility(row, user) {
@@ -1044,17 +1034,8 @@ function bagWithPricingVisibility(row, user) {
 }
 function handleWithPricingVisibility(row, user) {
   const r = { ...(row || {}) };
-  r.unit_margin = roundMoney(num(r.sell_price) - num(r.buy_price));
-  r.margin_percent_effective = num(r.buy_price) > 0 ? roundMoney(((num(r.sell_price) - num(r.buy_price)) / num(r.buy_price)) * 100) : 0;
   if (canViewPurchaseTotals(user)) r.total_purchase_price = roundMoney(num(r.qty) * num(r.buy_price));
   else delete r.total_purchase_price;
-  if (canViewSellingTotals(user)) {
-    r.total_selling_price = roundMoney(num(r.qty) * num(r.sell_price));
-    r.total_expected_margin = roundMoney(num(r.qty) * (num(r.sell_price) - num(r.buy_price)));
-  } else {
-    delete r.total_selling_price;
-    delete r.total_expected_margin;
-  }
   return r;
 }
 function canManageCurrentCash(user) {
@@ -3477,327 +3458,41 @@ function paperLabelFull(paper, { includeName = true } = {}) {
   const color = String(paper?.color || '').trim();
   return `${color ? color + ' ' : ''}${paperLabelBase(paper, { includeName })}`.trim();
 }
-// ===================== محرك تسعير بيع الخامات =====================
-// القاعدة: سعر خاص بالصنف (price_mode='custom') له الأولوية المطلقة.
-// وبعده سعر النوع من material_price_settings بترتيب التخصيص:
-// (نوع + لون + جرام) ← (نوع + لون) ← (نوع + جرام) ← (نوع بس).
-// وآخر حاجة: هامش ربح % فوق سعر الشراء.
-const MATERIAL_PRICE_ITEM_TYPES = ['paper', 'handle'];
-function normalizeMaterialItemType(value = '') {
-  const clean = String(value || '').trim().toLowerCase();
-  return clean === 'handle' || clean === 'handles' || clean === 'يد' ? 'handle' : 'paper';
-}
-function materialPriceSpecificity(rule = {}) {
-  let score = 0;
-  if (String(rule?.color || '').trim()) score += 2;
-  if (num(rule?.grammage) > 0) score += 1;
-  return score;
-}
-function materialRuleMatchesItem(rule = {}, item = {}, itemType = 'paper') {
-  const ruleType = String(rule?.type_key || '').trim();
-  const itemKey = itemType === 'handle'
-    ? normalizeHandleType(item?.handle_type)
-    : paperTypeFromRow(item);
-  if (ruleType && ruleType !== itemKey) return false;
-  const ruleColor = String(rule?.color || '').trim();
-  if (ruleColor && ruleColor !== String(item?.color || '').trim()) return false;
-  const ruleGram = num(rule?.grammage);
-  if (ruleGram > 0 && Math.round(ruleGram) !== Math.round(num(item?.grammage))) return false;
-  return true;
-}
-function resolveMaterialSellPrice(item = {}, rules = [], itemType = 'paper') {
-  const buyPrice = itemType === 'handle' ? num(item?.buy_price) : num(item?.buy_price_kg);
-  const customPrice = itemType === 'handle' ? num(item?.sell_price) : num(item?.sell_price_kg);
-  if (String(item?.price_mode || 'type').trim() === 'custom') {
-    return { price: roundMoney(customPrice), source: 'custom', label: 'سعر خاص بالصنف' };
-  }
-  const matched = (rules || [])
-    .filter(rule => num(rule?.active, 1) === 1)
-    .filter(rule => normalizeMaterialItemType(rule?.item_type) === itemType)
-    // قاعدة من غير سعر ولا هامش = صف فاضي لسه متملاش. لازم تتشال قبل الترتيب،
-    // وإلا القاعدة الأخص الفاضية بتبلع القاعدة العامة وسعر البيع يطلع صفر.
-    .filter(rule => num(rule?.sell_price) > 0 || num(rule?.margin_percent) > 0)
-    .filter(rule => materialRuleMatchesItem(rule, item, itemType))
-    .sort((a, b) => materialPriceSpecificity(b) - materialPriceSpecificity(a));
-  const rule = matched[0];
-  if (rule) {
-    const basis = String(rule.price_basis || 'fixed').trim();
-    if (basis === 'margin' && num(rule.margin_percent) > 0) {
-      return {
-        price: roundMoney(buyPrice * (1 + num(rule.margin_percent) / 100)),
-        source: 'type_margin',
-        label: `هامش ${num(rule.margin_percent)}% على ${String(rule.type_key || '').trim() || 'النوع'}`
-      };
-    }
-    if (num(rule.sell_price) > 0) {
-      return {
-        price: roundMoney(num(rule.sell_price)),
-        source: 'type_fixed',
-        label: `سعر النوع: ${[String(rule.type_key || '').trim(), String(rule.color || '').trim(), num(rule.grammage) > 0 ? `${num(rule.grammage)} جم` : ''].filter(Boolean).join(' - ')}`
-      };
-    }
-  }
-  const itemMargin = num(item?.margin_percent);
-  if (itemMargin > 0 && buyPrice > 0) {
-    return { price: roundMoney(buyPrice * (1 + itemMargin / 100)), source: 'item_margin', label: `هامش ${itemMargin}% على سعر الشراء` };
-  }
-  if (customPrice > 0) return { price: roundMoney(customPrice), source: 'legacy', label: 'آخر سعر محفوظ' };
-  // مفيش سعر بيع محدد؟ يبقى سعر الشراء هو سعر البيع (ربح صفر).
-  // كده الأرقام مبتطلعش بالسالب، والحركات بتتسجل بقيمة حقيقية بدل صفر.
-  return { price: roundMoney(buyPrice), source: 'buy_fallback', label: 'سعر الشراء (لسه محددتش سعر بيع)' };
-}
-async function loadMaterialPriceRules(itemType = null) {
-  const where = itemType ? ` WHERE item_type=?` : '';
-  const params = itemType ? [normalizeMaterialItemType(itemType)] : [];
-  return await allAsync(`SELECT * FROM material_price_settings${where} ORDER BY id ASC`, params).catch(() => []);
-}
-async function recordMaterialPriceChange(entry = {}) {
-  const oldValue = roundMoney(num(entry.old_value));
-  const newValue = roundMoney(num(entry.new_value));
-  if (Math.abs(newValue - oldValue) < 0.005) return null;
-  const changePercent = oldValue > 0 ? roundMoney(((newValue - oldValue) / oldValue) * 100) : 0;
-  await runAsync(`INSERT INTO material_price_history (item_type,scope,item_id,scope_label,field,old_value,new_value,change_percent,note,changed_at,changed_by)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [
-    normalizeMaterialItemType(entry.item_type),
-    String(entry.scope || 'item').trim(),
-    num(entry.item_id),
-    String(entry.scope_label || '').trim(),
-    String(entry.field || 'sell_price').trim(),
-    oldValue, newValue, changePercent,
-    String(entry.note || '').trim(),
-    new Date().toISOString(),
-    String(entry.changed_by || 'system').trim()
-  ]).catch(() => null);
-  return { old_value: oldValue, new_value: newValue, change_percent: changePercent };
-}
-// بيعيد حساب سعر البيع المخزّن على كل صنف. بننده عليها بعد أي تغيير في
-// أسعار الأنواع أو أسعار الشراء، عشان التريجرات تلاقي السعر الصح جاهز.
-async function refreshMaterialSellPrices({ itemType = null, actor = 'system', logChanges = true } = {}) {
-  const targets = itemType ? [normalizeMaterialItemType(itemType)] : MATERIAL_PRICE_ITEM_TYPES;
-  const summary = { paper: 0, handle: 0 };
-  for (const type of targets) {
-    const rules = await loadMaterialPriceRules(type);
-    if (type === 'paper') {
-      const rows = await allAsync(`SELECT * FROM paper`).catch(() => []);
-      for (const row of rows) {
-        if (String(row.price_mode || 'type').trim() === 'custom') continue;
-        const resolved = resolveMaterialSellPrice(row, rules, 'paper');
-        const current = roundMoney(num(row.sell_price_kg));
-        if (Math.abs(resolved.price - current) < 0.005) continue;
-        const weight = paperSheetWeightKg(row);
-        await runAsync(`UPDATE paper SET sell_price_kg=?, sell_price_sheet=? WHERE id=?`, [resolved.price, roundMoney(resolved.price * weight), row.id]);
-        if (logChanges) await recordMaterialPriceChange({ item_type: 'paper', scope: 'item', item_id: row.id, scope_label: paperLabelFull(row), field: 'sell_price_kg', old_value: current, new_value: resolved.price, note: resolved.label, changed_by: actor });
-        summary.paper += 1;
-      }
-    } else {
-      const rows = await allAsync(`SELECT * FROM handles`).catch(() => []);
-      for (const row of rows) {
-        if (String(row.price_mode || 'type').trim() === 'custom') continue;
-        const resolved = resolveMaterialSellPrice(row, rules, 'handle');
-        const current = roundMoney(num(row.sell_price));
-        if (Math.abs(resolved.price - current) < 0.005) continue;
-        await runAsync(`UPDATE handles SET sell_price=? WHERE id=?`, [resolved.price, row.id]);
-        if (logChanges) await recordMaterialPriceChange({ item_type: 'handle', scope: 'item', item_id: row.id, scope_label: `${normalizeHandleType(row.handle_type)} - ${row.color || ''}`.trim(), field: 'sell_price', old_value: current, new_value: resolved.price, note: resolved.label, changed_by: actor });
-        summary.handle += 1;
-      }
-    }
-  }
-  return summary;
-}
-// حارس الخسارة: الأصناف اللي سعر بيعها أقل من سعر شرائها فعلاً.
-// سعر بيع = سعر شراء مش خسارة — ده معناه "لسه محددتش سعر بيع" وبيتعرض تنبيه مختلف.
-async function findNegativeMarginMaterials() {
-  const paper = await allAsync(`SELECT id,paper_name,paper_type,color,length,width,grammage,buy_price_kg,sell_price_kg
-    FROM paper WHERE COALESCE(buy_price_kg,0)>0 AND COALESCE(sell_price_kg,0)>0 AND COALESCE(sell_price_kg,0) < COALESCE(buy_price_kg,0) - 0.005`).catch(() => []);
-  const handles = await allAsync(`SELECT id,color,handle_type,buy_price,sell_price
-    FROM handles WHERE COALESCE(buy_price,0)>0 AND COALESCE(sell_price,0)>0 AND COALESCE(sell_price,0) < COALESCE(buy_price,0) - 0.005`).catch(() => []);
-  return [
-    ...paper.map(r => ({ item_type: 'paper', id: r.id, label: paperLabelFull(r), buy_price: num(r.buy_price_kg), sell_price: num(r.sell_price_kg), unit: 'كجم' })),
-    ...handles.map(r => ({ item_type: 'handle', id: r.id, label: `${normalizeHandleType(r.handle_type)} - ${r.color || ''}`.trim(), buy_price: num(r.buy_price), sell_price: num(r.sell_price), unit: 'قطعة' }))
-  ];
-}
-
-// كل سكيمة تسعير الخامات في دالة واحدة. بتتنده من ensureSchema وقت الترحيل الكامل،
-// وكمان بشكل كسول من الـ endpoints — عشان لو قاعدة قديمة بدأت بمسار Fast Start
-// وماشافتش الترحيل، الجداول تتعمل لوحدها من أول طلب بدل ما يطلع
-// "no such table: material_price_settings".
+// أعمدة سجل الحركة وتريجراتها. بتتنده من ensureSchema وقت الترحيل الكامل وكمان
+// بشكل كسول من الـ endpoints عشان قاعدة قديمة بدأت بمسار Fast Start.
 let materialPricingSchemaReady = false;
+// أعمدة تكلفة/بيع الحركة في سجل الورق واليد. مبقى فيه سعر بيع للخامات: سعر البيع في
+// السجل بيتسجل مساوي للتكلفة (هامش صفر). الأعمدة والجداول القديمة بتفضل في قاعدة
+// البيانات كتاريخ، بس مفيش حاجة بتكتب فيها أسعار بيع جديدة.
 async function ensureMaterialPricingSchema({ force = false } = {}) {
   if (materialPricingSchemaReady && !force) return true;
-  // أعمدة تسعير البيع. مكرّرة هنا عن قصد: الدالة دي بتتنده كمان بشكل كسول
-  // من الـ endpoints لو قاعدة قديمة اتخطّت الترحيل، وساعتها لازم تعمل كل حاجة.
-  for (const [name, def] of [['sell_price_kg','REAL DEFAULT 0'],['sell_price_sheet','REAL DEFAULT 0'],['margin_percent','REAL DEFAULT 0'],['price_mode',"TEXT DEFAULT 'type'"]]) await addColumnIfMissing('paper', name, def);
-  for (const [name, def] of [['sell_price','REAL DEFAULT 0'],['margin_percent','REAL DEFAULT 0'],['price_mode',"TEXT DEFAULT 'type'"]]) await addColumnIfMissing('handles', name, def);
   for (const table of ['paper_history','handles_history'])
     for (const [name, def] of [['unit_cost','REAL DEFAULT 0'],['unit_sell','REAL DEFAULT 0'],['cost_value','REAL DEFAULT 0'],['sell_value','REAL DEFAULT 0']]) await addColumnIfMissing(table, name, def);
-  // ===== تسعير الخامات (بيع الورق واليد بربح) =====
-  // أسعار البيع على مستوى النوع: "البرستول كله بسعر"، "الكرافت البني كله بسعر".
-  // color='' معناها كل الألوان، و grammage=0 معناها كل الجرامات.
-  await runAsync(`CREATE TABLE IF NOT EXISTS material_price_settings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    item_type TEXT DEFAULT 'paper',
-    type_key TEXT DEFAULT '',
-    color TEXT DEFAULT '',
-    grammage REAL DEFAULT 0,
-    sell_price REAL DEFAULT 0,
-    margin_percent REAL DEFAULT 0,
-    price_basis TEXT DEFAULT 'fixed',
-    active INTEGER DEFAULT 1,
-    note TEXT DEFAULT '',
-    updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    updated_by TEXT DEFAULT 'system'
-  )`);
-  await runSchemaStatement(`CREATE UNIQUE INDEX IF NOT EXISTS ux_material_price_settings ON material_price_settings(item_type,type_key,color,grammage)`, 'material_price_settings_unique');
-
-  // سجل تغيّر الأسعار: مين غيّر إيه من كام لكام وامتى.
-  await runAsync(`CREATE TABLE IF NOT EXISTS material_price_history (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    item_type TEXT DEFAULT 'paper',
-    scope TEXT DEFAULT 'item',
-    item_id INTEGER DEFAULT 0,
-    scope_label TEXT DEFAULT '',
-    field TEXT DEFAULT 'sell_price',
-    old_value REAL DEFAULT 0,
-    new_value REAL DEFAULT 0,
-    change_percent REAL DEFAULT 0,
-    note TEXT DEFAULT '',
-    changed_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    changed_by TEXT DEFAULT 'system'
-  )`);
-  await runSchemaStatement(`CREATE INDEX IF NOT EXISTS idx_material_price_history_item ON material_price_history(item_type,item_id,changed_at)`, 'material_price_history_item');
-
-  // صندوق تدوير الخامات: كل خصم بيحجز مبلغ إعادة شراء، وكل توريد بيخصم منه.
-  await runAsync(`CREATE TABLE IF NOT EXISTS material_replenishment_ledger (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    item_type TEXT DEFAULT 'paper',
-    item_id INTEGER DEFAULT 0,
-    direction TEXT DEFAULT 'reserve',
-    movement_type TEXT DEFAULT '',
-    history_id INTEGER DEFAULT 0,
-    order_id INTEGER DEFAULT 0,
-    qty REAL DEFAULT 0,
-    unit TEXT DEFAULT 'كجم',
-    sheets REAL DEFAULT 0,
-    unit_cost REAL DEFAULT 0,
-    amount REAL DEFAULT 0,
-    item_label TEXT DEFAULT '',
-    type_key TEXT DEFAULT '',
-    color TEXT DEFAULT '',
-    grammage REAL DEFAULT 0,
-    note TEXT DEFAULT '',
-    settled INTEGER DEFAULT 0,
-    settle_batch INTEGER DEFAULT 0,
-    settled_at TEXT DEFAULT '',
-    settled_by TEXT DEFAULT '',
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP
-  )`);
-  await runSchemaStatement(`CREATE INDEX IF NOT EXISTS idx_replenish_open ON material_replenishment_ledger(item_type,settled,created_at)`, 'replenish_open');
-  await runSchemaStatement(`CREATE UNIQUE INDEX IF NOT EXISTS ux_replenish_history ON material_replenishment_ledger(item_type,history_id) WHERE history_id>0`, 'replenish_history_unique');
-
-  await runAsync(`CREATE TABLE IF NOT EXISTS material_replenishment_settlements (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    item_type TEXT DEFAULT 'paper',
-    amount REAL DEFAULT 0,
-    rows_count INTEGER DEFAULT 0,
-    note TEXT DEFAULT '',
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    created_by TEXT DEFAULT 'system'
-  )`);
-
-  // بذور أسعار الأنواع: بنجهّز صف فاضي لكل نوع عشان الشاشة تفتح جاهزة للتعبئة.
-  // sell_price=0 معناها "مفيش سعر بيع لسه" والسيستم بيرجع لسعر الشراء لحد ما تتحدد.
-  const seedPriceRows = [
-    ['paper', 'كرافت', 'بني'], ['paper', 'كرافت', 'أبيض'], ['paper', 'كرافت', 'أسود'],
-    ['paper', 'ورق طبع', ''], ['paper', 'برستول كوشيه', ''], ['paper', 'كوشيه', ''], ['paper', 'ورق زبدة', ''],
-    ['handle', 'مجدول', ''], ['handle', 'دوباره', ''], ['handle', 'ستان', '']
-  ];
-  for (const [itemType, typeKey, color] of seedPriceRows) {
-    await runAsync(`INSERT OR IGNORE INTO material_price_settings (item_type,type_key,color,grammage,sell_price,margin_percent,price_basis,active,updated_by)
-      VALUES (?,?,?,0,0,0,'fixed',1,'system')`, [itemType, typeKey, color]).catch(() => {});
-  }
-
-  // التريجرات دي بتضمن إن أي حركة مخزن من أي مكان في السيستم (١٨ مكان مختلف)
-  // تتسجل بسعرها لحظتها وتدخل صندوق التدوير أوتوماتيك من غير ما نلمس كل نقطة على حدة.
   await runSchemaStatement(`DROP TRIGGER IF EXISTS trg_paper_history_pricing`, 'drop_trg_paper_pricing');
   await runSchemaStatement(`CREATE TRIGGER trg_paper_history_pricing AFTER INSERT ON paper_history
   FOR EACH ROW WHEN COALESCE(NEW.unit_cost,0)=0 AND COALESCE(NEW.paper_id,0)>0
   BEGIN
     UPDATE paper_history SET
       unit_cost = COALESCE((SELECT buy_price_kg FROM paper WHERE id=NEW.paper_id),0),
-      unit_sell = COALESCE((SELECT sell_price_kg FROM paper WHERE id=NEW.paper_id),0),
+      unit_sell = COALESCE((SELECT buy_price_kg FROM paper WHERE id=NEW.paper_id),0),
       cost_value = ROUND(ABS(COALESCE(NEW.kg,0)) * COALESCE((SELECT buy_price_kg FROM paper WHERE id=NEW.paper_id),0), 2),
-      sell_value = ROUND(ABS(COALESCE(NEW.kg,0)) * COALESCE((SELECT sell_price_kg FROM paper WHERE id=NEW.paper_id),0), 2)
+      sell_value = ROUND(ABS(COALESCE(NEW.kg,0)) * COALESCE((SELECT buy_price_kg FROM paper WHERE id=NEW.paper_id),0), 2)
     WHERE id = NEW.id;
   END`, 'trg_paper_history_pricing');
-
-  await runSchemaStatement(`DROP TRIGGER IF EXISTS trg_paper_history_replenish`, 'drop_trg_paper_replenish');
-  await runSchemaStatement(`CREATE TRIGGER trg_paper_history_replenish AFTER INSERT ON paper_history
-  FOR EACH ROW WHEN COALESCE(NEW.paper_id,0)>0 AND ABS(COALESCE(NEW.kg,0))>0
-    AND TRIM(COALESCE(NEW.type,'')) IN ('sub','add','purchase','purchase-reverse')
-  BEGIN
-    INSERT INTO material_replenishment_ledger
-      (item_type,item_id,direction,movement_type,history_id,order_id,qty,unit,sheets,unit_cost,amount,item_label,type_key,color,grammage,note)
-    SELECT 'paper', NEW.paper_id,
-      CASE WHEN TRIM(COALESCE(NEW.type,'')) IN ('sub','purchase-reverse') THEN 'reserve' ELSE 'restock' END,
-      TRIM(COALESCE(NEW.type,'')), NEW.id, COALESCE(NEW.order_id,0),
-      ABS(COALESCE(NEW.kg,0)), 'كجم', ABS(COALESCE(NEW.sheets,0)),
-      COALESCE(p.buy_price_kg,0),
-      ROUND(ABS(COALESCE(NEW.kg,0)) * COALESCE(p.buy_price_kg,0), 2),
-      TRIM(COALESCE(p.color,'') || ' '
-        || RTRIM(RTRIM(printf('%.2f', COALESCE(p.length,0)),'0'),'.') || '×'
-        || RTRIM(RTRIM(printf('%.2f', COALESCE(p.width,0)),'0'),'.') || ' - '
-        || RTRIM(RTRIM(printf('%.2f', COALESCE(p.grammage,0)),'0'),'.') || ' جم - '
-        || COALESCE(NULLIF(TRIM(p.paper_type),''),'كرافت')
-        || CASE WHEN TRIM(COALESCE(p.paper_name,''))<>'' THEN ' - ' || p.paper_name ELSE '' END),
-      COALESCE(NULLIF(TRIM(p.paper_type),''),'كرافت'), COALESCE(p.color,''), COALESCE(p.grammage,0),
-      COALESCE(NEW.note,'')
-    FROM paper p WHERE p.id = NEW.paper_id;
-  END`, 'trg_paper_history_replenish');
-
   await runSchemaStatement(`DROP TRIGGER IF EXISTS trg_handles_history_pricing`, 'drop_trg_handles_pricing');
   await runSchemaStatement(`CREATE TRIGGER trg_handles_history_pricing AFTER INSERT ON handles_history
   FOR EACH ROW WHEN COALESCE(NEW.unit_cost,0)=0 AND COALESCE(NEW.handle_id,0)>0
   BEGIN
     UPDATE handles_history SET
       unit_cost = COALESCE((SELECT buy_price FROM handles WHERE id=NEW.handle_id),0),
-      unit_sell = COALESCE((SELECT sell_price FROM handles WHERE id=NEW.handle_id),0),
+      unit_sell = COALESCE((SELECT buy_price FROM handles WHERE id=NEW.handle_id),0),
       cost_value = ROUND(ABS(COALESCE(NEW.qty,0)) * COALESCE((SELECT buy_price FROM handles WHERE id=NEW.handle_id),0), 2),
-      sell_value = ROUND(ABS(COALESCE(NEW.qty,0)) * COALESCE((SELECT sell_price FROM handles WHERE id=NEW.handle_id),0), 2)
+      sell_value = ROUND(ABS(COALESCE(NEW.qty,0)) * COALESCE((SELECT buy_price FROM handles WHERE id=NEW.handle_id),0), 2)
     WHERE id = NEW.id;
   END`, 'trg_handles_history_pricing');
-
+  // صندوق التدوير بيتقفل: الحركات القديمة بتفضل زي ما هي، مفيش حركات جديدة بتتسجل.
+  await runSchemaStatement(`DROP TRIGGER IF EXISTS trg_paper_history_replenish`, 'drop_trg_paper_replenish');
   await runSchemaStatement(`DROP TRIGGER IF EXISTS trg_handles_history_replenish`, 'drop_trg_handles_replenish');
-  await runSchemaStatement(`CREATE TRIGGER trg_handles_history_replenish AFTER INSERT ON handles_history
-  FOR EACH ROW WHEN COALESCE(NEW.handle_id,0)>0 AND ABS(COALESCE(NEW.qty,0))>0
-    AND TRIM(COALESCE(NEW.type,'')) IN ('sub','add','purchase','purchase-reverse')
-  BEGIN
-    INSERT INTO material_replenishment_ledger
-      (item_type,item_id,direction,movement_type,history_id,order_id,qty,unit,sheets,unit_cost,amount,item_label,type_key,color,grammage,note)
-    SELECT 'handle', NEW.handle_id,
-      CASE WHEN TRIM(COALESCE(NEW.type,'')) IN ('sub','purchase-reverse') THEN 'reserve' ELSE 'restock' END,
-      TRIM(COALESCE(NEW.type,'')), NEW.id, COALESCE(NEW.order_id,0),
-      ABS(COALESCE(NEW.qty,0)), 'قطعة', 0,
-      COALESCE(h.buy_price,0),
-      ROUND(ABS(COALESCE(NEW.qty,0)) * COALESCE(h.buy_price,0), 2),
-      TRIM(COALESCE(NULLIF(TRIM(h.handle_type),''),'مجدول') || ' - ' || COALESCE(h.color,'')),
-      COALESCE(NULLIF(TRIM(h.handle_type),''),'مجدول'), COALESCE(h.color,''), 0,
-      COALESCE(NEW.note,'')
-    FROM handles h WHERE h.id = NEW.handle_id;
-  END`, 'trg_handles_history_replenish');
-
-  // الأصناف اللي لسه ملهاش سعر بيع: سعر الشراء هو سعر البيع (ربح صفر).
-  // من غير كده الأرقام بتطلع سالبة (صفر − التكلفة) وتبان كأنك بتخسر.
-  await runAsync(`UPDATE paper SET sell_price_kg=COALESCE(buy_price_kg,0),
-      sell_price_sheet=COALESCE(buy_price_sheet,0)
-    WHERE COALESCE(sell_price_kg,0)<=0 AND COALESCE(buy_price_kg,0)>0`).catch(() => {});
-  await runAsync(`UPDATE handles SET sell_price=COALESCE(buy_price,0)
-    WHERE COALESCE(sell_price,0)<=0 AND COALESCE(buy_price,0)>0`).catch(() => {});
-  // الحركات القديمة اللي اتسجلت بسعر بيع صفر: بنصلّحها بسعر التكلفة بتاعها.
-  await runAsync(`UPDATE paper_history SET unit_sell=unit_cost, sell_value=cost_value
-    WHERE COALESCE(unit_sell,0)<=0 AND COALESCE(unit_cost,0)>0`).catch(() => {});
-  await runAsync(`UPDATE handles_history SET unit_sell=unit_cost, sell_value=cost_value
-    WHERE COALESCE(unit_sell,0)<=0 AND COALESCE(unit_cost,0)>0`).catch(() => {});
-
   materialPricingSchemaReady = true;
   return true;
 }
@@ -7112,45 +6807,6 @@ async function estimateHandleCostForExpectedProfit(order = {}) {
   const avgPrice = num(avg?.avg_price);
   return { cost: roundMoney(num(order?.qty) * avgPrice), source: avgPrice > 0 ? `متوسط سعر اليد ${handleType}` : 'لا يوجد سعر يد متاح' };
 }
-// ربح الخامات على أوردر واحد = (الخامة بسعر البيع) − (الخامة بسعر الشراء).
-// محسوب من سجل المخزن نفسه، فمش بيلمس cost_paper/cost_hand ولا بيكسر فحص السيستم.
-async function getOrderMaterialMargin(orderId) {
-  const id = num(orderId);
-  const empty = { order_id: id, paper_cost: 0, paper_charge: 0, hand_cost: 0, hand_charge: 0, material_cost: 0, material_charge: 0, material_margin: 0 };
-  if (!id) return empty;
-  // نفس قاعدة التقييم بتاعة شاشة الأرباح: سناب شوت لو كان فيه ربح وقتها،
-  // وإعادة تقييم بالسعر الحالي لو الحركة كانت بسعر التكلفة (لسه بدون سعر بيع).
-  const paper = await getAsync(`SELECT
-      COALESCE(SUM(COALESCE(NULLIF(h.cost_value,0), ABS(h.kg)*COALESCE(p.buy_price_kg,0))),0) AS cost,
-      COALESCE(SUM(CASE
-        WHEN COALESCE(h.unit_sell,0) > COALESCE(h.unit_cost,0) + 0.005 THEN COALESCE(h.sell_value,0)
-        ELSE ABS(h.kg) * COALESCE(NULLIF(p.sell_price_kg,0), NULLIF(p.buy_price_kg,0), h.unit_cost, 0)
-      END),0) AS charge
-    FROM paper_history h LEFT JOIN paper p ON p.id=h.paper_id
-    WHERE TRIM(COALESCE(h.type,''))='sub' AND COALESCE(h.order_id,0)=?`, [id]).catch(() => null) || {};
-  const hand = await getAsync(`SELECT
-      COALESCE(SUM(COALESCE(NULLIF(h.cost_value,0), ABS(h.qty)*COALESCE(x.buy_price,0))),0) AS cost,
-      COALESCE(SUM(CASE
-        WHEN COALESCE(h.unit_sell,0) > COALESCE(h.unit_cost,0) + 0.005 THEN COALESCE(h.sell_value,0)
-        ELSE ABS(h.qty) * COALESCE(NULLIF(x.sell_price,0), NULLIF(x.buy_price,0), h.unit_cost, 0)
-      END),0) AS charge
-    FROM handles_history h LEFT JOIN handles x ON x.id=h.handle_id
-    WHERE TRIM(COALESCE(h.type,''))='sub' AND COALESCE(h.order_id,0)=?`, [id]).catch(() => null) || {};
-  const paperCost = roundMoney(num(paper.cost));
-  const paperCharge = roundMoney(num(paper.charge) || num(paper.cost));
-  const handCost = roundMoney(num(hand.cost));
-  const handCharge = roundMoney(num(hand.charge) || num(hand.cost));
-  const materialCost = roundMoney(paperCost + handCost);
-  const materialCharge = roundMoney(paperCharge + handCharge);
-  return {
-    order_id: id,
-    paper_cost: paperCost, paper_charge: paperCharge,
-    hand_cost: handCost, hand_charge: handCharge,
-    material_cost: materialCost, material_charge: materialCharge,
-    material_margin: roundMoney(materialCharge - materialCost)
-  };
-}
-
 async function estimateExpectedProfitForOrder(order = {}) {
   const enriched = { ...(order || {}) };
   if (num(enriched.useReadyStock) === 1) {
@@ -7180,7 +6836,8 @@ async function estimateExpectedProfitForOrder(order = {}) {
   const expectedDeductions = roundMoney(Math.max(0, num(deliveryDeductions.totalDeductions) - shippingAlreadyRecorded));
   const expectedSale = roundMoney(Math.max(0, grossSale - expectedDeductions));
   const expectedProfit = roundMoney(expectedSale - expectedCost);
-  const materialMargin = await getOrderMaterialMargin(num(enriched.id));
+  // مبقى فيه ربح خامات: الربح كله ربح الأوردر نفسه (هامش الأوردر بس).
+  const materialMargin = { material_margin: 0, material_cost: 0, material_charge: 0 };
   return {
     order_id: num(enriched.id),
     order_group_key: String(enriched.group_code || '').trim() && num(enriched.item_count, 1) > 1 ? `group:${String(enriched.group_code || '').trim()}` : `single:${num(enriched.id)}`,
@@ -7454,8 +7111,7 @@ async function refreshPaperPriceSheet(paperId) {
   if (!p) return;
   const weightSheet = (num(p.length) * num(p.width) * num(p.grammage)) / 10000000;
   const priceSheet = weightSheet > 0 ? num(p.buy_price_kg) * weightSheet : 0;
-  const sellSheet = weightSheet > 0 ? roundMoney(num(p.sell_price_kg) * weightSheet) : num(p.sell_price_sheet);
-  await runAsync(`UPDATE paper SET buy_price_sheet=?, sell_price_sheet=? WHERE id=?`, [priceSheet, sellSheet, paperId]);
+  await runAsync(`UPDATE paper SET buy_price_sheet=?, sell_price_sheet=? WHERE id=?`, [priceSheet, priceSheet, paperId]);
 }
 function describeDiff(before, after) {
   const labels = {length:'الطول',width:'العرض',gusset:'الجنب',color:'اللون',handle:'اليد',handle_type:'نوع اليد',qty:'الرصيد',total_qty:'الرصيد',min_qty:'الحد الأدنى',buy_price:'سعر الشراء',sell_price:'سعر البيع',grammage:'الجرام',paper_name:'مسمى الورق',paper_type:'نوع الورق',total_kg:'الرصيد كجم',total_sheets:'الرصيد فرخ',min_kg:'حد أدنى كجم',min_sheets:'حد أدنى فرخ',buy_price_kg:'سعر الكيلو',buy_price_sheet:'سعر الفرخ',shipping_cost:'سعر الشحن'};
@@ -8856,11 +8512,6 @@ async function applyPurchaseToStock(purchase, direction = 1) {
     const sheets = ACCOUNTING_RULES.roundQuantity(q.sheets * sign, 6);
     await runAsync(`UPDATE paper SET total_kg=COALESCE(total_kg,0)+?, total_sheets=COALESCE(total_sheets,0)+?, buy_price_kg=?, buy_price_sheet=? WHERE id=?`, [kg, sheets, q.pricePerKg, q.pricePerSheet, stockRefId]);
     await runAsync(`UPDATE purchases SET unit=?,paper_sheet_weight_kg=?,paper_weight_kg=?,paper_sheets_equivalent=?,paper_unit_price_kg=?,paper_unit_price_sheet=? WHERE id=?`, [q.unit, q.weightPerSheetKg, q.kg, q.sheets, q.pricePerKg, q.pricePerSheet, num(purchase.id)]);
-    // سعر الشراء اتغير بالفاتورة، فأسعار البيع المبنية على هامش لازم تتحدّث قبل تسجيل الحركة.
-    if (Math.abs(num(q.pricePerKg) - num(paper?.buy_price_kg)) > 0.005) {
-      await recordMaterialPriceChange({ item_type:'paper', scope:'item', item_id:stockRefId, scope_label:paperLabelFull(paper || {}), field:'buy_price_kg', old_value:num(paper?.buy_price_kg), new_value:num(q.pricePerKg), note:`فاتورة مشتريات #${num(purchase.id)}`, changed_by:actor });
-      await refreshMaterialSellPrices({ itemType:'paper', actor:actor }).catch(()=>{});
-    }
     const afterPaper = await getAsync(`SELECT * FROM paper WHERE id=?`, [stockRefId]);
     const historyPaper = afterPaper || paper || purchase || {};
     if (historyPaper) await runAsync(`INSERT INTO paper_history (paper_id,type,kg,sheets,date,color,length,width,grammage,paper_name,paper_type,note,source_type,source_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [stockRefId, sign>0?'purchase':'purchase-reverse', Math.abs(kg), Math.abs(sheets), new Date().toISOString(), historyPaper.color || purchase.paper_color || '', num(historyPaper.length || purchase.paper_length), num(historyPaper.width || purchase.paper_width), num(historyPaper.grammage || purchase.paper_grammage), historyPaper.paper_name || purchase.item_name || '', paperTypeFromRow(historyPaper || purchase || {}), `${sign>0?'إضافة':'عكس'} مشتريات #${num(purchase.id)} بواسطة ${actor} | ${Math.abs(num(purchase.quantity))} ${q.unit}`, sourceType, sourceRef]);
@@ -14049,22 +13700,13 @@ app.post('/add-handle', authRequired, requirePerm('perm_manage_handles'), async 
   try {
     if (!hasPerm(req.user, 'perm_manage_handles')) return res.status(403).json({ error: 'غير مصرح' });
     const color = String(req.body.color || '').trim(), handleType = normalizeHandleType(req.body.handle_type || req.body.type || 'مجدول'), qty = num(req.body.qty), buy = num(req.body.buy_price), minQty = num(req.body.min_qty), editId = num(req.body.edit_id);
-    // سعر البيع: لو المستخدم بعت سعر صريح يبقى الصنف "custom"، غير كده بيورث سعر النوع.
-    const sellSent = req.body.sell_price !== undefined && String(req.body.sell_price).trim() !== '';
-    const sell = num(req.body.sell_price);
-    const priceMode = String(req.body.price_mode || (sellSent && sell > 0 ? 'custom' : 'type')).trim() === 'custom' ? 'custom' : 'type';
-    const marginPercent = num(req.body.margin_percent);
     if (editId) {
       const old = await getAsync(`SELECT * FROM handles WHERE id=?`, [editId]);
       const undoPayload = await buildUndoPayloadFromDefs([
         { table:'handles', criteria: criteriaEq('id', editId) },
         { table:'handles_history', criteria: criteriaEq('handle_id', editId) }
       ]);
-      const nextSell = sellSent ? sell : num(old?.sell_price);
-      await runAsync(`UPDATE handles SET color=?,handle_type=?,qty=?,buy_price=?,min_qty=?,sell_price=?,price_mode=?,margin_percent=? WHERE id=?`, [color, handleType, qty, buy, minQty, nextSell, priceMode, marginPercent, editId]);
-      if (sellSent) await recordMaterialPriceChange({ item_type:'handle', scope:'item', item_id:editId, scope_label:`${handleType} - ${color}`.trim(), field:'sell_price', old_value:num(old?.sell_price), new_value:nextSell, note:'تعديل يدوي من شاشة مخزن اليد', changed_by:req.user?.username || 'system' });
-      await recordMaterialPriceChange({ item_type:'handle', scope:'item', item_id:editId, scope_label:`${handleType} - ${color}`.trim(), field:'buy_price', old_value:num(old?.buy_price), new_value:buy, note:'تعديل يدوي من شاشة مخزن اليد', changed_by:req.user?.username || 'system' });
-      if (priceMode !== 'custom') await refreshMaterialSellPrices({ itemType:'handle', actor:req.user?.username || 'system' });
+      await runAsync(`UPDATE handles SET color=?,handle_type=?,qty=?,buy_price=?,min_qty=? WHERE id=?`, [color, handleType, qty, buy, minQty, editId]);
       const diffNote = describeDiff(old, { color, handle_type: handleType, qty, buy_price: buy, min_qty: minQty });
       await runAsync(`INSERT INTO handles_history (handle_id,type,qty,color,handle_type,note) VALUES (?,?,?,?,?,?)`, [editId, 'edit', 0, color, handleType, diffNote]);
       await recordAudit({ req, action: 'update-handle', entity_type: 'handle', entity_id: editId, details: `تعديل صنف يد ${color} | ${diffNote || 'بدون تغييرات'}`, can_undo: 1, undo_type: 'update-handle', undo_payload: undoPayload, touch_refs: handleTouchRefs([editId]) });
@@ -14077,14 +13719,11 @@ app.post('/add-handle', authRequired, requirePerm('perm_manage_handles'), async 
       { table:'handles_history', criteria: criteriaEq('handle_id', row.id) }
     ]) : [];
     if (row) {
-      const nextSell = sellSent ? sell : num(row.sell_price);
-      await runAsync(`UPDATE handles SET qty=qty+?,buy_price=?,min_qty=?,sell_price=?,price_mode=? WHERE id=?`, [qty, buy || row.buy_price, minQty || row.min_qty, nextSell, sellSent ? priceMode : String(row.price_mode || 'type'), row.id]);
-      if (sellSent) await recordMaterialPriceChange({ item_type:'handle', scope:'item', item_id:row.id, scope_label:`${handleType} - ${color}`.trim(), field:'sell_price', old_value:num(row.sell_price), new_value:nextSell, note:'تحديث من شاشة مخزن اليد', changed_by:req.user?.username || 'system' });
+      await runAsync(`UPDATE handles SET qty=qty+?,buy_price=?,min_qty=? WHERE id=?`, [qty, buy || row.buy_price, minQty || row.min_qty, row.id]);
       if (qty) await runAsync(`INSERT INTO handles_history (handle_id,type,qty,color,handle_type,note) VALUES (?,?,?,?,?,?)`, [row.id, qty>=0 ? 'add' : 'sub', Math.abs(qty), color, handleType, 'حركة يدوية']);
     } else {
-      const ins = await runAsync(`INSERT INTO handles (color,handle_type,qty,buy_price,min_qty,sell_price,price_mode,margin_percent) VALUES (?,?,?,?,?,?,?,?)`, [color, handleType, qty, buy, minQty, sell, priceMode, marginPercent]);
+      const ins = await runAsync(`INSERT INTO handles (color,handle_type,qty,buy_price,min_qty) VALUES (?,?,?,?,?)`, [color, handleType, qty, buy, minQty]);
       handleId = ins.lastID;
-      if (priceMode !== 'custom') await refreshMaterialSellPrices({ itemType:'handle', actor:req.user?.username || 'system', logChanges:false });
       undoPayload = emptyUndoPayloadFromDefs([
         { table:'handles', criteria: criteriaEq('id', handleId) },
         { table:'handles_history', criteria: criteriaEq('handle_id', handleId) }
@@ -14128,13 +13767,6 @@ app.post('/add-paper', authRequired, requirePerm('perm_manage_paper'), async (re
     const requestedSheetPrice = num(b.buy_price_sheet);
     const buyPriceKg = num(b.buy_price_kg) || ((num(b.total_price_input) && num(inputMovement.kg)) ? (num(b.total_price_input)/num(inputMovement.kg)) : 0) || ((requestedSheetPrice > 0 && sheetWeight > 0) ? (requestedSheetPrice / sheetWeight) : 0);
     const buyPriceSheet = requestedSheetPrice || ((sheetWeight > 0 && buyPriceKg > 0) ? (buyPriceKg * sheetWeight) : 0);
-    // سعر بيع الورق. لو اتبعت سعر صريح الصنف بيبقى custom، غير كده بيورث سعر نوعه.
-    const sellSent = b.sell_price_kg !== undefined && String(b.sell_price_kg).trim() !== '';
-    const requestedSellSheet = num(b.sell_price_sheet);
-    const sellPriceKg = num(b.sell_price_kg) || ((requestedSellSheet > 0 && sheetWeight > 0) ? (requestedSellSheet / sheetWeight) : 0);
-    const sellPriceSheet = requestedSellSheet || ((sheetWeight > 0 && sellPriceKg > 0) ? (sellPriceKg * sheetWeight) : 0);
-    const paperPriceMode = String(b.price_mode || ((sellSent && sellPriceKg > 0) ? 'custom' : 'type')).trim() === 'custom' ? 'custom' : 'type';
-    const paperMarginPercent = num(b.margin_percent);
     const actorName = req.user?.username || 'system';
 
     // حركة + / - من صف المخزون لازم تتم على نفس الصنف بالـ ID،
@@ -14159,11 +13791,6 @@ app.post('/add-paper', authRequired, requirePerm('perm_manage_paper'), async (re
       const nextBuyPriceSheet = buyPriceSheet > 0 ? buyPriceSheet : (weight > 0 && nextBuyPriceKg > 0 ? nextBuyPriceKg * weight : num(row.buy_price_sheet));
       const updateResult = await runAsync(`UPDATE paper SET total_kg=MAX(0,COALESCE(total_kg,0)+?), total_sheets=MAX(0,COALESCE(total_sheets,0)+?), min_kg=?, min_sheets=?, buy_price_kg=?, buy_price_sheet=? WHERE id=?`, [kg, sheets, b.min_kg === undefined || b.min_kg === '' ? num(row.min_kg) : num(b.min_kg), b.min_sheets === undefined || b.min_sheets === '' ? num(row.min_sheets) : num(b.min_sheets), nextBuyPriceKg, nextBuyPriceSheet, row.id]);
       if (num(updateResult?.changes) !== 1) throw new Error('تعذر تحديث رصيد صنف الورق');
-      // لو سعر الشراء اتغير مع الحركة، سعر البيع المبني على هامش لازم يتحدّث قبل تسجيل الحركة.
-      if (Math.abs(nextBuyPriceKg - num(row.buy_price_kg)) > 0.005) {
-        await recordMaterialPriceChange({ item_type:'paper', scope:'item', item_id:row.id, scope_label:paperLabelFull(row), field:'buy_price_kg', old_value:num(row.buy_price_kg), new_value:nextBuyPriceKg, note:'تغيّر مع حركة مخزن', changed_by:actorName });
-        await refreshMaterialSellPrices({ itemType:'paper', actor:actorName });
-      }
       const paper = await getAsync(`SELECT * FROM paper WHERE id=?`, [row.id]);
       const kind = (kg < 0 || sheets < 0) ? 'sub' : 'add';
       const note = kind === 'sub' ? 'حركة يدوية - خصم من زر الناقص' : 'حركة يدوية - إضافة من زر الزائد';
@@ -14179,13 +13806,8 @@ app.post('/add-paper', authRequired, requirePerm('perm_manage_paper'), async (re
         { table:'paper_history', criteria: criteriaEq('paper_id', editId) }
       ]);
       const editMovement = inputMovement;
-      const nextSellKg = sellSent ? sellPriceKg : num(old?.sell_price_kg);
-      const nextSellSheet = sellSent ? sellPriceSheet : num(old?.sell_price_sheet);
-      await runAsync(`UPDATE paper SET length=?,width=?,grammage=?,color=?,paper_name=?,paper_type=?,total_kg=?,total_sheets=?,min_kg=?,min_sheets=?,buy_price_kg=?,buy_price_sheet=?,sell_price_kg=?,sell_price_sheet=?,price_mode=?,margin_percent=? WHERE id=?`, [num(b.length), num(b.width), num(b.grammage), b.color || '', paperName, paperType, editMovement.kg, editMovement.sheets, num(b.min_kg), num(b.min_sheets), buyPriceKg, buyPriceSheet, nextSellKg, nextSellSheet, paperPriceMode, paperMarginPercent, editId]);
+      await runAsync(`UPDATE paper SET length=?,width=?,grammage=?,color=?,paper_name=?,paper_type=?,total_kg=?,total_sheets=?,min_kg=?,min_sheets=?,buy_price_kg=?,buy_price_sheet=? WHERE id=?`, [num(b.length), num(b.width), num(b.grammage), b.color || '', paperName, paperType, editMovement.kg, editMovement.sheets, num(b.min_kg), num(b.min_sheets), buyPriceKg, buyPriceSheet, editId]);
       await refreshPaperPriceSheet(editId);
-      if (sellSent) await recordMaterialPriceChange({ item_type:'paper', scope:'item', item_id:editId, scope_label:paperLabelFull({ ...old, color:b.color, length:b.length, width:b.width, grammage:b.grammage, paper_name:paperName, paper_type:paperType }), field:'sell_price_kg', old_value:num(old?.sell_price_kg), new_value:nextSellKg, note:'تعديل يدوي من شاشة مخزن الورق', changed_by:actorName });
-      await recordMaterialPriceChange({ item_type:'paper', scope:'item', item_id:editId, scope_label:paperLabelFull({ ...old, color:b.color, length:b.length, width:b.width, grammage:b.grammage, paper_name:paperName, paper_type:paperType }), field:'buy_price_kg', old_value:num(old?.buy_price_kg), new_value:buyPriceKg, note:'تعديل يدوي من شاشة مخزن الورق', changed_by:actorName });
-      if (paperPriceMode !== 'custom') await refreshMaterialSellPrices({ itemType:'paper', actor:actorName });
       const editNote = describeDiff(old, { length: num(b.length), width: num(b.width), grammage: num(b.grammage), color: b.color || '', paper_name: paperName, paper_type: paperType, total_kg: editMovement.kg, total_sheets: editMovement.sheets, min_kg: num(b.min_kg), min_sheets: num(b.min_sheets), buy_price_kg: buyPriceKg, buy_price_sheet: buyPriceSheet }) || 'تم حفظ الصنف بدون تغييرات';
       await runAsync(`INSERT INTO paper_history (paper_id,type,kg,sheets,color,length,width,grammage,paper_name,note) VALUES (?,?,?,?,?,?,?,?,?,?)`, [editId, 'edit', 0, 0, b.color || '', num(b.length), num(b.width), num(b.grammage), paperName, editNote]);
       await recordAudit({ req, action: 'update-paper', entity_type: 'paper', entity_id: editId, details: `تعديل صنف ورق ${b.color || ''} ${num(b.length)}×${num(b.width)} - ${num(b.grammage)} جم${paperName ? ' - ' + paperName : ''} | ${editNote}`, can_undo: 1, undo_type: 'update-paper', undo_payload: undoPayload, touch_refs: paperTouchRefs([editId]) });
@@ -14208,7 +13830,7 @@ app.post('/add-paper', authRequired, requirePerm('perm_manage_paper'), async (re
       paperId = row.id;
     } else {
       if (kg < 0 || sheets < 0) return res.status(400).json({ error: 'لا يمكن خصم ورق من صنف غير موجود' });
-      const r = await runAsync(`INSERT INTO paper (length,width,grammage,color,paper_name,paper_type,total_kg,total_sheets,min_kg,min_sheets,buy_price_kg,buy_price_sheet,sell_price_kg,sell_price_sheet,price_mode,margin_percent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [num(b.length), num(b.width), num(b.grammage), b.color || '', paperName, paperType, kg, sheets, num(b.min_kg), num(b.min_sheets), buyPriceKg, buyPriceSheet, sellPriceKg, sellPriceSheet, paperPriceMode, paperMarginPercent]);
+      const r = await runAsync(`INSERT INTO paper (length,width,grammage,color,paper_name,paper_type,total_kg,total_sheets,min_kg,min_sheets,buy_price_kg,buy_price_sheet) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, [num(b.length), num(b.width), num(b.grammage), b.color || '', paperName, paperType, kg, sheets, num(b.min_kg), num(b.min_sheets), buyPriceKg, buyPriceSheet]);
       paperId = r.lastID;
       undoPayload = emptyUndoPayloadFromDefs([
         { table:'paper', criteria: criteriaEq('id', paperId) },
@@ -14216,7 +13838,6 @@ app.post('/add-paper', authRequired, requirePerm('perm_manage_paper'), async (re
       ]);
     }
     await refreshPaperPriceSheet(paperId);
-    if (paperPriceMode !== 'custom') await refreshMaterialSellPrices({ itemType:'paper', actor:actorName, logChanges:!!row });
     const paper = await getAsync(`SELECT * FROM paper WHERE id=?`, [paperId]);
     if (kg !== 0 || sheets !== 0) await runAsync(`INSERT INTO paper_history (paper_id,type,kg,sheets,color,length,width,grammage,paper_name,note) VALUES (?,?,?,?,?,?,?,?,?,?)`, [paperId, (kg < 0 || sheets < 0) ? 'sub' : 'add', kg, sheets, paper.color, paper.length, paper.width, paper.grammage, paper.paper_name || '', 'حركة يدوية']);
     await recordAudit({ req, action: row ? 'add-paper-stock' : 'create-paper', entity_type: 'paper', entity_id: paperId, details: `${row ? 'زيادة رصيد' : 'إضافة صنف'} ورق ${paper.color} ${paper.length}×${paper.width} - ${paper.grammage} جم${paper.paper_name ? ' - ' + paper.paper_name : ''} | ${kg.toFixed(2)} كجم | ${Math.round(sheets)} فرخ`, can_undo: 1, undo_type: row ? 'add-paper-stock' : 'create-paper', undo_payload: undoPayload, touch_refs: paperTouchRefs([paperId]) });
@@ -14224,399 +13845,6 @@ app.post('/add-paper', authRequired, requirePerm('perm_manage_paper'), async (re
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // ===================== شاشات تسعير وأرباح الخامات =====================
-function canViewMaterialPricing(user) {
-  return !!user && (hasPerm(user, 'perm_view_inventory') || hasPerm(user, 'perm_view_handles'));
-}
-function canManageMaterialPricing(user) {
-  return !!user && (hasPerm(user, 'perm_manage_paper') || hasPerm(user, 'perm_manage_handles'));
-}
-function materialDateRange(query = {}) {
-  const from = String(query.from || '').trim().slice(0, 10);
-  const to = String(query.to || '').trim().slice(0, 10);
-  return { from, to, hasRange: !!(from || to) };
-}
-function materialDateClause(column, range, params) {
-  let clause = '';
-  if (range.from) { clause += ` AND substr(${column},1,10) >= ?`; params.push(range.from); }
-  if (range.to) { clause += ` AND substr(${column},1,10) <= ?`; params.push(range.to); }
-  return clause;
-}
-
-// قايمة أسعار الأنواع + معاينة السعر الفعلي اللي كل صنف هيتباع بيه.
-app.get('/material-prices', authRequired, async (req, res) => {
-  try {
-    if (!canViewMaterialPricing(req.user)) return res.status(403).json({ error: 'غير مصرح' });
-    await ensureMaterialPricingSchema();
-    const itemType = req.query.item_type ? normalizeMaterialItemType(req.query.item_type) : null;
-    const rules = await loadMaterialPriceRules(itemType);
-    const paperRules = rules.filter(r => normalizeMaterialItemType(r.item_type) === 'paper');
-    const handleRules = rules.filter(r => normalizeMaterialItemType(r.item_type) === 'handle');
-    const papers = (!itemType || itemType === 'paper') ? await allAsync(`SELECT * FROM paper ORDER BY id DESC`) : [];
-    const handles = (!itemType || itemType === 'handle') ? await allAsync(`SELECT * FROM handles ORDER BY id DESC`) : [];
-    res.json({
-      rules,
-      items: [
-        ...papers.map(row => {
-          const resolved = resolveMaterialSellPrice(row, paperRules, 'paper');
-          return {
-            item_type: 'paper', id: row.id, label: paperLabelFull(row), type_key: paperTypeFromRow(row),
-            color: row.color || '', grammage: num(row.grammage), unit: 'كجم',
-            buy_price: num(row.buy_price_kg), stored_sell_price: num(row.sell_price_kg),
-            resolved_sell_price: resolved.price, price_source: resolved.source, price_source_label: resolved.label,
-            price_mode: String(row.price_mode || 'type'), margin_percent: num(row.margin_percent),
-            unit_margin: roundMoney(resolved.price - num(row.buy_price_kg)),
-            stock: num(row.total_kg)
-          };
-        }),
-        ...handles.map(row => {
-          const resolved = resolveMaterialSellPrice(row, handleRules, 'handle');
-          return {
-            item_type: 'handle', id: row.id, label: `${normalizeHandleType(row.handle_type)} - ${row.color || ''}`.trim(), type_key: normalizeHandleType(row.handle_type),
-            color: row.color || '', grammage: 0, unit: 'قطعة',
-            buy_price: num(row.buy_price), stored_sell_price: num(row.sell_price),
-            resolved_sell_price: resolved.price, price_source: resolved.source, price_source_label: resolved.label,
-            price_mode: String(row.price_mode || 'type'), margin_percent: num(row.margin_percent),
-            unit_margin: roundMoney(resolved.price - num(row.buy_price)),
-            stock: num(row.qty)
-          };
-        })
-      ],
-      warnings: await findNegativeMarginMaterials()
-    });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-// حفظ سعر بيع على مستوى نوع كامل: "البرستول كله بكذا" أو "الكرافت البني بكذا".
-app.post('/material-price-rule', authRequired, async (req, res) => {
-  try {
-    if (!canManageMaterialPricing(req.user)) return res.status(403).json({ error: 'غير مصرح' });
-    await ensureMaterialPricingSchema();
-    const b = req.body || {};
-    const itemType = normalizeMaterialItemType(b.item_type);
-    const typeKey = String(b.type_key || '').trim();
-    if (!typeKey) return res.status(400).json({ error: 'اختر النوع الأول' });
-    const color = String(b.color || '').trim();
-    const grammage = num(b.grammage);
-    const priceBasis = String(b.price_basis || 'fixed').trim() === 'margin' ? 'margin' : 'fixed';
-    const sellPrice = roundMoney(num(b.sell_price));
-    const marginPercent = num(b.margin_percent);
-    const actor = req.user?.username || 'system';
-    const scopeLabel = [typeKey, color, grammage > 0 ? `${grammage} جم` : ''].filter(Boolean).join(' - ');
-    const existing = await getAsync(`SELECT * FROM material_price_settings WHERE item_type=? AND type_key=? AND color=? AND grammage=?`, [itemType, typeKey, color, grammage]);
-    if (existing) {
-      await runAsync(`UPDATE material_price_settings SET sell_price=?, margin_percent=?, price_basis=?, active=?, note=?, updated_at=?, updated_by=? WHERE id=?`,
-        [sellPrice, marginPercent, priceBasis, num(b.active, 1) === 0 ? 0 : 1, String(b.note || '').trim(), new Date().toISOString(), actor, existing.id]);
-      await recordMaterialPriceChange({ item_type:itemType, scope:'type', item_id:existing.id, scope_label:scopeLabel, field: priceBasis === 'margin' ? 'margin_percent' : 'sell_price', old_value: priceBasis === 'margin' ? num(existing.margin_percent) : num(existing.sell_price), new_value: priceBasis === 'margin' ? marginPercent : sellPrice, note:String(b.note || 'تعديل سعر نوع').trim(), changed_by:actor });
-    } else {
-      const ins = await runAsync(`INSERT INTO material_price_settings (item_type,type_key,color,grammage,sell_price,margin_percent,price_basis,active,note,updated_at,updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-        [itemType, typeKey, color, grammage, sellPrice, marginPercent, priceBasis, 1, String(b.note || '').trim(), new Date().toISOString(), actor]);
-      await recordMaterialPriceChange({ item_type:itemType, scope:'type', item_id:ins.lastID, scope_label:scopeLabel, field: priceBasis === 'margin' ? 'margin_percent' : 'sell_price', old_value:0, new_value: priceBasis === 'margin' ? marginPercent : sellPrice, note:'إضافة سعر نوع جديد', changed_by:actor });
-    }
-    const summary = await refreshMaterialSellPrices({ itemType, actor });
-    await recordAudit({ req, action:'material-price-rule', entity_type:itemType, entity_id:0, details:`تحديد سعر بيع ${scopeLabel} | ${priceBasis === 'margin' ? `هامش ${marginPercent}%` : `${sellPrice} ج`} | اتحدّث ${summary[itemType]} صنف` }).catch(()=>{});
-    res.json({ success: true, updated_items: summary[itemType] || 0 });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-// سعر خاص بصنف واحد بعينه (يكسر سعر النوع)، أو رجوعه لسعر النوع.
-app.post('/material-item-price', authRequired, async (req, res) => {
-  try {
-    if (!canManageMaterialPricing(req.user)) return res.status(403).json({ error: 'غير مصرح' });
-    await ensureMaterialPricingSchema();
-    const b = req.body || {};
-    const itemType = normalizeMaterialItemType(b.item_type);
-    const itemId = num(b.item_id);
-    if (!itemId) return res.status(400).json({ error: 'حدد الصنف' });
-    const actor = req.user?.username || 'system';
-    const mode = String(b.price_mode || 'custom').trim() === 'type' ? 'type' : 'custom';
-    const sellPrice = roundMoney(num(b.sell_price));
-    if (itemType === 'paper') {
-      const row = await getAsync(`SELECT * FROM paper WHERE id=?`, [itemId]);
-      if (!row) return res.status(404).json({ error: 'الصنف غير موجود' });
-      const weight = paperSheetWeightKg(row);
-      await runAsync(`UPDATE paper SET price_mode=?, sell_price_kg=?, sell_price_sheet=?, margin_percent=? WHERE id=?`,
-        [mode, mode === 'custom' ? sellPrice : num(row.sell_price_kg), mode === 'custom' ? roundMoney(sellPrice * weight) : num(row.sell_price_sheet), num(b.margin_percent), itemId]);
-      await recordMaterialPriceChange({ item_type:'paper', scope:'item', item_id:itemId, scope_label:paperLabelFull(row), field:'sell_price_kg', old_value:num(row.sell_price_kg), new_value: mode === 'custom' ? sellPrice : num(row.sell_price_kg), note: mode === 'custom' ? 'سعر خاص بالصنف' : 'رجوع لسعر النوع', changed_by:actor });
-    } else {
-      const row = await getAsync(`SELECT * FROM handles WHERE id=?`, [itemId]);
-      if (!row) return res.status(404).json({ error: 'الصنف غير موجود' });
-      await runAsync(`UPDATE handles SET price_mode=?, sell_price=?, margin_percent=? WHERE id=?`,
-        [mode, mode === 'custom' ? sellPrice : num(row.sell_price), num(b.margin_percent), itemId]);
-      await recordMaterialPriceChange({ item_type:'handle', scope:'item', item_id:itemId, scope_label:`${normalizeHandleType(row.handle_type)} - ${row.color || ''}`.trim(), field:'sell_price', old_value:num(row.sell_price), new_value: mode === 'custom' ? sellPrice : num(row.sell_price), note: mode === 'custom' ? 'سعر خاص بالصنف' : 'رجوع لسعر النوع', changed_by:actor });
-    }
-    if (mode === 'type') await refreshMaterialSellPrices({ itemType, actor });
-    res.json({ success: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-app.get('/material-price-history', authRequired, async (req, res) => {
-  try {
-    if (!canViewMaterialPricing(req.user)) return res.status(403).json({ error: 'غير مصرح' });
-    await ensureMaterialPricingSchema();
-    const params = [];
-    let where = ' WHERE 1=1';
-    if (req.query.item_type) { where += ' AND item_type=?'; params.push(normalizeMaterialItemType(req.query.item_type)); }
-    if (num(req.query.item_id) > 0) { where += ' AND item_id=? AND scope=\'item\''; params.push(num(req.query.item_id)); }
-    const range = materialDateRange(req.query);
-    where += materialDateClause('changed_at', range, params);
-    const rows = await allAsync(`SELECT * FROM material_price_history${where} ORDER BY id DESC LIMIT 500`, params);
-    res.json(rows);
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-// كروت صفحة الورق/اليد: استهلكت كام، بعت بكام، كسبت كام.
-app.get('/material-profit-summary', authRequired, async (req, res) => {
-  try {
-    if (!canViewMaterialPricing(req.user)) return res.status(403).json({ error: 'غير مصرح' });
-    await ensureMaterialPricingSchema();
-    const itemType = normalizeMaterialItemType(req.query.item_type || 'paper');
-    const range = materialDateRange(req.query);
-    const isPaper = itemType === 'paper';
-    const table = isPaper ? 'paper_history' : 'handles_history';
-    const stockTable = isPaper ? 'paper' : 'handles';
-    const joinKey = isPaper ? 'paper_id' : 'handle_id';
-    const qtyCol = isPaper ? 'h.kg' : 'h.qty';
-    const buyCol = isPaper ? 's.buy_price_kg' : 's.buy_price';
-    const sellCol = isPaper ? 's.sell_price_kg' : 's.sell_price';
-    const costExpr = `COALESCE(NULLIF(h.cost_value,0), ABS(${qtyCol}) * COALESCE(${buyCol},0))`;
-    // سعر البيع للحركة:
-    //  - لو وقتها كان فيه سعر بيع حقيقي (أعلى من التكلفة) → بنستخدم السناب شوت زي ما هو،
-    //    عشان تغيير الأسعار النهاردة ميغيّرش أرباح أوردرات قديمة.
-    //  - لو وقتها كان بسعر التكلفة (يعني لسه محددتش سعر بيع) → بنعيد تقييمه
-    //    بالسعر الحالي، عشان أول ما تحدد الأسعار الأرقام القديمة تتظبط معاك.
-    const sellExpr = `CASE
-        WHEN COALESCE(h.unit_sell,0) > COALESCE(h.unit_cost,0) + 0.005 THEN COALESCE(h.sell_value,0)
-        ELSE ABS(${qtyCol}) * COALESCE(NULLIF(${sellCol},0), NULLIF(${buyCol},0), h.unit_cost, 0)
-      END`;
-    const typeExpr = isPaper ? `COALESCE(NULLIF(TRIM(s.paper_type),''),'كرافت')` : `COALESCE(NULLIF(TRIM(s.handle_type),''),'مجدول')`;
-
-    // حركة "متسعّرة" = ليها سعر بيع (سناب شوت وقتها أو سعر حالي على الصنف).
-    // الحركات غير المتسعّرة لازم تتعزل تمامًا، وإلا الربح بيطلع = صفر − التكلفة
-    // ويبان إنك بتخسر وانت في الحقيقة لسه محددتش سعر بيع أصلاً.
-    const isPricedExpr = `(COALESCE(h.sell_value,0) > 0 OR COALESCE(${sellCol},0) > 0)`;
-    const buildQuery = (movementFilter, groupBy = '') => {
-      const params = [];
-      let sql = `SELECT ${groupBy ? `${groupBy} AS group_key,` : ''}
-        COUNT(*) AS moves,
-        COALESCE(SUM(ABS(${qtyCol})),0) AS qty,
-        ${isPaper ? 'COALESCE(SUM(ABS(h.sheets)),0)' : '0'} AS sheets,
-        COALESCE(SUM(${costExpr}),0) AS cost_total,
-        COALESCE(SUM(CASE WHEN ${isPricedExpr} THEN ${sellExpr} ELSE 0 END),0) AS sell_total,
-        COALESCE(SUM(CASE WHEN ${isPricedExpr} THEN ${costExpr} ELSE 0 END),0) AS priced_cost,
-        COALESCE(SUM(CASE WHEN ${isPricedExpr} THEN ABS(${qtyCol}) ELSE 0 END),0) AS priced_qty,
-        COALESCE(SUM(CASE WHEN ${isPricedExpr} THEN 0 ELSE ${costExpr} END),0) AS unpriced_cost,
-        COALESCE(SUM(CASE WHEN ${isPricedExpr} THEN 0 ELSE ABS(${qtyCol}) END),0) AS unpriced_qty
-        FROM ${table} h LEFT JOIN ${stockTable} s ON s.id=h.${joinKey}
-        WHERE ${movementFilter} AND ABS(${qtyCol})>0`;
-      sql += materialDateClause('h.date', range, params);
-      if (groupBy) sql += ` GROUP BY ${groupBy} ORDER BY sell_total DESC`;
-      return { sql, params };
-    };
-
-    const consumedQ = buildQuery(`TRIM(COALESCE(h.type,''))='sub'`);
-    const purchasedQ = buildQuery(`TRIM(COALESCE(h.type,'')) IN ('purchase','add')`);
-    const consumed = await getAsync(consumedQ.sql, consumedQ.params) || {};
-    const purchased = await getAsync(purchasedQ.sql, purchasedQ.params) || {};
-    const byTypeQ = buildQuery(`TRIM(COALESCE(h.type,''))='sub'`, typeExpr);
-    const byType = await allAsync(byTypeQ.sql, byTypeQ.params) || [];
-    const byItemQ = buildQuery(`TRIM(COALESCE(h.type,''))='sub'`, `h.${joinKey}`);
-    const byItemRaw = await allAsync(byItemQ.sql, byItemQ.params) || [];
-    const stockRows = await allAsync(`SELECT * FROM ${stockTable}`);
-    const stockById = new Map(stockRows.map(r => [num(r.id), r]));
-
-    const soldValue = roundMoney(num(consumed.sell_total));
-    const costValue = roundMoney(num(consumed.cost_total));
-    // الربح بيتحسب على الحركات المتسعّرة بس. اللي مالهاش سعر بيع بتتعرض لوحدها كتنبيه.
-    const pricedCost = roundMoney(num(consumed.priced_cost));
-    const unpricedQty = roundMoney(num(consumed.unpriced_qty));
-    const unpricedCost = roundMoney(num(consumed.unpriced_cost));
-    const hasPricedConsumption = num(consumed.priced_qty) > 0;
-
-    const sellPriceOf = r => isPaper ? num(r.sell_price_kg) : num(r.sell_price);
-    const stockQtyOf = r => isPaper ? num(r.total_kg) : num(r.qty);
-    const buyPriceOf = r => isPaper ? num(r.buy_price_kg) : num(r.buy_price);
-    const inStock = stockRows.filter(r => stockQtyOf(r) > 0);
-    // بعد ما بقى سعر الشراء هو الافتراضي لسعر البيع، التقسيمة بقت على الهامش:
-    // "متسعّر" = بيعه أعلى من شرائه، و"بدون ربح" = بيعه يساوي شرائه.
-    const pricedStock = inStock.filter(r => sellPriceOf(r) > buyPriceOf(r) + 0.005);
-    const noMarginStock = inStock.filter(r => sellPriceOf(r) <= buyPriceOf(r) + 0.005);
-    const stockValueBuy = roundMoney(stockRows.reduce((sum, r) => sum + stockQtyOf(r) * buyPriceOf(r), 0));
-    const stockValueSell = roundMoney(inStock.reduce((sum, r) => sum + stockQtyOf(r) * (sellPriceOf(r) || buyPriceOf(r)), 0));
-    const pricedStockBuyValue = roundMoney(inStock.reduce((sum, r) => sum + stockQtyOf(r) * buyPriceOf(r), 0));
-
-    res.json({
-      item_type: itemType,
-      range,
-      unit: isPaper ? 'كجم' : 'قطعة',
-      consumed: {
-        qty: roundMoney(num(consumed.qty)), sheets: Math.round(num(consumed.sheets)),
-        cost: costValue, sold: soldValue,
-        // الربح على المتسعّر بس. لو مفيش أي حركة متسعّرة، الربح "غير معروف" مش سالب.
-        profit: hasPricedConsumption ? roundMoney(soldValue - pricedCost) : 0,
-        priced_cost: pricedCost,
-        priced_qty: roundMoney(num(consumed.priced_qty)),
-        unpriced_qty: unpricedQty,
-        unpriced_cost: unpricedCost,
-        has_prices: hasPricedConsumption ? 1 : 0,
-        margin_percent: hasPricedConsumption && pricedCost > 0 ? roundMoney(((soldValue - pricedCost) / pricedCost) * 100) : 0,
-        moves: num(consumed.moves)
-      },
-      purchased: { qty: roundMoney(num(purchased.qty)), sheets: Math.round(num(purchased.sheets)), cost: roundMoney(num(purchased.cost_total)), moves: num(purchased.moves) },
-      // الفرق بين اللي استهلكته واللي جبته: موجب معناه بتاكل من المخزن.
-      net_stock_gap: roundMoney(num(consumed.cost_total) - num(purchased.cost_total)),
-      stock_value: {
-        at_buy: stockValueBuy,
-        at_sell: stockValueSell,
-        // الربح المخزّن بيتقارن بتكلفة الأصناف المسعّرة بس، مش بكل المخزن.
-        unrealized_margin: roundMoney(stockValueSell - pricedStockBuyValue),
-        priced_items: pricedStock.length,
-        unpriced_items: noMarginStock.length,
-        unpriced_value_at_buy: roundMoney(noMarginStock.reduce((sum, r) => sum + stockQtyOf(r) * buyPriceOf(r), 0)),
-        has_prices: 1
-      },
-      // حالة التسعير: "بدون ربح" = الصنف بيتباع بسعر شرائه لإنك لسه محددتش سعر بيع.
-      pricing_status: {
-        total_items: inStock.length,
-        priced_items: pricedStock.length,
-        unpriced_items: noMarginStock.length,
-        ready: noMarginStock.length === 0 ? 1 : 0,
-        unpriced_sample: noMarginStock.slice(0, 5).map(r => isPaper ? paperLabelFull(r) : `${normalizeHandleType(r.handle_type)} - ${r.color || ''}`.trim())
-      },
-      by_type: byType.map(r => {
-        const priced = num(r.priced_qty) > 0;
-        return {
-          type_key: r.group_key || '', qty: roundMoney(num(r.qty)), sheets: Math.round(num(r.sheets)),
-          cost: roundMoney(num(r.cost_total)), sold: roundMoney(num(r.sell_total)),
-          profit: priced ? roundMoney(num(r.sell_total) - num(r.priced_cost)) : 0,
-          has_prices: priced ? 1 : 0,
-          unpriced_qty: roundMoney(num(r.unpriced_qty))
-        };
-      }),
-      by_item: byItemRaw.map(r => {
-        const stock = stockById.get(num(r.group_key)) || {};
-        const priced = num(r.priced_qty) > 0;
-        return {
-          item_id: num(r.group_key),
-          label: isPaper ? paperLabelFull(stock) : `${normalizeHandleType(stock.handle_type)} - ${stock.color || ''}`.trim(),
-          qty: roundMoney(num(r.qty)), sheets: Math.round(num(r.sheets)),
-          cost: roundMoney(num(r.cost_total)), sold: roundMoney(num(r.sell_total)),
-          profit: priced ? roundMoney(num(r.sell_total) - num(r.priced_cost)) : 0,
-          has_prices: priced ? 1 : 0,
-          remaining: isPaper ? num(stock.total_kg) : num(stock.qty)
-        };
-      }).sort((a, b) => b.profit - a.profit).slice(0, 50)
-    });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-// صندوق تدوير الخامات: المبلغ المحجوز لإعادة الشراء وتفاصيله.
-app.get('/material-replenishment', authRequired, async (req, res) => {
-  try {
-    if (!canViewMaterialPricing(req.user)) return res.status(403).json({ error: 'غير مصرح' });
-    await ensureMaterialPricingSchema();
-    const itemType = normalizeMaterialItemType(req.query.item_type || 'paper');
-    const includeSettled = num(req.query.include_settled) === 1;
-    const settledClause = includeSettled ? '' : ' AND COALESCE(settled,0)=0';
-    const totals = await getAsync(`SELECT
-        COALESCE(SUM(CASE WHEN direction='reserve' THEN amount ELSE 0 END),0) AS reserved,
-        COALESCE(SUM(CASE WHEN direction='restock' THEN amount ELSE 0 END),0) AS restocked,
-        COALESCE(SUM(CASE WHEN direction='reserve' THEN qty ELSE 0 END),0) AS reserved_qty,
-        COALESCE(SUM(CASE WHEN direction='restock' THEN qty ELSE 0 END),0) AS restocked_qty,
-        COUNT(*) AS rows_count
-      FROM material_replenishment_ledger WHERE item_type=?${settledClause}`, [itemType]) || {};
-    // النقص لكل نوع: ده اللي بيقولك تروح تجيب إيه بالظبط.
-    const byType = await allAsync(`SELECT type_key, color, grammage,
-        COALESCE(SUM(CASE WHEN direction='reserve' THEN qty ELSE -qty END),0) AS net_qty,
-        COALESCE(SUM(CASE WHEN direction='reserve' THEN sheets ELSE -sheets END),0) AS net_sheets,
-        COALESCE(SUM(CASE WHEN direction='reserve' THEN amount ELSE -amount END),0) AS net_amount
-      FROM material_replenishment_ledger WHERE item_type=?${settledClause}
-      GROUP BY type_key, color, grammage HAVING net_amount <> 0 ORDER BY net_amount DESC`, [itemType]) || [];
-    const byItem = await allAsync(`SELECT item_id, item_label, type_key, color, grammage,
-        COALESCE(SUM(CASE WHEN direction='reserve' THEN qty ELSE -qty END),0) AS net_qty,
-        COALESCE(SUM(CASE WHEN direction='reserve' THEN sheets ELSE -sheets END),0) AS net_sheets,
-        COALESCE(SUM(CASE WHEN direction='reserve' THEN amount ELSE -amount END),0) AS net_amount
-      FROM material_replenishment_ledger WHERE item_type=?${settledClause}
-      GROUP BY item_id ORDER BY net_amount DESC`, [itemType]) || [];
-    const rows = await allAsync(`SELECT * FROM material_replenishment_ledger WHERE item_type=?${settledClause} ORDER BY id DESC LIMIT 300`, [itemType]) || [];
-    const settlements = await allAsync(`SELECT * FROM material_replenishment_settlements WHERE item_type=? ORDER BY id DESC LIMIT 30`, [itemType]) || [];
-    const reserved = roundMoney(num(totals.reserved));
-    const restocked = roundMoney(num(totals.restocked));
-    res.json({
-      item_type: itemType,
-      unit: itemType === 'paper' ? 'كجم' : 'قطعة',
-      reserved, restocked,
-      due: roundMoney(Math.max(0, reserved - restocked)),
-      surplus: roundMoney(Math.max(0, restocked - reserved)),
-      reserved_qty: roundMoney(num(totals.reserved_qty)),
-      restocked_qty: roundMoney(num(totals.restocked_qty)),
-      rows_count: num(totals.rows_count),
-      by_type: byType.map(r => ({ type_key: r.type_key || '', color: r.color || '', grammage: num(r.grammage), net_qty: roundMoney(num(r.net_qty)), net_sheets: Math.round(num(r.net_sheets)), net_amount: roundMoney(num(r.net_amount)) })),
-      by_item: byItem.map(r => ({ item_id: num(r.item_id), label: r.item_label || '', type_key: r.type_key || '', color: r.color || '', grammage: num(r.grammage), net_qty: roundMoney(num(r.net_qty)), net_sheets: Math.round(num(r.net_sheets)), net_amount: roundMoney(num(r.net_amount)) })),
-      rows,
-      settlements
-    });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-// تصفير الصندوق: بيقفل الدورة الحالية ويبدأ عدّ من جديد بدون ما يمسح السجل.
-app.post('/material-replenishment/settle', authRequired, async (req, res) => {
-  try {
-    if (!canManageMaterialPricing(req.user)) return res.status(403).json({ error: 'غير مصرح' });
-    await ensureMaterialPricingSchema();
-    const itemType = normalizeMaterialItemType(req.body?.item_type || 'paper');
-    const actor = req.user?.username || 'system';
-    const totals = await getAsync(`SELECT
-        COALESCE(SUM(CASE WHEN direction='reserve' THEN amount ELSE -amount END),0) AS net_amount,
-        COUNT(*) AS rows_count
-      FROM material_replenishment_ledger WHERE item_type=? AND COALESCE(settled,0)=0`, [itemType]) || {};
-    if (!num(totals.rows_count)) return res.json({ success: true, settled_rows: 0, amount: 0, message: 'مفيش حركات مفتوحة' });
-    const ins = await runAsync(`INSERT INTO material_replenishment_settlements (item_type,amount,rows_count,note,created_at,created_by) VALUES (?,?,?,?,?,?)`,
-      [itemType, roundMoney(num(totals.net_amount)), num(totals.rows_count), String(req.body?.note || '').trim(), new Date().toISOString(), actor]);
-    await runAsync(`UPDATE material_replenishment_ledger SET settled=1, settle_batch=?, settled_at=?, settled_by=? WHERE item_type=? AND COALESCE(settled,0)=0`,
-      [ins.lastID, new Date().toISOString(), actor, itemType]);
-    await recordAudit({ req, action:'material-replenishment-settle', entity_type:itemType, entity_id:ins.lastID, details:`تصفير صندوق تدوير ${itemType === 'paper' ? 'الورق' : 'اليد'} | ${roundMoney(num(totals.net_amount))} ج | ${num(totals.rows_count)} حركة` }).catch(()=>{});
-    res.json({ success: true, settled_rows: num(totals.rows_count), amount: roundMoney(num(totals.net_amount)), batch: ins.lastID });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-// ربح الخامات لكل أوردر: يوريك بتكسب من الخامة قد إيه مقابل التشغيل.
-app.get('/orders-material-margin', authRequired, async (req, res) => {
-  try {
-    if (!canViewMaterialPricing(req.user)) return res.status(403).json({ error: 'غير مصرح' });
-    await ensureMaterialPricingSchema();
-    const range = materialDateRange(req.query);
-    const params = [];
-    let sql = `SELECT
-        h.order_id AS order_id,
-        COALESCE(SUM(COALESCE(NULLIF(h.cost_value,0), ABS(h.kg)*COALESCE(p.buy_price_kg,0))),0) AS paper_cost,
-        COALESCE(SUM(COALESCE(NULLIF(h.sell_value,0), ABS(h.kg)*COALESCE(p.sell_price_kg,0))),0) AS paper_charge,
-        COALESCE(SUM(ABS(h.kg)),0) AS paper_kg
-      FROM paper_history h LEFT JOIN paper p ON p.id=h.paper_id
-      WHERE TRIM(COALESCE(h.type,''))='sub' AND COALESCE(h.order_id,0)>0`;
-    sql += materialDateClause('h.date', range, params);
-    sql += ` GROUP BY h.order_id ORDER BY h.order_id DESC LIMIT 500`;
-    const paperRows = await allAsync(sql, params);
-    const out = [];
-    let totals = { material_cost: 0, material_charge: 0, material_margin: 0 };
-    for (const row of paperRows) {
-      const margin = await getOrderMaterialMargin(num(row.order_id));
-      const order = await getAsync(`SELECT id,custName,orderDate,status,COALESCE(alloc_total_price,total_price) total_price FROM orders WHERE id=?`, [num(row.order_id)]).catch(() => null);
-      totals.material_cost = roundMoney(totals.material_cost + margin.material_cost);
-      totals.material_charge = roundMoney(totals.material_charge + margin.material_charge);
-      totals.material_margin = roundMoney(totals.material_margin + margin.material_margin);
-      out.push({
-        ...margin,
-        paper_kg: roundMoney(num(row.paper_kg)),
-        customer: String(order?.custName || '').trim(),
-        order_date: String(order?.orderDate || '').slice(0, 10),
-        status: String(order?.status || '').trim(),
-        total_price: num(order?.total_price)
-      });
-    }
-    res.json({ range, totals, rows: out });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
 app.post('/cut-paper', authRequired, requirePerm('perm_cut_paper'), async (req, res) => {
   try {
     if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' });
