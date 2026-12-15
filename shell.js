@@ -115,6 +115,57 @@
     saveTheme(next);
   }
 
+  // v10.17: على الشاشات الضيقة السايدبار بيتقفل ورا زرار القائمة.
+  // الزرار بيتحط جوه التوب بار (أول عنصر، يعني على ناحية السايدبار)، والخلفية
+  // المعتمة بتتقفل الدرج لما تتضغط.
+  function drawerHost() { return document.querySelector('.app') || document.body; }
+  function setSideOpen(open) {
+    var host = drawerHost();
+    host.classList.toggle('cz-side-open', !!open);
+    if (host !== document.body) document.body.classList.toggle('cz-side-open', !!open);
+    var btn = document.querySelector('.cz-burger');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function toggleSide(force) {
+    var host = drawerHost();
+    var open = (force === undefined) ? !host.classList.contains('cz-side-open') : !!force;
+    setSideOpen(open);
+    return open;
+  }
+  function wireSideDrawer() {
+    var top = document.querySelector('.topbar');
+    if (top && !top.querySelector('.cz-burger')) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cz-burger';
+      b.setAttribute('aria-label', 'القائمة');
+      b.setAttribute('aria-expanded', 'false');
+      b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+      b.addEventListener('click', function () { toggleSide(); });
+      top.insertBefore(b, top.firstChild);
+    }
+    var host = drawerHost();
+    if (!host.querySelector('.cz-side-bd')) {
+      var bd = document.createElement('div');
+      bd.className = 'cz-side-bd';
+      bd.addEventListener('click', function () { setSideOpen(false); });
+      host.appendChild(bd);
+    }
+    var side = document.querySelector('.side');
+    if (side && !side.getAttribute('data-drawer-wired')) {
+      side.setAttribute('data-drawer-wired', '1');
+      side.addEventListener('click', function (e) {
+        var a = e.target && e.target.closest ? e.target.closest('a') : null;
+        if (a) setSideOpen(false);
+      });
+    }
+    if (!window.__czDrawerKeys) {
+      window.__czDrawerKeys = true;
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setSideOpen(false); });
+      window.addEventListener('resize', function () { if (window.innerWidth > 1023) setSideOpen(false); });
+    }
+  }
+
   function fill() {
     var side = document.querySelector('[data-shell="side"], .side');
     if (side && !side.getAttribute('data-filled')) {
@@ -144,6 +195,7 @@
       });
     }
     paintToggle();
+    wireSideDrawer();
     // standalone (legacy) pages: fixed sidebar, no .app wrapper
     if (!document.querySelector('.app') && side && side.parentNode === document.body) {
       document.body.classList.add('cz-has-side');
@@ -155,5 +207,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fill);
   else fill();
-  window.czShell = { fill: fill, svg: svg, applyTheme: applyTheme, toggleTheme: toggleTheme, currentTheme: currentTheme };
+  window.czShell = { fill: fill, svg: svg, applyTheme: applyTheme, toggleTheme: toggleTheme, currentTheme: currentTheme, toggleSide: toggleSide, setSideOpen: setSideOpen };
 })();

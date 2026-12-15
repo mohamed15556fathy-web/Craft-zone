@@ -50,7 +50,7 @@ body.workshop-page{margin:0;padding:0;background:#f4f1ea;color:#0f1c2b;font-fami
 .workshop-page .page .pnl-box b{font-size:19px;margin-top:3px}
 .workshop-page .page .bar-track{background:#eee7d8}
 .workshop-page .page .bar-fill{background:#d59a38}
-@media(max-width:1023px){body.workshop-page .app > .side,body.workshop-page .topbar{display:none!important}.workshop-page .page{padding:14px 12px 90px}}
+@media(max-width:1023px){.workshop-page .page{padding:14px 12px 90px}}
 @media(max-width:760px){
  .workshop-page .page #statsGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .workshop-page .page table.cz-cards tr.cz-card{background:#fff;border-color:#e7e0d2}

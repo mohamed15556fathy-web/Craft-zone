@@ -50,7 +50,7 @@ body.calc-page{margin:0;padding:0;background:#f4f1ea;color:#0f1c2b;font-family:C
 .calc-page .calc-breakdown .calc-cost-total{font-weight:900;color:#092e4b;border-bottom:0;padding-top:8px}
 .calc-page #sheetDrawing{max-width:100%}
 @media(max-width:1023px){
- body.calc-page .app > .side,body.calc-page .topbar{display:none!important}
+ 
  .calc-page .page{padding:14px 12px 90px}
  .calc-page .calc-rail{position:static}
 }

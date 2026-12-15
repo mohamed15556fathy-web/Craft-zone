@@ -54,7 +54,7 @@ body.settings-page{margin:0;padding:0;color:#10243b;background:#f4f1ea;font-fami
 .settings-page .settings-wrap .table-wrap a.mini{color:#245e91}
 .settings-page .settings-wrap .recent-table td{overflow-wrap:anywhere}
 .settings-page[data-settings-section=health] .settings-wrap #summaryStats{display:none}
-@media(max-width:1023px){body.settings-page .app > .side,body.settings-page .topbar{display:none!important}.settings-page .page{padding:14px 12px 90px}.settings-page .settings-wrap .settings-nav{position:static}}
+@media(max-width:1023px){.settings-page .page{padding:14px 12px 90px}.settings-page .settings-wrap .settings-nav{position:static}}
 @media(max-width:730px){.settings-page .settings-wrap .layout{grid-template-columns:minmax(0,1fr)}.settings-page .settings-wrap .settings-nav{display:flex;flex-wrap:wrap;gap:4px}.settings-page .settings-wrap .settings-nav h2{flex:1 0 100%;margin:0}.settings-page .settings-wrap .settings-nav .tab{width:auto;min-height:31px;margin:0}.settings-page .settings-wrap .settings-nav small{display:none}.settings-page .settings-wrap .stat-row{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-page .settings-wrap .grid,.settings-page .settings-wrap .form-grid{grid-template-columns:minmax(0,1fr)}.settings-page .settings-wrap table.cz-cards tr.cz-card,.settings-page .settings-wrap table.cz-cards tr.cz-card>td{background:#fff;border-color:#e6dfd1}.settings-page .settings-wrap table.cz-cards tr.cz-card>td::before{color:#506278}}
 .settings-page .settings-wrap .settings-nav .tab,.settings-page .settings-wrap .settings-nav .tab small{white-space:normal;overflow-wrap:anywhere}
 .settings-page .settings-wrap .health-result h4{margin:6px 0 0!important}

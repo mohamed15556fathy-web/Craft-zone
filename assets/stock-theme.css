@@ -42,7 +42,7 @@ body.stock-page{margin:0;padding:0;background:#f4f1ea;color:#0f1c2b;font-family:
 .stock-page .stock-status{color:#526377;margin:6px 0 0;font-size:12px;font-weight:800}
 .stock-page .modal{z-index:1200}
 @media(max-width:1023px){
- body.stock-page .app > .side,body.stock-page .topbar{display:none!important}
+ 
  .stock-page .page{padding:14px 12px 90px}
 }
 @media(max-width:750px){

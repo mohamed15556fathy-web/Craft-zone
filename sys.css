@@ -374,9 +374,16 @@ body.cz-has-side > .side{position:fixed;inset-inline-end:0;top:0;bottom:0;width:
 
 @media (max-width:1023px){
   body.cz-has-side{padding-inline-end:0}
+  /* v10.17: السايدبار على الشاشات الضيقة بيتحوّل لدرج منزلق من نفس ناحية السايدبار
+     (يمين في RTL). قبل كده كان بيتحرك ناحية جوه الشاشة، فكان بيغطّي المحتوى
+     بدل ما يختفي — وده اللي كان بيكسر الصفحة على وضع Desktop site. */
   body.cz-has-side > .side,
-  .app > .side{position:fixed;inset-inline-end:0;top:0;bottom:0;width:262px;z-index:80;transform:translateX(100%);transition:transform .18s ease;display:flex!important;height:100vh}
+  .app > .side{position:fixed;inset-block:0;inset-inline-start:0;width:262px;z-index:80;transform:translateX(-100%);transition:transform .18s ease;display:flex!important;height:100vh;overflow-y:auto;overflow-x:hidden}
+  html[dir="rtl"] body.cz-has-side > .side,
+  html[dir="rtl"] .app > .side{transform:translateX(100%)}
   body.cz-side-open > .side, .app.cz-side-open > .side{transform:none;box-shadow:-18px 0 40px -20px rgba(7,26,48,.45)}
+  html[dir="rtl"] body.cz-side-open > .side, html[dir="rtl"] .app.cz-side-open > .side{transform:none}
+  html[dir="ltr"] .cz-burger{order:-1}
   body.cz-side-open .cz-side-bd,.app.cz-side-open .cz-side-bd{display:block;position:fixed;inset:0;background:rgba(7,26,48,.45);z-index:70}
   .cz-burger{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;border:1px solid var(--line2);background:#fff;color:var(--ink2);flex:none}
   .cz-burger svg{width:19px;height:19px}
@@ -424,3 +431,13 @@ body.cz-has-side > .side{position:fixed;inset-inline-end:0;top:0;bottom:0;width:
 .tag.prio-normal{background:#bfdbfe;color:#1d4ed8}
 .tag.prio-urgent{background:#fde68a;color:#78350f}
 .tag.prio-critical{background:#fecaca;color:#7f1d1d}
+
+/* v10.17: تحت 768px الشل بيبقى شل الموبايل (شريط علوي + تاب بار + درج).
+   التوب بار والسايدبار بتوع الديسكتوب بيتشالوا عشان مايبقاش فيه شريطين فوق بعض. */
+@media (max-width:768px){
+  .topbar{display:none!important}
+  .cz-burger{display:none!important}
+  .app > .side,body.cz-has-side > .side{display:none!important}
+  .app{grid-template-columns:minmax(0,1fr)}
+  .page{padding-top:6px}
+}

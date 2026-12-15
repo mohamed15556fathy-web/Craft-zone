@@ -34,7 +34,7 @@ body.reports-page{margin:0;padding:0;background:#f4f1ea;color:#0f1c2b;font-famil
 .reports-page .report-issue{margin:0 0 9px;padding:7px 10px;color:#8a2e27;background:#fbede8;border:1px solid #efcfc5;border-radius:9px;font-size:11px}
 .reports-page .report-issue[hidden]{display:none}
 @media(max-width:1150px){.reports-page .wrap .report-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.reports-page .wrap .layout{grid-template-columns:1fr}}
-@media(max-width:1023px){body.reports-page .app > .side,body.reports-page .topbar{display:none!important}.reports-page .page{padding:14px 12px 90px}}
+@media(max-width:1023px){.reports-page .page{padding:14px 12px 90px}}
 @media(max-width:620px){.reports-page .wrap .report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.reports-page .month-bar{grid-template-columns:65px minmax(20px,1fr) 61px 58px;gap:5px;font-size:10px}.reports-page .wrap .stat b{font-size:17px}.reports-page .wrap .table-wrap{max-width:100%}}
 
 

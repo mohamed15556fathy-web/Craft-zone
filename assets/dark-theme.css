@@ -202,3 +202,7 @@ html[data-theme="dark"] .add-order-page .scope-btn.active{background:var(--gold)
 html[data-theme="dark"] .add-order-page .urgent-btn{background:#b8392f;color:#fff}
 html[data-theme="dark"] .add-order-page .urgent-btn.active{background:#93291f}
 
+
+/* ---------- narrow-desktop shell (v10.17) ---------- */
+html[data-theme="dark"] .cz-burger{background:#152943;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .cz-side-bd{background:rgba(2,8,16,.6)}

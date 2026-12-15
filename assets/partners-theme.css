@@ -53,7 +53,7 @@ body.partners-page{margin:0;padding:0;background:#f4f1ea;color:#0f1c2b;font-fami
 .partners-page .partner-bridge .equity-current{background:#f6efdf;padding-inline:5px}
 .partners-page .partner-bridge .equity-comparison{background:#edf6ed;padding-inline:5px}
 .partners-page .partner-note{margin:8px 0 0;font-size:11px;color:#526377}
-@media(max-width:1023px){body.partners-page .app > .side,body.partners-page .topbar{display:none!important}.partners-page .page{padding:14px 12px 90px}}
+@media(max-width:1023px){.partners-page .page{padding:14px 12px 90px}}
 @media(max-width:800px){.partners-page .partners-overview{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){.partners-page .page .partners-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.partners-page .page table.cz-cards tr.cz-card{background:#fff;border-color:#e7e0d2}.partners-page .page table.cz-cards tr.cz-card>td{background:#faf7ef;color:#20374e}.partners-page .page table.cz-cards tr.cz-card>td::before{color:#526377}}
 .partners-page #partnerEquityHost{display:grid;gap:10px}
