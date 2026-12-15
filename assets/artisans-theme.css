@@ -33,7 +33,7 @@ body.artisans-page button,
 body.artisans-page a.btn{background:var(--panel);border:1px solid var(--line);color:var(--ink2);border-radius:11px;padding:9px 13px;font-weight:800;font-size:12.5px;font-family:inherit;cursor:pointer;transition:.14s}
 body.artisans-page button:hover,
 body.artisans-page a.btn:hover{border-color:var(--gold);color:var(--ink)}
-body.artisans-page button.success{background:var(--green);border-color:var(--green);color:#fff}
+body.artisans-page button.success{background:var(--gold);border-color:var(--gold);color:#2a1d07}
 body.artisans-page button.success:hover{filter:brightness(.94)}
 body.artisans-page button.danger{background:var(--redsoft);border-color:rgba(200,67,58,.3);color:var(--red)}
 body.artisans-page button.warn{background:var(--ambersoft);border-color:rgba(183,121,31,.3);color:#96601a}
@@ -106,7 +106,7 @@ html[data-theme="dark"] body.artisans-page button,
 html[data-theme="dark"] body.artisans-page a.btn{background:#152943;border-color:var(--line);color:var(--ink)}
 html[data-theme="dark"] body.artisans-page button:hover,
 html[data-theme="dark"] body.artisans-page a.btn:hover{border-color:var(--gold);color:#fff}
-html[data-theme="dark"] body.artisans-page button.success{background:#1f8f4c;border-color:#1f8f4c;color:#fff}
+html[data-theme="dark"] body.artisans-page button.success{background:var(--gold);border-color:var(--gold);color:#2a1d07}
 html[data-theme="dark"] body.artisans-page button.danger{background:rgba(226,105,95,.16);border-color:rgba(226,105,95,.45);color:#f0a9a2}
 html[data-theme="dark"] body.artisans-page button.warn{background:rgba(224,169,74,.16);border-color:rgba(224,169,74,.45);color:#f0c98a}
 html[data-theme="dark"] body.artisans-page .badge{background:#152943;border-color:var(--line);color:var(--ink2)}
