@@ -74,3 +74,11 @@ html[data-theme="dark"] body.purchases-page .history{background:var(--card);bord
 html[data-theme="dark"] body.purchases-page .tag{background:#152943;border-color:var(--line);color:var(--ink2)}
 html[data-theme="dark"] body.purchases-page .chip{background:#152943;border-color:var(--line);color:var(--ink2)}
 html[data-theme="dark"] body.purchases-page .table-wrap{border-color:var(--line)}
+
+/* one column at desktop: the invoices table first, then the invoice form.
+   (side by side left a large empty area under the short table) */
+body.purchases-page .layout{grid-template-columns:minmax(0,1fr);gap:16px}
+body.purchases-page .layout > #purchaseFormPanel{order:2}
+body.purchases-page .layout > .panel:not(#purchaseFormPanel){order:1}
+body.purchases-page #purchaseFormPanel .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:900px){body.purchases-page #purchaseFormPanel .grid{grid-template-columns:1fr}}
