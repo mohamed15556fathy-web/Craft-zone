@@ -17703,12 +17703,14 @@ app.post('/save-user', authRequired, async (req, res) => {
       phone: String(b.phone ?? current?.phone ?? '').trim(),
       email: String(b.email ?? current?.email ?? '').trim().toLowerCase(),
       role: role || current?.role || 'moderator',
+      // حساب التاجر لازم يتربط بصف تاجر، وغير التاجر مبيشيلش ربط.
+      trader_id: (role || current?.role) === 'trader' ? num(b.trader_id ?? current?.trader_id ?? 0) : 0,
       is_active: num(b.is_active, current ? num(current.is_active, 1) : 1),
       ...legacyPerms,
       ...detailedPerms,
     };
     if (!data.username) return res.status(400).json({ error: 'اسم الدخول مطلوب' });
-    const userColumns = ['username','password','full_name','phone','email','role','is_active','perm_inventory','perm_bags','perm_orders','perm_add_order','perm_edit_order','perm_change_status','perm_accounts', ...DETAILED_PERMISSIONS];
+    const userColumns = ['username','password','full_name','phone','email','role','trader_id','is_active','perm_inventory','perm_bags','perm_orders','perm_add_order','perm_edit_order','perm_change_status','perm_accounts', ...DETAILED_PERMISSIONS];
     // منع تكرار رقم التليفون أو البريد علشان الدخول بيهم يفضل مضمون لشخص واحد.
     if (data.phone) {
       const clash = await getAsync(`SELECT id, username FROM users WHERE TRIM(COALESCE(phone,''))<>'' AND REPLACE(REPLACE(TRIM(phone),' ',''),'-','')=? AND id<>?`, [String(data.phone).replace(/[\s-]/g,''), num(b.id || 0)]);
