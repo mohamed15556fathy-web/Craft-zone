@@ -3509,6 +3509,7 @@ function userSafe(row) {
     email: row.email || '',
     role: row.role,
     is_active: row.is_active,
+    theme: row.theme === 'dark' ? 'dark' : 'light',
     ...userPermissionsPayload(row)
   };
 }
@@ -3913,6 +3914,8 @@ const sessions = new Map();
 // الذاكرة بتفضل كاش للسرعة، والداتابيز هي الأصل.
 const SESSION_IDLE_DEFAULT_SECONDS = 30 * 24 * 60 * 60; // 30 يوم
 async function ensureSessionStore() {
+  // تفضيل الوضع (فاتح/غامق) لكل مستخدم: عمود إضافي بيتضاف عند الإقلاع، من غير ترحيل كامل.
+  await addColumnIfMissing('users', 'theme', "TEXT DEFAULT ''").catch(() => {});
   await runAsync(`CREATE TABLE IF NOT EXISTS app_sessions (
     token TEXT PRIMARY KEY,
     user_id INTEGER DEFAULT 0,
@@ -4274,6 +4277,8 @@ async function ensureSchema({ force = false } = {}) {
   // بيانات دخول إضافية: المستخدم يقدر يدخل برقم تليفونه أو بريده زي ما يدخل باسم المستخدم.
   await addColumnIfMissing('users', 'phone', "TEXT DEFAULT ''");
   await addColumnIfMissing('users', 'email', "TEXT DEFAULT ''");
+  // الوضع الليلي/النهاري محفوظ لكل مستخدم، فبيتبعه على أي جهاز.
+  await addColumnIfMissing('users', 'theme', "TEXT DEFAULT ''");
 
   for (const name of DETAILED_PERMISSIONS) await addColumnIfMissing('users', name, 'INTEGER');
 
@@ -9868,6 +9873,16 @@ app.post('/login', async (req, res) => {
     await saveSessionRow(token, sessionData);
     await recordAudit({ req, user: sessionData, action: 'login', entity_type: 'session', entity_id: loginRow.lastID, details: `تسجيل دخول من ${device.label}` });
     res.json({ token, user: safe });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// الوضع الليلي/النهاري: محفوظ لكل مستخدم في قاعدة البيانات، وبيتطبّق على طول من غير إعادة تحميل.
+app.post('/set-theme', authRequired, async (req, res) => {
+  try {
+    const theme = String(req.body && req.body.theme || '').trim() === 'dark' ? 'dark' : 'light';
+    await runAsync(`UPDATE users SET theme=? WHERE id=?`, [theme, req.user.id]);
+    const sessionRow = sessions.get(req.token);
+    if (sessionRow) { sessionRow.theme = theme; try { await saveSessionRow(req.token, sessionRow); } catch (e) {} }
+    res.json({ success: true, theme });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/logout', authRequired, async (req, res) => {

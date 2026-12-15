@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 
 <html dir="rtl">
-<head><link rel="stylesheet" href="sys.css?v=10.15">
+<head><script src="assets/theme-boot.js"></script><link rel="stylesheet" href="sys.css?v=10.15">
 <script src="assets/icons.js?v=10.15"></script>
 <script src="shell.js?v=10.15"></script>
 <script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}
@@ -101,7 +101,7 @@ tr:hover td{background:#f6f3ec}
 .paid{background:rgba(22,101,52,.18);color:#15803d;border-color:#166534}.deposit{background:rgba(245,158,11,.14);color:#c2410c;border-color:#d59a38}.late{background:rgba(127,29,29,.18);color:#fca5a5;border-color:#991b1b}
 .ready-stock-tag{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 12px;border-radius:999px;font-size:12px;font-weight:800;background:rgba(34,211,238,.12);color:#0e7490;border:1px solid rgba(34,211,238,.45);white-space:nowrap}.order-source-cell{min-width:170px}.order-source-empty{color:var(--muted);font-weight:700}
 tr.ready-stock-row td{background:rgba(34,211,238,.04)}
-tr.group-parent-row td{background:rgba(74,222,128,.06)}
+tr.group-parent-row td{background:transparent;border-top:1px solid rgba(212,154,56,.5);border-bottom:1px solid rgba(212,154,56,.5)}
 /* الربط والمزامنة مكانهم صفحة الإعدادات فقط. نخفي أي شريط قديم لو المتصفح مخزن JS سابق. */
 #storeSyncBar,.store-sync-bar{display:none!important}
 tr.group-child-row td{background:rgba(15,23,42,.55)}
@@ -245,7 +245,7 @@ body.orders-page{background:var(--cream)!important;padding:0!important;font-fami
 </style>
 <link rel="stylesheet" href="assets/order-detail.css?v=1">
 <script src="assets/order-detail.js?v=1"></script>
-</head>
+<link rel="stylesheet" href="assets/dark-theme.css?v=1"></head>
 <body class="orders-page">
 <div class="app">
 <aside class="side" data-shell="side"></aside>
@@ -334,17 +334,17 @@ function enforceEnglishPhoneInput(input){
 }
 
 const STATUS_META={
-  'أوردر جديد':{emoji:'🆕',bg:'rgba(148,163,184,.12)',border:'#64748b',color:'#e2e8f0'},
-  'تحت الإنتاج':{emoji:'⚙️',bg:'rgba(100,116,139,.12)',border:'#64748b',color:'#e2e8f0'},
-  'في القص':{emoji:'✂️',bg:'rgba(120,113,108,.12)',border:'#78716c',color:'#e7e5e4'},
-  'مستني الزنكات':{emoji:'🧾',bg:'rgba(161,98,7,.10)',border:'#a16207',color:'#fde68a'},
-  'تحت الطباعة':{emoji:'🖨️',bg:'rgba(8,145,178,.10)',border:'#0891b2',color:'#cffafe'},
-  'تحت التصنيع':{emoji:'🏗️',bg:'rgba(107,114,128,.12)',border:'#6b7280',color:'#e5e7eb'},
-  'جاهز للشحن':{emoji:'📦',bg:'rgba(21,128,61,.12)',border:'#15803d',color:'#dcfce7'},
-  'تم الشحن':{emoji:'🚚',bg:'rgba(22,101,52,.14)',border:'#166534',color:'#dcfce7'},
-  'تم التسليم':{emoji:'✅',bg:'rgba(20,83,45,.16)',border:'#14532d',color:'#dcfce7'},
-  'مرتجع':{emoji:'↩️',bg:'rgba(180,83,9,.10)',border:'#b45309',color:'#fed7aa'},
-  'في مشكله':{emoji:'⚠️',bg:'rgba(127,29,29,.14)',border:'#7f1d1d',color:'#fecaca'}
+  'أوردر جديد':{emoji:'🆕',cls:'st-new'},
+  'تحت الإنتاج':{emoji:'⚙️',cls:'st-prod'},
+  'في القص':{emoji:'✂️',cls:'st-cut'},
+  'مستني الزنكات':{emoji:'🧾',cls:'st-zinc'},
+  'تحت الطباعة':{emoji:'🖨️',cls:'st-print'},
+  'تحت التصنيع':{emoji:'🏗️',cls:'st-make'},
+  'جاهز للشحن':{emoji:'📦',cls:'st-ready'},
+  'تم الشحن':{emoji:'🚚',cls:'st-shipped'},
+  'تم التسليم':{emoji:'✅',cls:'st-delivered'},
+  'مرتجع':{emoji:'↩️',cls:'st-return'},
+  'في مشكله':{emoji:'⚠️',cls:'st-issue'}
 };
 const ALL_ORDER_STATUSES=['أوردر جديد','تحت الإنتاج','مستني الزنكات','في القص','تحت الطباعة','تحت التصنيع','جاهز للشحن','تم الشحن','تم التسليم','مرتجع','في مشكله'];
 const READY_STOCK_ONLY_STATUSES=['أوردر جديد','جاهز للشحن','تم الشحن','تم التسليم','مرتجع','في مشكله'];
@@ -935,7 +935,7 @@ function buildDisplayOrders(rows){
 function statusBadgeOnly(status,label=''){
   const s=normalizedStatusText(status);
   const meta=STATUS_META[s]||{emoji:'📌',bg:'rgba(148,163,184,.12)',border:'#64748b',color:'#e2e8f0'};
-  return `<div class="status-badge" style="background:${meta.bg};border-color:${meta.border};color:${meta.color}">${meta.emoji} ${s}${label?` - ${label}`:''}</div>`;
+  return `<div class="status-badge ${meta.cls||'st-new'}">${meta.emoji} ${s}${label?` - ${label}`:''}</div>`;
 }
 function statusOptions(o){
   const current=normalizedStatusText(o.status||'أوردر جديد');
@@ -1321,7 +1321,7 @@ function groupBostaActionButton(o){
   if(!groupCanSendToBosta(o)) return '';
   return `<button class="btn green" onclick="openGroupBostaModal(${jsAttrString(o.group_code)})">🚚 إرسال إلى بوسطة</button>`;
 }
-function priorityBadge(o){ const p=normalizePriority(o?.priority||'عادي'); const color=p==='عاجل'?'#fecaca':(p==='مستعجل'?'#fde68a':'#bfdbfe'); const text=p==='عاجل'?'#7f1d1d':(p==='مستعجل'?'#78350f':'#1d4ed8'); return `<div class="tag" style="background:${color};color:${text};border:none">${p}</div>`; }
+function priorityBadge(o){ const p=normalizePriority(o?.priority||'عادي'); const cls=p==='عاجل'?'prio-critical':(p==='مستعجل'?'prio-urgent':'prio-normal'); return `<div class="tag prio ${cls}">${p}</div>`; }
 function groupBadge(o){ if(!String(o?.group_code||'').trim()) return ''; return `<div class="ready-stock-tag" style="margin-top:6px;background:rgba(74,222,128,.12);border-color:rgba(74,222,128,.45);color:#86efac">🧩 ${o.group_code} | صنف ${Number(o.item_no||1)}/${Number(o.item_count||1)}</div>`; }
 function dateInfo(o){ return `<span class="order-date">${esc(o.orderDate||'')}</span>${o.due_date?`<br><small style="color:var(--muted)">تسليم: ${o.due_date}</small>`:''}${isOverdueOrder(o)?`<br><span class="tag late">متأخر</span>`:''}`; }
 function formatPaperGramText(v){

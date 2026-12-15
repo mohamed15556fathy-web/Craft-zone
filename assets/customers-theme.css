@@ -1,0 +1,30 @@
+/* Craft Zone — customers page skin (tokens; dark comes from dark-theme.css) */
+:root{--bg:var(--cream);--panel:#ffffff;--card:#faf8f3;--border:#e7e0d2;--text:#0f1c2b;--muted:#7b8794;--cyan:#0e7490;--green:#1f8f4c;--red:#c8433a;--gold:#d59a38}
+html[data-theme="dark"]{--card:#12233a;--cyan:#67d4e8;--green:#4fbf7a;--red:#e2695f;--gold:#e0a94a}
+body{margin:0;padding:0;font-family:Cairo,system-ui,sans-serif;background:var(--cream);color:var(--ink);font-size:13.5px;line-height:1.55}
+.wrap{max-width:none;margin:0}
+.panel,.stat,.modal-content{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.panel{padding:16px 18px}
+.panel.top h2{font-size:20px;font-weight:900;color:var(--ink)}
+.btn{border-radius:11px;font-family:inherit;font-weight:800;font-size:12.5px;border:1px solid transparent}
+.btn.cyan{background:var(--gold);color:#2a1d07;border-color:var(--gold)}
+.btn.green{background:var(--green);color:#fff;border-color:var(--green)}
+.btn.dark{background:var(--panel);color:var(--ink);border-color:var(--line)}
+.btn.red{background:var(--red);color:#fff;border-color:var(--red)}
+.btn.gold{background:var(--goldsoft);color:var(--gold2);border-color:rgba(213,154,56,.35)}
+label{color:var(--ink2);font-size:12px;font-weight:800}
+input,textarea,select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:13px;padding:10px 12px}
+input:focus,textarea:focus,select:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 3px rgba(213,154,56,.16)}
+.stat{padding:14px 16px}
+.stat small{color:var(--muted);font-weight:700}
+.stat b{color:var(--ink)}
+.list-table th{background:var(--cream);color:var(--gold2);font-size:12px}
+.list-table th,.list-table td{border-bottom:1px solid var(--line2)}
+.list-table tbody tr:hover td{background:var(--cream)}
+.history{background:var(--cream);border:1px solid var(--line2);border-radius:12px;color:var(--ink)}
+.chip{background:var(--cream);border:1px solid var(--line);border-radius:999px;color:var(--ink2);font-weight:700}
+.vip-check{background:var(--cream);border:1px solid var(--line);border-radius:12px}
+.vip-badge{background:var(--goldsoft);color:var(--gold2);border:1px solid rgba(213,154,56,.35)}
+.muted{color:var(--muted)}
+.modal{background:rgba(8,20,34,.6)}
+.modal-content{border-color:var(--line)}

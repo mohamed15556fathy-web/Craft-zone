@@ -406,3 +406,21 @@ body.cz-has-side > .side{position:fixed;inset-inline-end:0;top:0;bottom:0;width:
 .btn [data-ic] svg,.iconbtn [data-ic] svg{width:16px;height:16px}
 .side .ni [data-ic]{color:#7f96b0}
 .side .ni.on [data-ic]{color:var(--gold)}
+
+/* ---------- status + priority badges (shared) ---------- */
+.status-badge{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:#eef2f7;color:#33465c;font-size:11.5px;font-weight:800;white-space:nowrap}
+.status-badge.st-new{background:#eef2f7;color:#33465c;border-color:#cbd5e1}
+.status-badge.st-prod{background:#eef1f5;color:#44536a;border-color:#c3ccd8}
+.status-badge.st-cut{background:#f4f1ee;color:#5a4b42;border-color:#ddd3c9}
+.status-badge.st-zinc{background:#fdf3e0;color:#8a5a12;border-color:#ecd39b}
+.status-badge.st-print{background:#e8f6fa;color:#0b6b85;border-color:#b9e3ee}
+.status-badge.st-make{background:#eef0f3;color:#46536b;border-color:#c9d0da}
+.status-badge.st-ready{background:#e8f6ec;color:#1c6b3c;border-color:#b9dcc5}
+.status-badge.st-shipped{background:#e6f3ea;color:#1a5c33;border-color:#b4d6c1}
+.status-badge.st-delivered{background:#e3f2e8;color:#17512c;border-color:#a9cfb8}
+.status-badge.st-return{background:#fdf1e5;color:#8a4b12;border-color:#eccfa9}
+.status-badge.st-issue{background:#fdeaea;color:#8f2323;border-color:#efb9b9}
+.tag.prio{border:none}
+.tag.prio-normal{background:#bfdbfe;color:#1d4ed8}
+.tag.prio-urgent{background:#fde68a;color:#78350f}
+.tag.prio-critical{background:#fecaca;color:#7f1d1d}

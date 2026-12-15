@@ -1,0 +1,204 @@
+/* Craft Zone — dark mode layer.
+   Loaded after every page stylesheet. Light mode is untouched: every rule here is
+   scoped to html[data-theme="dark"], so the light design cannot change. */
+
+html[data-theme="dark"]{color-scheme:dark;
+  /* design-system tokens (sys.css) */
+  --cream:#0c1d31; --panel:#101f31; --line:#20364c; --line2:#182b3e;
+  --ink:#e9eff7; --ink2:#c2d2e1; --muted:#94a9be; --muted2:#8199b0;
+  --gold:#e0a94a; --gold2:#c98f34; --goldsoft:#2b2417;
+  --greensoft:#12281b; --redsoft:#2c1a19; --bluesoft:#132234; --ambersoft:#2a2314;
+  --navy:#0b1a2b; --navy2:#12293f; --navy3:#183550;
+  --card:#12233a; --green:#4fbf7a; --red:#e2695f;
+  --sh:0 1px 2px rgba(0,0,0,.45),0 10px 26px -16px rgba(0,0,0,.75);
+  /* page tokens (orders_list, inventory, calculator, ...) */
+  --bg:#0a1626; --panel-2:#16283c; --text:#e9eff7; --border:#20364c; --cyan:#67d4e8;}
+
+html[data-theme="dark"],html[data-theme="dark"] html{background:#0c1d31}
+html[data-theme="dark"] body{background:linear-gradient(180deg,#0c1d31 0%,#0e2035 100%);color:var(--ink)}
+
+/* ---------- shell ---------- */
+html[data-theme="dark"] .topbar{background:rgba(10,22,38,.94);border-bottom-color:var(--line)}
+html[data-theme="dark"] .topbar .search,
+html[data-theme="dark"] .tchip,
+html[data-theme="dark"] .filters .srch,
+html[data-theme="dark"] .seg,
+html[data-theme="dark"] .wf .track{background:#14263a;border-color:var(--line2);color:var(--muted)}
+html[data-theme="dark"] .topbar .search input{color:var(--ink)}
+html[data-theme="dark"] .iconbtn,
+html[data-theme="dark"] .btn,
+html[data-theme="dark"] .btn-ghost,
+html[data-theme="dark"] .mini,
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .filters,
+html[data-theme="dark"] .fld,
+html[data-theme="dark"] .st,
+html[data-theme="dark"] .pager .pg,
+html[data-theme="dark"] .specs .sp,
+html[data-theme="dark"] .check,
+html[data-theme="dark"] .sv,
+html[data-theme="dark"] .tab,
+html[data-theme="dark"] .kpi{background:var(--panel);border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .pcl{background:#14263a;border-color:var(--line2)}
+html[data-theme="dark"] .seg span.on{background:#1d3550;color:#eaf2fb}
+html[data-theme="dark"] .side .ni.on{background:#16324f}
+html[data-theme="dark"] table.tbl thead th{background:#122336;color:var(--ink2);border-color:var(--line)}
+html[data-theme="dark"] table.tbl tbody td{border-color:var(--line2)}
+html[data-theme="dark"] table.tbl tbody tr:hover{background:#14273b}
+html[data-theme="dark"] .pill{color:var(--ink2)}
+
+/* ---------- orders list ---------- */
+html[data-theme="dark"] body.orders-page{background:linear-gradient(180deg,#0c1d31 0%,#0e2035 100%)!important;color:var(--ink)!important}
+html[data-theme="dark"] .orders-page .header h2{color:var(--ink)}
+html[data-theme="dark"] .orders-page .btn,
+html[data-theme="dark"] .orders-page .btn.cyan,
+html[data-theme="dark"] .orders-page .btn.dark{background:#14263a;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .orders-page .btn:hover{background:#1a3049}
+html[data-theme="dark"] .orders-page .btn.green{background:#1a7f96;color:#f2feff;border-color:#1a7f96}
+html[data-theme="dark"] .orders-page .header .btn-gold{background:var(--gold);border-color:var(--gold);color:#2a1d07}
+html[data-theme="dark"] .orders-page .panel{background:var(--panel);border-color:var(--line)}
+html[data-theme="dark"] .orders-page .f label{color:var(--muted)}
+html[data-theme="dark"] .orders-page .orders-table-shell{background:var(--panel);border-color:var(--line);box-shadow:0 12px 34px rgba(0,0,0,.5)}
+html[data-theme="dark"] .orders-page table{background:transparent}
+html[data-theme="dark"] .orders-page thead th{background:#122336!important;color:#9fb6cb!important;border-bottom-color:#1b2e42!important}
+html[data-theme="dark"] .orders-page th,
+html[data-theme="dark"] .orders-page td{border-bottom:1px solid #1b2e42!important;color:var(--ink)}
+html[data-theme="dark"] .orders-page tr:hover td{background:#16283c!important}
+html[data-theme="dark"] .orders-page .orders-table-shell td.action-cell{background:var(--panel)!important}
+html[data-theme="dark"] .orders-page .orders-table-shell tr:hover td.action-cell{background:#16283c!important}
+html[data-theme="dark"] .orders-page .action-toggle{background:#24405c!important;color:#eaf2fb!important;border-color:#2c4a68!important}
+html[data-theme="dark"] .orders-page .action-menu{background:var(--panel);border-color:var(--line);box-shadow:0 18px 40px rgba(0,0,0,.6)}
+html[data-theme="dark"] .orders-page .status-select{background:#16283c!important;color:var(--ink)!important;border-color:#2c4a68!important}
+html[data-theme="dark"] .orders-page .status-select option{background:#16283c;color:var(--ink)!important}
+html[data-theme="dark"] .orders-page .modal-content{background:var(--panel);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .orders-page .modal{background:rgba(4,10,18,.82)}
+html[data-theme="dark"] .orders-page .panel input,
+html[data-theme="dark"] .orders-page .panel select,
+html[data-theme="dark"] .orders-page .status-filter-trigger,
+html[data-theme="dark"] .orders-page .order-display-no{color:var(--ink)}
+html[data-theme="dark"] .orders-page .panel input,
+html[data-theme="dark"] .orders-page .panel select{background:#16283c;border-color:var(--line)}
+html[data-theme="dark"] .orders-page .status-filter-menu{background:#122336;border-color:var(--line);box-shadow:0 18px 40px rgba(0,0,0,.6)}
+html[data-theme="dark"] .orders-page .status-filter-trigger:hover,
+html[data-theme="dark"] .orders-page .status-multiselect.open .status-filter-trigger{background:#16283c}
+html[data-theme="dark"] .orders-page .status-filter-option{color:var(--ink)!important}
+html[data-theme="dark"] .orders-page .status-filter-option.selected{color:#e2f8fd!important}
+html[data-theme="dark"] .orders-page .order-note-inline,
+html[data-theme="dark"] .orders-page .bosta-zone-picker{background:#2a2314}
+html[data-theme="dark"] .orders-page .orders-empty-cell{background:#101f31!important;color:var(--muted)}
+html[data-theme="dark"] .orders-page .orders-empty-cell strong{color:var(--ink)}
+html[data-theme="dark"] .orders-page .row-pdf-chip,
+html[data-theme="dark"] .orders-page .pdf-preview-card{background:#16283c;border-color:#2a4055;color:#cfe2ff}
+html[data-theme="dark"] .orders-page .pdf-preview-fallback{background:linear-gradient(160deg,#182b3e,#101f31)}
+html[data-theme="dark"] .orders-page .orders-table-shell .order-qty{color:#f0b357}
+html[data-theme="dark"] .orders-page .orders-table-shell .order-sale{color:#5fd08a}
+html[data-theme="dark"] .orders-page .orders-table-shell .order-shipping{color:#f0975f}
+html[data-theme="dark"] .orders-page .orders-table-shell .order-cost{color:#7fd8e8}
+html[data-theme="dark"] .orders-page .order-list-count{color:var(--muted)}
+html[data-theme="dark"] body.orders-page .orders-table-shell{background:transparent;box-shadow:none}
+html[data-theme="dark"] body.orders-page #ordersBody .order-display-no{color:#cfe0f2}
+html[data-theme="dark"] .orders-page .tag.late{color:#f7a3a3}
+html[data-theme="dark"] .orders-page .files a{color:#8ab6ff}
+html[data-theme="dark"] .orders-page .file-link-block{background:#0f2032;border-color:var(--line)}
+html[data-theme="dark"] .orders-page tr.group-child-row td{background:#0d1c2c}
+html[data-theme="dark"] .orders-page tr.ready-stock-row td{background:rgba(103,212,232,.06)}
+html[data-theme="dark"] .orders-page tr.group-parent-row td{background:rgba(74,222,128,.08)}
+html[data-theme="dark"] .orders-page .deposit{color:#f0b357}
+html[data-theme="dark"] .orders-page .paid{color:#5fd08a}
+html[data-theme="dark"] .orders-page .late{color:#f7a3a3}
+html[data-theme="dark"] .orders-page .bosta-track{color:#cdf3da}
+html[data-theme="dark"] .orders-page .bosta-estimate,
+html[data-theme="dark"] .orders-page .direction-note,
+html[data-theme="dark"] .orders-page .reship-summary{color:#9fe6f2}
+html[data-theme="dark"] .orders-page .edit-stage-note,
+html[data-theme="dark"] .orders-page .status-filter-hint{color:var(--muted)}
+html[data-theme="dark"] .orders-page .edit-file-name,
+html[data-theme="dark"] .orders-page .modal-content label.edit-stage-switch{color:var(--ink)}
+html[data-theme="dark"] .orders-page #e_lamination_type_wrap,
+html[data-theme="dark"] .orders-page #e_breaking_wrap{background:var(--panel-2);border-color:#2c4258}
+/* mobile card layout inside the same page */
+html[data-theme="dark"] body.orders-page #ordersBody tr.cz-card{background:var(--panel);border-color:var(--line);box-shadow:0 5px 18px rgba(0,0,0,.45)}
+html[data-theme="dark"] body.orders-page #ordersBody tr.cz-card > td{background:#14263a}
+html[data-theme="dark"] body.orders-page #ordersBody tr.cz-card > td::before{color:var(--muted)}
+html[data-theme="dark"] body.orders-page #ordersBody tr.cz-card > td[data-label="م"]{background:#122336}
+html[data-theme="dark"] body.orders-page #ordersBody tr.cz-card td.customer-cell.cz-title{background:#122336;color:var(--ink)}
+html[data-theme="dark"] body.orders-page #ordersBody tr.cz-card td.cz-input{background:#122336}
+html[data-theme="dark"] body.orders-page #ordersBody tr.cz-card td small{color:var(--muted)}
+
+/* status / priority chips */
+html[data-theme="dark"] .orders-page .tag{background:rgba(103,212,232,.13);color:#9fe6f2;border-color:rgba(103,212,232,.28)}
+html[data-theme="dark"] .orders-page .tag.deposit{background:rgba(245,158,11,.16);color:#f0b357;border-color:rgba(245,158,11,.35)}
+html[data-theme="dark"] .orders-page .tag.paid{background:rgba(34,197,94,.16);color:#5fd08a;border-color:rgba(34,197,94,.32)}
+html[data-theme="dark"] .orders-page .tag.late{background:rgba(239,68,68,.16);color:#f7a3a3;border-color:rgba(239,68,68,.32)}
+html[data-theme="dark"] .orders-page .customer-cell small,
+html[data-theme="dark"] .orders-page .order-source-cell small{color:#93a8bd}
+
+/* status + priority badges */
+html[data-theme="dark"] .status-badge{background:rgba(148,163,184,.14);color:#cfdae6;border-color:rgba(148,163,184,.32)}
+html[data-theme="dark"] .status-badge.st-new{background:rgba(148,163,184,.14);color:#cfdae6;border-color:rgba(148,163,184,.32)}
+html[data-theme="dark"] .status-badge.st-prod{background:rgba(129,140,160,.16);color:#cdd8e6;border-color:rgba(129,140,160,.34)}
+html[data-theme="dark"] .status-badge.st-cut{background:rgba(168,162,158,.16);color:#e3ddd8;border-color:rgba(168,162,158,.34)}
+html[data-theme="dark"] .status-badge.st-zinc{background:rgba(245,158,11,.16);color:#f3c268;border-color:rgba(245,158,11,.34)}
+html[data-theme="dark"] .status-badge.st-print{background:rgba(8,145,178,.20);color:#a8e8f7;border-color:rgba(8,145,178,.42)}
+html[data-theme="dark"] .status-badge.st-make{background:rgba(148,163,184,.16);color:#d3dce8;border-color:rgba(148,163,184,.34)}
+html[data-theme="dark"] .status-badge.st-ready{background:rgba(34,197,94,.16);color:#8fe6ab;border-color:rgba(34,197,94,.34)}
+html[data-theme="dark"] .status-badge.st-shipped{background:rgba(22,163,74,.18);color:#94e7b3;border-color:rgba(22,163,74,.36)}
+html[data-theme="dark"] .status-badge.st-delivered{background:rgba(22,163,74,.20);color:#9fe9bb;border-color:rgba(22,163,74,.40)}
+html[data-theme="dark"] .status-badge.st-return{background:rgba(245,158,11,.18);color:#f6c88a;border-color:rgba(245,158,11,.38)}
+html[data-theme="dark"] .status-badge.st-issue{background:rgba(239,68,68,.18);color:#f7a3a3;border-color:rgba(239,68,68,.38)}
+html[data-theme="dark"] .tag.prio-normal{background:rgba(103,212,232,.16);color:#9fe6f2}
+html[data-theme="dark"] .tag.prio-urgent{background:rgba(245,158,11,.18);color:#f3c268}
+html[data-theme="dark"] .tag.prio-critical{background:rgba(239,68,68,.18);color:#f7a3a3}
+
+/* the sidebar sits darker than the content, with a hairline seam */
+html[data-theme="dark"] .side{background:linear-gradient(180deg,#04101d 0%,#030c17 52%,#020a13 100%);box-shadow:-1px 0 0 rgba(255,255,255,.07)}
+html[data-theme="dark"] .side .ng{color:#5b7591}
+/* table header labels a notch brighter than the body numbers */
+html[data-theme="dark"] .orders-page thead th{color:#c8d7e5!important}
+html[data-theme="dark"] .orders-page tr.group-parent-row td{background:transparent;border-top:1px solid rgba(224,169,74,.55);border-bottom:1px solid rgba(224,169,74,.55)}
+html[data-theme="dark"] .orders-page tr.group-child-row td{background:transparent}
+
+/* ---------- add order ---------- */
+html[data-theme="dark"] body.add-order-page{background:linear-gradient(180deg,#0c1d31 0%,#0e2035 100%)!important;color:var(--ink)}
+html[data-theme="dark"] .add-order-page .container{background:var(--panel);border-color:var(--line);box-shadow:0 16px 40px -24px rgba(0,0,0,.8)}
+html[data-theme="dark"] .add-order-page .title{background:#12233a;color:var(--ink);border-inline-start:3px solid var(--gold)}
+html[data-theme="dark"] .add-order-page input,
+html[data-theme="dark"] .add-order-page select,
+html[data-theme="dark"] .add-order-page textarea{background:#14263a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .add-order-page input:focus,
+html[data-theme="dark"] .add-order-page select:focus,
+html[data-theme="dark"] .add-order-page textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(224,169,74,.18)}
+html[data-theme="dark"] .add-order-page .container>div:first-child a{background:#14263a;border-color:var(--line);color:var(--ink2)}
+html[data-theme="dark"] .add-order-page .item-card{background:#12233a;border-color:var(--line2)}
+html[data-theme="dark"] .add-order-page .item-badge{background:#152a42;color:#8ab6ff}
+html[data-theme="dark"] .add-order-page .btn.small-btn,
+html[data-theme="dark"] .add-order-page .scope-btn{background:#14263a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .add-order-page .scope-btn.active{background:var(--gold);border-color:var(--gold);color:#2a1d07}
+html[data-theme="dark"] .add-order-page .customer-picker-panel{background:#12243a;border-color:#27415c}
+html[data-theme="dark"] .add-order-page .customer-pill{background:#16283c;border-color:var(--line)}
+html[data-theme="dark"] .add-order-page .customer-pill:hover{background:#1c3149;border-color:var(--gold)}
+html[data-theme="dark"] .add-order-page .finance-note{background:#12243a;border-color:#27415c;color:#8ab6ff}
+html[data-theme="dark"] .add-order-page .urgent-wrap{background:#33201f;border-color:rgba(239,68,68,.45)}
+html[data-theme="dark"] .add-order-page .urgent-wrap .muted{color:#f0d7d3}
+html[data-theme="dark"] .add-order-page .urgent-wrap span,
+html[data-theme="dark"] .add-order-page .urgent-wrap div{color:#f0d7d3}
+html[data-theme="dark"] .add-order-page .alert.ok{background:#12281b;color:#7fe0a2}
+html[data-theme="dark"] .add-order-page .alert.bad{background:#2c1a19;color:#f7a3a3}
+html[data-theme="dark"] .add-order-page .stock-toggle{background:#2a2417;border-color:rgba(224,169,74,.35)}
+html[data-theme="dark"] .add-order-page .stock-toggle .txt{color:#e6b464}
+html[data-theme="dark"] .add-order-page .slider,
+html[data-theme="dark"] .add-order-page .stage-toggle-slider{background:#2c4258}
+html[data-theme="dark"] .add-order-page .stage-toggle-card{background:#14263a;border-color:var(--line2)}
+html[data-theme="dark"] .add-order-page .stage-toggle-card:hover{border-color:var(--gold)}
+html[data-theme="dark"] .add-order-page .stage-toggle-card:has(.stage-toggle-switch input:checked){background:#241f12;border-color:var(--gold)}
+html[data-theme="dark"] .add-order-page .stage-toggle-icon{background:#12233a;border-color:var(--line2)}
+html[data-theme="dark"] .add-order-page .summary-bar{background:linear-gradient(150deg,#12293f,#0b1a2b 72%);border-color:#1d3550}
+/* primary action stays gold in dark */
+html[data-theme="dark"] .add-order-page .btn{background:var(--gold);border-color:var(--gold);color:#2a1d07}
+html[data-theme="dark"] .add-order-page .btn:hover{background:var(--gold2);border-color:var(--gold2)}
+html[data-theme="dark"] .add-order-page .btn.small-btn,
+html[data-theme="dark"] .add-order-page .scope-btn{background:#14263a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .add-order-page .scope-btn.active{background:var(--gold);border-color:var(--gold);color:#2a1d07}
+html[data-theme="dark"] .add-order-page .urgent-btn{background:#b8392f;color:#fff}
+html[data-theme="dark"] .add-order-page .urgent-btn.active{background:#93291f}
+

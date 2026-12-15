@@ -6,6 +6,8 @@
   window.__CZ_SHELL__ = 1;
 
   var ICONS = {
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19"/>',
+    moon: '<path d="M20 13.5A8 8 0 0 1 10.5 4a7 7 0 1 0 9.5 9.5Z"/>',
     home: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
     box: '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21 3.5 16.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
     calc: '<path d="M6 3.5h12a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 19V5A1.5 1.5 0 0 1 6 3.5Z"/><path d="M7.5 7h9v3h-9z"/><circle cx="8.5" cy="14" r="1"/><circle cx="12" cy="14" r="1"/><circle cx="15.5" cy="14" r="1"/>',
@@ -77,6 +79,42 @@
     return html;
   }
 
+  /* ---------- theme (light / dark) ---------- */
+  function readStoredTheme(){ try{ var t=localStorage.getItem('cz-theme'); return (t==='dark'||t==='light')?t:''; }catch(e){ return ''; } }
+  function readUserTheme(){ try{ var u=JSON.parse(localStorage.getItem('user')||'{}'); return (u.theme==='dark'||u.theme==='light')?u.theme:''; }catch(e){ return ''; } }
+  function currentTheme(){ return document.documentElement.getAttribute('data-theme')==='dark' ? 'dark' : 'light'; }
+  function paintToggle(){
+    var btn=document.querySelector('[data-theme-toggle]');
+    if(!btn) return;
+    var dark=currentTheme()==='dark';
+    btn.setAttribute('aria-pressed', dark?'true':'false');
+    btn.setAttribute('title', dark?'الوضع النهاري':'الوضع الليلي');
+    var span=btn.querySelector('[data-ic]');
+    if(span){ span.setAttribute('data-ic', dark?'sun':'moon'); span.removeAttribute('data-done'); span.innerHTML=svg(dark?'sun':'moon'); span.setAttribute('data-done','1'); }
+  }
+  function applyTheme(theme){
+    var dark = theme==='dark';
+    document.documentElement.setAttribute('data-theme', dark?'dark':'light');
+    try{ localStorage.setItem('cz-theme', dark?'dark':'light'); }catch(e){}
+    paintToggle();
+  }
+  function saveTheme(theme){
+    var user=null;
+    try{ user=JSON.parse(localStorage.getItem('user')||'null'); }catch(e){}
+    if(user && user.id){
+      user.theme=theme;
+      try{ localStorage.setItem('user', JSON.stringify(user)); }catch(e){}
+      try{
+        fetch('/set-theme',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+localStorage.getItem('token')},body:JSON.stringify({theme:theme})});
+      }catch(e){}
+    }
+  }
+  function toggleTheme(){
+    var next = currentTheme()==='dark' ? 'light' : 'dark';
+    applyTheme(next);
+    saveTheme(next);
+  }
+
   function fill() {
     var side = document.querySelector('[data-shell="side"], .side');
     if (side && !side.getAttribute('data-filled')) {
@@ -96,6 +134,7 @@
       var dateTxt = days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
       top.innerHTML = '<div class="search"><span data-ic="search"></span><input placeholder="ابحث…" onkeydown="if(event.key===\'Enter\'){location.href=\'orders_list.html?q=\'+encodeURIComponent(this.value)}"></div>' +
         '<div class="spacer"></div>' +
+        '<button class="iconbtn" type="button" data-theme-toggle onclick="czShell.toggleTheme()" title="الوضع الليلي"><span data-ic="moon"></span></button>' +
         '<span class="tchip"><span data-ic="clock"></span> ' + dateTxt + '</span>' +
         '<a class="iconbtn" href="index.html" title="الرئيسية"><span data-ic="home"></span></a>' +
         '<div class="who2"><div class="av">' + String(u.full_name || u.username || '?').trim().charAt(0) + '</div><div><b>' + (u.full_name || u.username || '') + '</b><span>' + (u.role || '') + '</span></div></div>';
@@ -104,12 +143,17 @@
         if (!el.getAttribute('data-done')) { el.innerHTML = svg(el.getAttribute('data-ic')); el.setAttribute('data-done', '1'); }
       });
     }
+    paintToggle();
     // standalone (legacy) pages: fixed sidebar, no .app wrapper
     if (!document.querySelector('.app') && side && side.parentNode === document.body) {
       document.body.classList.add('cz-has-side');
     }
   }
+  if(!document.documentElement.getAttribute('data-theme')){
+    var t0 = readStoredTheme() || readUserTheme();
+    if(t0) document.documentElement.setAttribute('data-theme', t0);
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fill);
   else fill();
-  window.czShell = { fill: fill, svg: svg };
+  window.czShell = { fill: fill, svg: svg, applyTheme: applyTheme, toggleTheme: toggleTheme, currentTheme: currentTheme };
 })();
