@@ -4303,7 +4303,7 @@ async function ensureSchema({ force = false } = {}) {
     ['product_type', "TEXT DEFAULT 'شنط'"],
     ['form_name_snapshot', "TEXT DEFAULT ''"],['form_code_snapshot', "TEXT DEFAULT ''"],['form_product_type', "TEXT DEFAULT ''"],['form_family_snapshot', "TEXT DEFAULT ''"],['form_size_variant', "TEXT DEFAULT ''"],['form_gusset_style', "TEXT DEFAULT ''"],['form_construction_mode', "TEXT DEFAULT 'singlePiece'"],['form_product_length','REAL DEFAULT 0'],['form_product_width','REAL DEFAULT 0'],['form_product_depth','REAL DEFAULT 0'],['form_piece_count','INTEGER DEFAULT 1'],['form_length','REAL DEFAULT 0'],['form_width','REAL DEFAULT 0'],
     ['breaking_strikes','INTEGER DEFAULT 0'],['breaking_form_sheets','INTEGER DEFAULT 0'],['breaking_full_sheets','INTEGER DEFAULT 0'],
-    ['has_stretch','INTEGER DEFAULT 0'],['stretch_stock_deducted','INTEGER DEFAULT 0'],['stretch_length','REAL DEFAULT 0'],['stretch_width','REAL DEFAULT 0'],['stretch_kg','REAL DEFAULT 0'],
+    ['has_stretch','INTEGER DEFAULT 0'],['background_ink','INTEGER DEFAULT 0'],['stretch_stock_deducted','INTEGER DEFAULT 0'],['stretch_length','REAL DEFAULT 0'],['stretch_width','REAL DEFAULT 0'],['stretch_kg','REAL DEFAULT 0'],
     ['paperGrammage', 'REAL DEFAULT 0'],['useReadyStock', 'INTEGER DEFAULT 0'],['handle_stock_deducted', 'INTEGER DEFAULT 0'],
     ['bag_returned_to_stock', 'INTEGER DEFAULT 0'],['ready_stock_deducted', 'INTEGER DEFAULT 0'],
     ['paper_cut_done', 'INTEGER DEFAULT 0'],['last_cut_layout', "TEXT DEFAULT 'pieceByPiece'"],['last_cut_paper_label', 'TEXT'],['last_cut_paper_id', 'INTEGER DEFAULT 0'],['last_cut_allocations', "TEXT DEFAULT ''"],
@@ -6207,12 +6207,14 @@ function calcAutoOrderCosts(order) {
   if (num(order?.has_lamination) === 1) out.cost_lamination = configuredStageCost(order, 'lamination').cost;
   const designPrice = getCachedNumberSetting('design_price', 100, 0);
   const silkUnit = getCachedNumberSetting('silk_print_price_unit', 2, 0);
+  // طباعة «أرضية»: تغطية كاملة = ضعف حبر الطباعة. الزنكات ما بتتأثرش.
+  const inkFactor = num(order?.background_ink) === 1 ? 2 : 1;
   if (num(order?.useReadyStock) === 1) {
     const readyPurchase = num(order?.ready_stock_purchase_total) || (num(order?.bag_buy_price) * qty);
     out.cost_make = readyPurchase;
     if (String(order?.printType || '').trim() === 'سلك سكرين') {
       out.cost_design = designPrice;
-      out.cost_print = qty * silkUnit;
+      out.cost_print = qty * silkUnit * inkFactor;
     }
     return out;
   }
@@ -6229,7 +6231,7 @@ function calcAutoOrderCosts(order) {
   if (!butterPaper && (printType === 'سادة' || !printType)) return out;
   out.cost_design = designPrice;
   if (!butterPaper && printType === 'سلك سكرين') {
-    out.cost_print = qty * silkUnit;
+    out.cost_print = qty * silkUnit * inkFactor;
     return out;
   }
   if (butterPaper || printType === 'أوفست') {
@@ -6239,7 +6241,7 @@ function calcAutoOrderCosts(order) {
     const unitsForPrint = Math.max(0, qty) * piecesNeededPerBag;
     const perRun = Math.max(1, getCachedNumberSetting('offset_print_units_per_run', 1000, 1));
     const printUnits = Math.ceil(unitsForPrint / perRun);
-    out.cost_print = tier.printCost * colorsCount * printUnits;
+    out.cost_print = tier.printCost * colorsCount * printUnits * inkFactor;
     out.cost_zinc = tier.zincCost * colorsCount;
   }
   return out;
@@ -10993,6 +10995,7 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
       breaking_sheet_class: normalizeSheetClass(item.breaking_sheet_class || b.breaking_sheet_class),
       form_id: num(item.has_breaking ?? b.has_breaking) === 1 ? Math.max(0, Math.round(num(item.form_id ?? b.form_id))) : 0,
       has_stretch: (String(item.has_stretch ?? b.has_stretch ?? '') === '1' || num(item.has_stretch ?? b.has_stretch) === 1) ? 1 : 0,
+      background_ink: (String(item.background_ink ?? b.background_ink ?? '') === '1' || num(item.background_ink ?? b.background_ink) === 1) ? 1 : 0,
       item_no: idx + 1
     }));
     // تسعير السيرفر (v10.7): بنعيد حساب سعر كل صنف بنفس قواعد الشاشة.
@@ -11124,12 +11127,12 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
         const paymentType = financeState.paymentType;
         const handFixCost = calcHandFixCost(item.handle || '', item.qty, num(item.useReadyStock));
         const stretchInfo = stretchMetricsForOrder(item);
-        const r = await runAsync(`INSERT INTO orders (custName,custPhone,custAddress,orderDate,l,w,g,qty,color,handle,handle_color,printType,colorSpecs,total_price,paid_amount,remaining_amount,paymentType,status,paperGrammage,useReadyStock,handle_stock_deducted,bag_returned_to_stock,cost_hand_fix,priority,due_date,notes,shipping_cost,group_code,item_no,item_count,product_type,paper_type,handle_type,has_lamination,lamination_type,lamination_sheet_class,has_breaking,breaking_sheet_class,form_id,has_stretch,stretch_length,stretch_width,stretch_kg,order_scope,trader_id,trader_batch_id,trader_name,trader_batch_name,created_by,order_page_name,store_ref,store_source,store_push_enabled) VALUES (${Array(53).fill('?').join(',')})`, [
+        const r = await runAsync(`INSERT INTO orders (custName,custPhone,custAddress,orderDate,l,w,g,qty,color,handle,handle_color,printType,colorSpecs,total_price,paid_amount,remaining_amount,paymentType,status,paperGrammage,useReadyStock,handle_stock_deducted,bag_returned_to_stock,cost_hand_fix,priority,due_date,notes,shipping_cost,group_code,item_no,item_count,product_type,paper_type,handle_type,has_lamination,lamination_type,lamination_sheet_class,has_breaking,breaking_sheet_class,form_id,has_stretch,stretch_length,stretch_width,stretch_kg,order_scope,trader_id,trader_batch_id,trader_name,trader_batch_name,created_by,order_page_name,store_ref,store_source,store_push_enabled,background_ink) VALUES (${Array(54).fill('?').join(',')})`, [
           b.custName || trader?.name || '', normalizePhone(b.custPhone || trader?.phone || ''), b.custAddress || trader?.address || '', b.orderDate || today(),
           num(item.l), num(item.w), num(item.g), num(item.qty), item.color || '', item.handle || '', item.handle_color || item.color || '', item.printType || 'سادة', item.colorSpecs || 'سادة',
           total, paid, remaining, paymentType, 'أوردر جديد', num(item.paperGrammage), num(item.useReadyStock), 0, 0, handFixCost,
           priority, dueDate || null, orderNotes, num(item.shipping_cost, 0), bundleCode, num(item.item_no), items.length, item.product_type, item.paper_type, item.handle_type, num(item.has_lamination), item.lamination_type || '', item.lamination_sheet_class, num(item.has_breaking), item.breaking_sheet_class, num(item.form_id), num(item.has_stretch), stretchInfo.length, stretchInfo.width, stretchInfo.kg,
-          orderScope, traderId, traderBatchId, trader?.name || '', traderBatchName || '', orderCreatedBy, orderPageName, localStoreRef, 'system', 1
+          orderScope, traderId, traderBatchId, trader?.name || '', traderBatchName || '', orderCreatedBy, orderPageName, localStoreRef, 'system', 1, num(item.background_ink)
         ]);
         createdIds.push(r.lastID);
         if (selectedCustomerId || selectedCustomerGovernorate || selectedCustomerZone || selectedCustomerEmail) {
@@ -11648,7 +11651,7 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
       const nextHandleStockDeducted = Number.isFinite(Number(inventoryDelta?.nextHandleStockDeducted)) ? Number(inventoryDelta.nextHandleStockDeducted) : num(before.handle_stock_deducted);
       const nextBagReturned = num(afterPreview.useReadyStock) === 1 ? (nextReadyStockDeducted ? 0 : num(before.bag_returned_to_stock)) : 0;
       const stretchInfo = stretchMetricsForOrder(afterPreview);
-      await runAsync(`UPDATE orders SET custName=?,custPhone=?,custAddress=?,orderDate=?,l=?,w=?,g=?,qty=?,color=?,handle=?,handle_color=?,printType=?,colorSpecs=?,total_price=?,paid_amount=?,remaining_amount=?,paymentType=?,status=?,paperGrammage=?,useReadyStock=?,handle_stock_deducted=?,bag_returned_to_stock=?,ready_stock_deducted=?,cost_hand_fix=?,priority=?,due_date=?,shipping_cost=?,product_type=?,paper_type=?,handle_type=?,has_lamination=?,lamination_type=?,lamination_sheet_class=?,has_breaking=?,breaking_sheet_class=?,form_id=?,has_stretch=?,stretch_stock_deducted=?,stretch_length=?,stretch_width=?,stretch_kg=?,notes=?,order_page_name=? WHERE id=?`, [b.custName || '', nextCustPhone, b.custAddress || '', b.orderDate || today(), num(b.l), num(b.w), num(b.g), num(b.qty), orderColor, b.handle || '', handleColor, nextPrintType, b.colorSpecs || '', total, paid, remaining, paymentType, nextStatus, num(b.paperGrammage), num(b.useReadyStock), nextHandleStockDeducted, nextBagReturned, nextReadyStockDeducted, handFixCost, priority, dueDate || null, shippingCost, orderProductType, paperType, handleType, hasLamination, laminationType, laminationSheetClass, hasBreaking, breakingSheetClass, formId, hasStretch, nextStretchStockDeducted, stretchInfo.length, stretchInfo.width, stretchInfo.kg, nextNotes, nextOrderPageName, num(b.id)]);
+      await runAsync(`UPDATE orders SET custName=?,custPhone=?,custAddress=?,orderDate=?,l=?,w=?,g=?,qty=?,color=?,handle=?,handle_color=?,printType=?,colorSpecs=?,total_price=?,paid_amount=?,remaining_amount=?,paymentType=?,status=?,paperGrammage=?,useReadyStock=?,handle_stock_deducted=?,bag_returned_to_stock=?,ready_stock_deducted=?,cost_hand_fix=?,priority=?,due_date=?,shipping_cost=?,product_type=?,paper_type=?,handle_type=?,has_lamination=?,lamination_type=?,lamination_sheet_class=?,has_breaking=?,breaking_sheet_class=?,form_id=?,has_stretch=?,stretch_stock_deducted=?,stretch_length=?,stretch_width=?,stretch_kg=?,notes=?,order_page_name=?,background_ink=? WHERE id=?`, [b.custName || '', nextCustPhone, b.custAddress || '', b.orderDate || today(), num(b.l), num(b.w), num(b.g), num(b.qty), orderColor, b.handle || '', handleColor, nextPrintType, b.colorSpecs || '', total, paid, remaining, paymentType, nextStatus, num(b.paperGrammage), num(b.useReadyStock), nextHandleStockDeducted, nextBagReturned, nextReadyStockDeducted, handFixCost, priority, dueDate || null, shippingCost, orderProductType, paperType, handleType, hasLamination, laminationType, laminationSheetClass, hasBreaking, breakingSheetClass, formId, hasStretch, nextStretchStockDeducted, stretchInfo.length, stretchInfo.width, stretchInfo.kg, nextNotes, nextOrderPageName, num(b.background_ink), num(b.id)]);
       if (isAfterManufacturing(nextStatus) && num(afterPreview.useReadyStock) !== 1 && String(afterPreview.handle || '').trim() === 'بيد' && !num(nextHandleStockDeducted)) {
         await deductHandles({ ...afterPreview, id:num(b.id), handle_stock_deducted:0 }, 'خصم اليد بعد الوصول لمرحلة التصنيع من تعديل الأوردر', { actor:req.user.full_name || req.user.username });
       }
@@ -11772,11 +11775,11 @@ app.post('/add-order-item/:id', authRequired, requirePerm('perm_edit_order'), up
       }
       const stagePreview = { ...parent, ...b, l:num(b.l), w:num(b.w), g, qty, has_stretch:hasStretch };
       const stretchInfo = stretchMetricsForOrder(stagePreview);
-      const ins = await runAsync(`INSERT INTO orders (custName,custPhone,custAddress,orderDate,l,w,g,qty,color,handle,handle_color,printType,colorSpecs,total_price,paid_amount,remaining_amount,paymentType,status,paperGrammage,useReadyStock,handle_stock_deducted,bag_returned_to_stock,cost_hand_fix,priority,due_date,notes,shipping_cost,group_code,item_no,item_count,product_type,paper_type,handle_type,has_lamination,lamination_type,lamination_sheet_class,has_breaking,breaking_sheet_class,form_id,has_stretch,stretch_length,stretch_width,stretch_kg,order_scope,trader_id,trader_batch_id,trader_name,trader_batch_name,created_by,order_page_name,customer_id,bosta_city_code,bosta_zone,bosta_receiver_email) VALUES (${Array(54).fill('?').join(',')})`, [
+      const ins = await runAsync(`INSERT INTO orders (custName,custPhone,custAddress,orderDate,l,w,g,qty,color,handle,handle_color,printType,colorSpecs,total_price,paid_amount,remaining_amount,paymentType,status,paperGrammage,useReadyStock,handle_stock_deducted,bag_returned_to_stock,cost_hand_fix,priority,due_date,notes,shipping_cost,group_code,item_no,item_count,product_type,paper_type,handle_type,has_lamination,lamination_type,lamination_sheet_class,has_breaking,breaking_sheet_class,form_id,has_stretch,stretch_length,stretch_width,stretch_kg,order_scope,trader_id,trader_batch_id,trader_name,trader_batch_name,created_by,order_page_name,customer_id,bosta_city_code,bosta_zone,bosta_receiver_email,background_ink) VALUES (${Array(55).fill('?').join(',')})`, [
         b.custName || parent.custName || '', normalizePhone(b.custPhone || parent.custPhone || ''), b.custAddress || parent.custAddress || '', b.orderDate || parent.orderDate || today(),
         num(b.l), num(b.w), g, qty, orderColor, b.handle || parent.handle || '', handleColor, printType, b.colorSpecs || 'سادة', 0, 0, 0, 'لم يتم الدفع', 'أوردر جديد', num(b.paperGrammage, parent.paperGrammage), useReadyStock, 0, 0, handFixCost,
         priority, dueDate || null, stripReadyStockWarningNotes(b.notes || parent.notes || ''), 0, groupCode, nextItemNo, itemCount, itemProductType, paperType, handleType, hasLamination, laminationType, laminationSheetClass, hasBreaking, breakingSheetClass, formId, hasStretch, stretchInfo.length, stretchInfo.width, stretchInfo.kg,
-        parent.order_scope || 'customer', num(parent.trader_id), num(parent.trader_batch_id), parent.trader_name || '', parent.trader_batch_name || '', req.user.full_name || req.user.username, normalizeOrderPageName(b.order_page_name || parent.order_page_name || ''), num(parent.customer_id), parent.bosta_city_code || '', parent.bosta_zone || '', parent.bosta_receiver_email || ''
+        parent.order_scope || 'customer', num(parent.trader_id), num(parent.trader_batch_id), parent.trader_name || '', parent.trader_batch_name || '', req.user.full_name || req.user.username, normalizeOrderPageName(b.order_page_name || parent.order_page_name || ''), num(parent.customer_id), parent.bosta_city_code || '', parent.bosta_zone || '', parent.bosta_receiver_email || '', num(b.background_ink)
       ]);
       const newId = ins.lastID;
       // الصنف الجديد لنفس الأوردر لازم يشارك نفس رقم التتبع/الربط.

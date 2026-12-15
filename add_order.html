@@ -185,7 +185,7 @@ function effectiveItemBagColor(index){ return isFixedWhitePaperType(el(index,'pa
 function syncHandleTypeOptions(index){ const select=el(index,'handle_type'); if(!select) return; const coated=isCoatedPaperType(el(index,'paper_type')?.value); Array.from(select.options).forEach(opt=>{ opt.disabled=coated && opt.value==='مجدول'; }); if(coated && select.value==='مجدول') select.value='دوباره'; }
 function syncHandleColorUI(index){ const select=el(index,'handle_color'); if(!select) return; const bagColor=effectiveItemBagColor(index); const autoOption=select.querySelector('option[value="auto"]'); if(autoOption) autoOption.textContent=`تلقائي: نفس لون الشنطة${bagColor?` (${bagColor})`:''}`; const hasHandle=String(el(index,'handle')?.value||'')==='بيد'; select.disabled=!hasHandle; }
 function resolvedHandleColor(index){ const selected=String(el(index,'handle_color')?.value||'auto').trim(); return (!selected||selected==='auto') ? effectiveItemBagColor(index) : selected; }
-function forceColorByPaperType(index){ const type=normalizePaperType(el(index,'paper_type')?.value); if(isFixedWhitePaperType(type)){ el(index,'color').value='أبيض'; el(index,'color').disabled=true; syncHandleTypeOptions(index); } else { el(index,'color').disabled=false; syncHandleTypeOptions(index); if(!el(index,'handle_type').value) el(index,'handle_type').value='مجدول'; } syncHandleColorUI(index); }
+function forceColorByPaperType(index){ const type=normalizePaperType(el(index,'paper_type')?.value); const cw=el(index,'colorWrap'); if(isFixedWhitePaperType(type)){ el(index,'color').value='أبيض'; el(index,'color').disabled=true; if(cw) cw.style.display='none'; syncHandleTypeOptions(index); } else { el(index,'color').disabled=false; if(cw) cw.style.display=''; syncHandleTypeOptions(index); if(!el(index,'handle_type').value) el(index,'handle_type').value='مجدول'; } syncHandleColorUI(index); }
 function updateLaminationUI(index){ const on=!!el(index,'has_lamination')?.checked; const wrap=el(index,'laminationTypeWrap'); if(wrap) wrap.style.display=on?'grid':'none'; updateStagePreview(index); }
 function updateItemMaterialUI(index){ forceColorByPaperType(index); rebuildPrintTypeOptions(index); updateLaminationUI(index); if(typeof applyItemProductTypeUI==='function')applyItemProductTypeUI(index); checkStock(index); suggestReadyStockSaleTotal(index); }
 
@@ -401,7 +401,7 @@ function itemCardHtml(index) {
         <div class="full" id="${itemId(index, 'formPickWrap')}"><label id="${itemId(index, 'formPickLabel')}">الفورمة المستخدمة</label><select id="${itemId(index, 'form_id')}" onchange="onItemFormChange(${index})">${stageFormOptionsHtml()}</select><small class="muted" id="${itemId(index, 'formPickHint')}" style="display:block;margin-top:6px">⭐ = الفورمة المطابقة للطول والعرض والمنفاخ.</small></div>
         <div><label>الكمية</label><input id="${itemId(index, 'qty')}" type="number" oninput="checkStock(${index}); suggestReadyStockSaleTotal(${index});updateStagePreview(${index})"></div>
         <div><label>نوع الورق</label><select id="${itemId(index, 'paper_type')}" onchange="updateItemMaterialUI(${index})"><option>كرافت</option><option>ورق طبع</option><option>برستول كوشيه</option><option>كوشيه</option><option>ورق زبدة</option></select></div>
-        <div><label>اللون</label><select id="${itemId(index, 'color')}" onchange="syncHandleColorUI(${index}); suggestReadyStockGusset(${index}); checkStock(${index}); suggestReadyStockSaleTotal(${index})"><option value="">اختر</option><option>بني</option><option>أبيض</option><option>أسود</option></select></div>
+        <div id="${itemId(index, 'colorWrap')}"><label>اللون</label><select id="${itemId(index, 'color')}" onchange="syncHandleColorUI(${index}); suggestReadyStockGusset(${index}); checkStock(${index}); suggestReadyStockSaleTotal(${index})"><option value="">اختر</option><option>بني</option><option>أبيض</option><option>أسود</option></select></div>
         <div id="${itemId(index, 'handleWrap')}"><label>نوع اليد</label><select id="${itemId(index, 'handle')}" onchange="syncHandleColorUI(${index}); suggestReadyStockGusset(${index}); checkStock(${index}); suggestReadyStockSaleTotal(${index})"><option>بيد</option><option>بدون يد</option></select></div>
         <div id="${itemId(index, 'handleTypeWrap')}"><label>خامة اليد</label><select id="${itemId(index, 'handle_type')}" onchange="syncHandleTypeOptions(${index}); checkStock(${index}); suggestReadyStockSaleTotal(${index})"><option>مجدول</option><option>دوباره</option><option>ستان</option></select></div>
         <div id="${itemId(index, 'handleColorWrap')}"><label>لون اليد</label><select id="${itemId(index, 'handle_color')}"><option value="auto">تلقائي: نفس لون الشنطة</option><option>بني</option><option>أبيض</option><option>أسود</option></select></div>
@@ -416,6 +416,7 @@ function itemCardHtml(index) {
         <div id="${itemId(index, 'silkBox')}" style="display:none"><label>لون الطباعة</label><input id="${itemId(index, 'silkColor')}"></div>
         <div id="${itemId(index, 'offsetBox')}" style="display:none"><label>عدد الألوان</label><select id="${itemId(index, 'offsetCount')}" onchange="renderOffsetInputs(${index})"><option value="0">اختر</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
         <div class="full" id="${itemId(index, 'offsetInputsContainer')}" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px"></div>
+        <div class="full stage-toggle-card" id="${itemId(index, 'bgInkWrap')}" style="display:none"><div class="stage-toggle-icon">🖨️</div><div class="stage-toggle-copy"><span class="stage-toggle-title">أرضية</span><small class="stage-toggle-preview" data-empty="تغطية كاملة: تكلفة الطباعة × ٢، الزنكات زي ما هي"></small></div><label class="stage-toggle-switch" aria-label="طباعة أرضية"><input id="${itemId(index, 'background_ink')}" type="checkbox"><span class="stage-toggle-slider"></span></label></div>
         <div id="${itemId(index, 'paymentTypeWrap')}" class="item-finance-field"><label>حالة الدفع</label><select id="${itemId(index, 'paymentType')}" onchange="updatePayment(${index})"><option value="لم يتم الدفع">لم يتم الدفع</option><option value="عربون">عربون</option><option value="آجل">آجل</option><option value="مدفوع كامل">مدفوع كامل</option></select></div>
         <div id="${itemId(index, 'paidWrap')}" class="item-finance-field"><label>المبلغ المدفوع</label><input id="${itemId(index, 'paid_amount')}" type="number" value="0" oninput="updatePayment(${index})"></div>
         <div id="${itemId(index, 'remainingWrap')}" class="item-finance-field"><label>المتبقي</label><input id="${itemId(index, 'remaining_amount')}" type="number" readonly></div>
@@ -646,6 +647,7 @@ function handlePrintUI(index) {
   syncReadyStockGusset(index);
   rebuildPrintTypeOptions(index);
   const printType = el(index, 'pt').value;
+  const bgWrap = el(index, 'bgInkWrap'); if(bgWrap) bgWrap.style.display = printType === 'سادة' ? 'none' : 'flex';
   el(index, 'silkBox').style.display = printType === 'سلك سكرين' ? 'block' : 'none';
   el(index, 'offsetBox').style.display = printType === 'أوفست' ? 'block' : 'none';
   if (printType !== 'أوفست') el(index, 'offsetInputsContainer').innerHTML = '';
@@ -765,6 +767,7 @@ function collectItems() {
       form_id: el(index, 'form_id')?.value || '0',
       has_stretch: (isBagItem && el(index, 'has_stretch')?.checked) ? '1' : '0',
       useReadyStock: (isBagItem && el(index, 'useReadyStock').checked) ? '1' : '0',
+      background_ink: (el(index, 'background_ink')?.checked) ? '1' : '0',
       printType,
       colorSpecs,
       total_price: el(index, 'total_price').value,
