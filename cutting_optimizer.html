@@ -21,8 +21,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=9.9">
 <script src="mobile.js?v=9.9"></script>
-</head>
-<body>
+<link rel="stylesheet" href="sys.css?v=10.15"><script src="assets/theme-boot.js"></script><link rel="stylesheet" href="assets/cutting-theme.css?v=1"><link rel="stylesheet" href="assets/dark-theme.css?v=1"></head>
+<body class="cutting-page">
+<div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="wrap">
   <div class="top" style="margin-bottom:14px">
     <div><h1>🧠 مخطط القص الذكي</h1><div class="note">وزّع مقاسات شنط متعددة على أقل عدد أفرخ، واخلط «حتة واحدة» و«حتة ف حتة» داخل نفس الفرخ.</div></div>
@@ -110,6 +111,7 @@
 </div>
 
 <script src="cutting_optimizer.js?v=20260721-6"></script>
+</main></div></div>
 <script>
 const token = localStorage.getItem('token');
 let user = JSON.parse(localStorage.getItem('user') || 'null');
@@ -397,5 +399,5 @@ window.addEventListener('DOMContentLoaded',async()=>{try{const fresh=await authF
 </script>
 <script src="idle_guard.js"></script>
 <script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',done,{once:true});else done();setTimeout(done,1200);})();</script>
-</body>
+<script src="shell.js?v=10.15"></script></body>
 </html>
