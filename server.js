@@ -14352,7 +14352,9 @@ app.get('/get-cost-logs', authRequired, requirePerm('perm_view_cost_logs'), asyn
     if (!canSeeFullAccounts(req.user)) return res.status(403).json({ error: 'غير مصرح' });
     const from = String(req.query.from || '').trim();
     const to = String(req.query.to || '').trim();
-    res.json(await getCurrentCostLogRows({ from, to }));
+    const costRows = await getCurrentCostLogRows({ from, to });
+    await attachDisplayNoForRows(costRows, 'order_id');
+    res.json(costRows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

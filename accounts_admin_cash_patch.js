@@ -611,7 +611,7 @@ async function syncExecutionPartnerFromOrder(){
     window.costsRows = rows;
     const tbody = byId('costsBody');
     if (!tbody) return;
-    tbody.innerHTML = rows.length ? rows.map(r=>`<tr><td>${escHtml(r.expense_date||r.sale_date||'')}</td><td>#${r.order_id||''}</td><td>${escHtml(typeof fieldLabel === 'function' ? fieldLabel(r.order_cost_field) : (r.order_cost_field||''))}</td><td>${fmtMoney(r.amount)}</td><td>${escHtml((typeof noteLabel==='function' ? noteLabel(r.notes, r.order_cost_field) : r.notes) || '-')}</td><td>${renderCostControls(r)}</td></tr>`).join('') : '<tr><td colspan="6">لا يوجد تكاليف</td></tr>';
+    tbody.innerHTML = rows.length ? rows.map(r=>`<tr><td>${escHtml(r.expense_date||r.sale_date||'')}</td><td>#${r.order_display_no||r.order_id||''}</td><td>${escHtml(typeof fieldLabel === 'function' ? fieldLabel(r.order_cost_field) : (r.order_cost_field||''))}</td><td>${fmtMoney(r.amount)}</td><td>${escHtml((typeof noteLabel==='function' ? noteLabel(r.notes, r.order_cost_field) : r.notes) || '-')}</td><td>${renderCostControls(r)}</td></tr>`).join('') : '<tr><td colspan="6">لا يوجد تكاليف</td></tr>';
     const headRow = tbody.closest('table')?.querySelector('thead tr');
     if (headRow) headRow.innerHTML = '<th>التاريخ</th><th>الأوردر</th><th>البند</th><th>المبلغ</th><th>ملاحظات</th><th>تحكم</th>';
   };
@@ -898,7 +898,7 @@ if (type === 'remaining') {
       </div>
       <div style="overflow:auto"><table><thead><tr><th>النوع</th><th>الرقم/الاسم</th><th>التاريخ</th><th>الإجمالي</th><th>المتحصل</th><th>المتبقي</th><th>الحالة/النوع</th></tr></thead><tbody>
         ${[
-          ...orderRows.map(r=>`<tr><td>أوردر</td><td>#${r.id||''} - ${escHtml(r.custName||'-')}</td><td>${escHtml(r.orderDate||'-')}</td><td>${fmtMoney(r.total_price||0)}</td><td>${fmtMoney(r.paid_amount||0)}</td><td>${fmtMoney(r.remaining_amount||0)}</td><td>${escHtml(r.status||'-')}</td></tr>`),
+          ...orderRows.map(r=>`<tr><td>أوردر</td><td>#${r.order_display_no||r.id||''} - ${escHtml(r.custName||'-')}</td><td>${escHtml(r.orderDate||'-')}</td><td>${fmtMoney(r.total_price||0)}</td><td>${fmtMoney(r.paid_amount||0)}</td><td>${fmtMoney(r.remaining_amount||0)}</td><td>${escHtml(r.status||'-')}</td></tr>`),
           ...manualRows.map(r=>`<tr><td>فلوس لينا</td><td>${escHtml(r.debtor_name||'-')}</td><td>${escHtml(r.due_date||'-')}</td><td>${fmtMoney(r.total_amount||0)}</td><td>${fmtMoney(r.paid_amount||0)}</td><td>${fmtMoney(r.remaining_amount||0)}</td><td>${escHtml(r.receivable_type||'-')}</td></tr>`)
         ].join('') || '<tr><td colspan="7">لا توجد مستحقات حالية</td></tr>'}
       </tbody></table></div>`;
