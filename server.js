@@ -420,6 +420,9 @@ const SAFE_ROOT_FILES = new Set(
       return fs.statSync(path.join(ROOT, name)).isFile();
     })
 );
+// v10.11: مجلد assets (الخطوط واللوجو والأيقونات والصور) بيتقدم كملفات ثابتة.
+const ASSETS_DIR = path.join(ROOT, 'assets');
+if (fs.existsSync(ASSETS_DIR)) app.use('/assets', express.static(ASSETS_DIR, { maxAge: '30d', etag: true, lastModified: true }));
 app.get('/', (req, res) => {
   const landing = fs.existsSync(path.join(ROOT, 'login.html')) ? 'login.html' : 'index.html';
   sendRootSafeFile(res, path.join(ROOT, landing));
