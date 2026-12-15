@@ -32,3 +32,6 @@ input:focus,textarea:focus,select:focus{outline:0;border-color:var(--gold);box-s
 .list-table th{background:#faf7f1;color:var(--ink2);font-weight:900;font-size:11.5px;letter-spacing:.2px}
 html[data-theme="dark"] .list-table th{background:#122336;color:#c8d7e5;border-bottom-color:#1b2e42}
 html[data-theme="dark"] .list-table tbody tr:hover td{background:#152943}
+.list-table th{white-space:nowrap}
+.list-table td:nth-child(3),.list-table td:nth-child(4),.list-table td:nth-child(5){white-space:nowrap}
+.list-table td:last-child{white-space:nowrap;min-width:150px}

@@ -102,8 +102,9 @@ button.mini,a.btn.mini{padding:6px 9px;border-radius:8px;font-size:12px;line-hei
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=9.9">
 <script src="mobile.js?v=9.9"></script>
-</head>
-<body>
+<link rel="stylesheet" href="sys.css?v=10.15"><script src="assets/theme-boot.js"></script><link rel="stylesheet" href="assets/artisans-theme.css?v=1"><link rel="stylesheet" href="assets/dark-theme.css?v=1"></head>
+<body class="artisans-page">
+<div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="header">
 <div>
 <h1 style="margin:0">🧑‍🏭 الصنايعية والتنفيذ الخارجي</h1>
@@ -194,6 +195,7 @@ button.mini,a.btn.mini{padding:6px 9px;border-radius:8px;font-size:12px;line-hei
 <div class="flex no-print" style="justify-content:space-between;align-items:center"><div><h3 id="cutBatchModalTitle" style="margin:0">تفاصيل دفعة القص</h3><div id="cutBatchModalHint" class="muted" style="margin-top:5px"></div></div><div class="flex"><button class="success" onclick="printCuttingBatch()">🖨️ طباعة القَصّة</button><button onclick="closeCuttingBatchModal()">✖ إغلاق</button></div></div>
 <div id="cutBatchModalBody"><div class="empty">جارٍ تحميل تفاصيل القَصّة...</div></div>
 </div></div>
+</main></div></div>
 <script src="cutting_optimizer.js?v=20260723-cut-batches-1"></script>
 <script>
 const token=localStorage.getItem('token');
@@ -760,5 +762,5 @@ reloadAll();
   else ensureGroupButtons();
 })();
 </script>
-<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script></body>
+<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script><script src="shell.js?v=10.15"></script></body>
 </html>

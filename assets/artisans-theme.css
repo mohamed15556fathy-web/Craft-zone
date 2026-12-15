@@ -1,0 +1,123 @@
+/* Craft Zone — artisans page skin. Light tokens here; dark layer at the bottom,
+   everything scoped so the page cannot leak into other screens. */
+
+body.artisans-page{background:var(--cream);color:var(--ink);padding:0;font-family:Cairo,system-ui,sans-serif;font-size:13.5px;line-height:1.55}
+body.artisans-page .header{background:transparent;border:0;border-radius:0;padding:0;margin:0 0 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+body.artisans-page h1{font-size:21px;font-weight:900;color:var(--ink);margin:0}
+body.artisans-page h3{font-size:14px;font-weight:900;color:var(--ink)}
+body.artisans-page h4{font-size:13px;font-weight:900;color:var(--ink)}
+
+/* cards and panels */
+body.artisans-page .panel,
+body.artisans-page .card,
+body.artisans-page .stat,
+body.artisans-page .modal-content,
+body.artisans-page .step-card,
+body.artisans-page .cut-batch-card,
+body.artisans-page .order-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+body.artisans-page .stat{padding:14px 16px}
+body.artisans-page .stat small{color:var(--muted);font-weight:700;font-size:11.5px}
+body.artisans-page .stat b{display:block;color:var(--ink);font-size:23px;font-weight:900;margin-top:4px;font-variant-numeric:tabular-nums}
+body.artisans-page .card{padding:16px}
+body.artisans-page .section{padding:16px 18px;margin-bottom:16px}
+
+/* section header: flat surface with a gold rule, same language as the settings page */
+body.artisans-page .section > .flex:first-child{padding:0 0 10px;margin-bottom:12px;border-bottom:1px solid var(--line2);border-inline-start:3px solid var(--gold);padding-inline-start:10px}
+body.artisans-page .section > .flex:first-child h3{margin:0}
+body.artisans-page .group-head{padding:0 0 10px;border-bottom:1px solid var(--line2);border-inline-start:3px solid var(--gold);padding-inline-start:10px}
+body.artisans-page .group-head h3{margin:0}
+body.artisans-page small.help{color:var(--muted);font-weight:600;font-size:11.5px}
+
+/* buttons */
+body.artisans-page button,
+body.artisans-page a.btn{background:var(--panel);border:1px solid var(--line);color:var(--ink2);border-radius:11px;padding:9px 13px;font-weight:800;font-size:12.5px;font-family:inherit;cursor:pointer;transition:.14s}
+body.artisans-page button:hover,
+body.artisans-page a.btn:hover{border-color:var(--gold);color:var(--ink)}
+body.artisans-page button.success{background:var(--green);border-color:var(--green);color:#fff}
+body.artisans-page button.success:hover{filter:brightness(.94)}
+body.artisans-page button.danger{background:var(--redsoft);border-color:rgba(200,67,58,.3);color:var(--red)}
+body.artisans-page button.warn{background:var(--ambersoft);border-color:rgba(183,121,31,.3);color:#96601a}
+body.artisans-page button.mini,
+body.artisans-page a.btn.mini{padding:6px 9px;font-size:11.5px;border-radius:8px}
+
+/* fields */
+body.artisans-page input,
+body.artisans-page select,
+body.artisans-page textarea{background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:9px 12px;font-family:inherit;font-size:13px}
+body.artisans-page input:focus,
+body.artisans-page select:focus,
+body.artisans-page textarea:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 3px rgba(213,154,56,.16)}
+body.artisans-page label{color:var(--ink2);font-weight:800;font-size:12px;display:block;margin-bottom:5px}
+
+/* tables */
+body.artisans-page table{margin-top:8px}
+body.artisans-page th{background:#faf7f1;color:var(--ink2);font-size:11.5px;font-weight:900;border-bottom:1px solid var(--line);padding:9px 10px}
+body.artisans-page td{border-bottom:1px solid var(--line2);color:var(--ink);padding:9px 10px}
+body.artisans-page tbody tr:hover td{background:#faf8f3}
+
+/* badges */
+body.artisans-page .badge{background:var(--cream);border:1px solid var(--line);color:var(--ink2);font-weight:800;padding:4px 9px;font-size:11.5px}
+body.artisans-page .badge.done{background:var(--greensoft);border-color:rgba(31,143,76,.25);color:#177a41}
+body.artisans-page .badge.pending{background:var(--ambersoft);border-color:rgba(183,121,31,.28);color:#96601a}
+
+/* small blocks */
+body.artisans-page .kv div{background:#faf8f3;border:1px solid var(--line2);border-radius:12px}
+body.artisans-page .kv small{color:var(--muted);font-weight:700}
+body.artisans-page .kv b{color:var(--ink)}
+body.artisans-page .ops-note{background:var(--goldsoft);border:1px solid rgba(213,154,56,.32);color:#7a5316}
+body.artisans-page .empty{background:#faf8f3;border:1px dashed var(--line);color:var(--muted);border-radius:14px}
+body.artisans-page .details{border-top:1px dashed var(--line)}
+body.artisans-page .modal{background:rgba(8,20,34,.55)}
+body.artisans-page .order-card{background:#faf8f3}
+body.artisans-page .order-card.order-card-compact{background:#faf8f3}
+body.artisans-page .compact-pill{background:var(--cream);border:1px solid var(--line);color:var(--muted)}
+body.artisans-page .compact-pill b{color:var(--ink)}
+body.artisans-page .compact-note{color:#0e7490}
+body.artisans-page .tiny-save{color:var(--muted)}
+body.artisans-page .tiny-save.pending{color:#b7791f}
+body.artisans-page .paid-inline{color:var(--muted)}
+body.artisans-page .step-card{background:#faf8f3;border:1px solid var(--line2)}
+body.artisans-page .cut-batch-card{background:var(--panel);border:1px solid var(--line)}
+body.artisans-page .cut-batch-head{border-bottom:1px solid var(--line2)}
+body.artisans-page .shared-note{color:var(--muted)}
+body.artisans-page .muted{color:var(--muted)}
+
+/* ---------- dark ---------- */
+html[data-theme="dark"] body.artisans-page{background:var(--cream);color:var(--ink)}
+html[data-theme="dark"] body.artisans-page .panel,
+html[data-theme="dark"] body.artisans-page .card,
+html[data-theme="dark"] body.artisans-page .stat,
+html[data-theme="dark"] body.artisans-page .modal-content,
+html[data-theme="dark"] body.artisans-page .step-card,
+html[data-theme="dark"] body.artisans-page .cut-batch-card,
+html[data-theme="dark"] body.artisans-page .order-card{background:var(--panel);border-color:var(--line)}
+html[data-theme="dark"] body.artisans-page .order-card,
+html[data-theme="dark"] body.artisans-page .order-card.order-card-compact,
+html[data-theme="dark"] body.artisans-page .step-card,
+html[data-theme="dark"] body.artisans-page .kv div,
+html[data-theme="dark"] body.artisans-page .empty{background:var(--card);border-color:var(--line)}
+html[data-theme="dark"] body.artisans-page th{background:#122336;color:#c8d7e5;border-bottom-color:#1b2e42}
+html[data-theme="dark"] body.artisans-page td{border-bottom-color:#1b2e42}
+html[data-theme="dark"] body.artisans-page tbody tr:hover td{background:#152943}
+html[data-theme="dark"] body.artisans-page input,
+html[data-theme="dark"] body.artisans-page select,
+html[data-theme="dark"] body.artisans-page textarea{background:#0d1c2e;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] body.artisans-page button,
+html[data-theme="dark"] body.artisans-page a.btn{background:#152943;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] body.artisans-page button:hover,
+html[data-theme="dark"] body.artisans-page a.btn:hover{border-color:var(--gold);color:#fff}
+html[data-theme="dark"] body.artisans-page button.success{background:#1f8f4c;border-color:#1f8f4c;color:#fff}
+html[data-theme="dark"] body.artisans-page button.danger{background:rgba(226,105,95,.16);border-color:rgba(226,105,95,.45);color:#f0a9a2}
+html[data-theme="dark"] body.artisans-page button.warn{background:rgba(224,169,74,.16);border-color:rgba(224,169,74,.45);color:#f0c98a}
+html[data-theme="dark"] body.artisans-page .badge{background:#152943;border-color:var(--line);color:var(--ink2)}
+html[data-theme="dark"] body.artisans-page .badge.done{background:rgba(79,191,122,.16);border-color:rgba(79,191,122,.42);color:#8fe0ad}
+html[data-theme="dark"] body.artisans-page .badge.pending{background:rgba(224,169,74,.16);border-color:rgba(224,169,74,.42);color:#f0c98a}
+html[data-theme="dark"] body.artisans-page .ops-note{background:rgba(224,169,74,.12);border-color:rgba(224,169,74,.34);color:#f2d7a6}
+html[data-theme="dark"] body.artisans-page .compact-pill{background:#0d1c2e;border-color:var(--line);color:var(--muted)}
+html[data-theme="dark"] body.artisans-page .compact-pill b{color:var(--ink)}
+html[data-theme="dark"] body.artisans-page .compact-note{color:#8fe3f0}
+html[data-theme="dark"] body.artisans-page .section > .flex:first-child{border-bottom-color:var(--line)}
+html[data-theme="dark"] body.artisans-page .group-head{border-bottom-color:var(--line)}
+
+/* stats row: six cards on one line at desktop, like the rest of the system */
+body.artisans-page .grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
