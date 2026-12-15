@@ -57,3 +57,5 @@ body.activity-page ::-webkit-scrollbar-thumb:hover{background:var(--muted2)}
 
 body.activity-page .pager{background:transparent !important;border:none !important;box-shadow:none !important;padding:0;min-height:0}
 body.activity-page .pager:empty{display:none}
+
+body.activity-page td:first-child,body.activity-page th:first-child{white-space:nowrap}
