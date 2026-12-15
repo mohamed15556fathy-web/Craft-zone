@@ -98,12 +98,12 @@ textarea{resize:vertical;min-height:82px}
       </div>
       <div class="field"><label>الكمية</label><input id="qty" type="number" value="0"></div>
       <div class="field"><label>نوع الورق</label><select id="paper_type" onchange="updateMaterialUI(); calculateAll()"><option>كرافت</option><option>ورق طبع</option><option>برستول كوشيه</option><option>كوشيه</option><option>ورق زبدة</option></select></div>
-      <div class="field" id="colorField"><label>لون الشنطة</label><select id="color"><option>بني</option><option>أبيض</option><option>أسود</option></select></div>
+      <div class="field" id="colorField"><label>لون الشنطة</label><select id="color"><option>بني</option><option>أبيض</option></select></div>
       <div class="field" id="handleField"><label>نوع اليد</label><select id="handle"><option value="بيد">بيد</option><option value="بدون يد">بدون يد</option></select></div>
       <div class="field" id="handleTypeField"><label>نوع خامة اليد</label><select id="handle_type"><option>مجدول</option><option>دوباره</option><option>ستان</option></select></div>
-      <div class="field" id="handleColorField"><label>لون اليد</label><select id="handle_color"><option value="">تلقائي: نفس لون الشنطة</option><option>بني</option><option>أبيض</option><option>أسود</option></select></div>
+      <div class="field" id="handleColorField"><label>لون اليد</label><select id="handle_color"><option value="">تلقائي: نفس لون الشنطة</option><option>بني</option><option>أبيض</option></select></div>
       <div class="field"><label>نوع الطباعة</label><select id="printType" onchange="updatePrintFields()"><option value="سادة">سادة</option><option value="سلك سكرين">سلك سكرين</option><option value="أوفست">أوفست</option></select></div>
-      <div class="field" id="colorsField"><label>عدد الألوان</label><input id="colorsCount" type="number" value="1" min="1"></div>
+      <div class="field" id="colorsField"><label>عدد الألوان</label><select id="colorsCount"><option value="1">لون</option><option value="2">لونين</option><option value="3">٣ ألوان</option><option value="4">٤ ألوان</option><option value="5">٥ ألوان</option></select></div>
       <div class="field"><label>هامش الربح % (اختياري)</label><input id="profitMargin" type="number" value="35"></div>
       <div class="field"><label>&nbsp;</label><button class="btn fill" onclick="calculateAll()">احسب الآن</button></div>
       <div class="field" style="grid-column:1/-1"><label>Note / ملاحظة الأوردر (اختياري)</label><textarea id="notes" rows="3" placeholder="مثال: العميل عايز يد لوحدها، أو فيه مشكلة/تفصيلة خاصة بالأوردر"></textarea></div>
@@ -116,7 +116,7 @@ textarea{resize:vertical;min-height:82px}
       <div class="field"><label>طول الفرخ</label><input id="virtual_length" type="number" value="70"></div>
       <div class="field"><label>عرض الفرخ</label><input id="virtual_width" type="number" value="100"></div>
       <div class="field"><label>الجرام</label><input id="virtual_grammage" type="number" value="100"></div>
-      <div class="field"><label>لون الفرخ</label><select id="virtual_color"><option value="">نفس لون الشنطة</option><option>بني</option><option>أبيض</option><option>أسود</option></select></div>
+      <div class="field"><label>لون الفرخ</label><select id="virtual_color"><option value="">نفس لون الشنطة</option><option>بني</option><option>أبيض</option></select></div>
       <div class="field"><label>سعر الكيلو المستخدم (شراء)</label><input id="virtual_buy_price_kg" type="number" value="50"></div>
       <div class="field"><label>سعر كرافت بني الافتراضي</label><input id="default_price_kraft_brown" type="number" value="50"></div>
       <div class="field"><label>سعر كرافت أبيض الافتراضي</label><input id="default_price_kraft_white" type="number" value="60"></div>
@@ -633,7 +633,7 @@ function getDims(){
     handleColor: String(handle_color.value || '').trim() || (isWhiteFixedPaperType(paper_type.value) ? 'أبيض' : color.value),
     handleType: normalizeHandleType(handle_type.value, paper_type.value),
     printType: printType.value,
-    colorsCount: Math.max(1, num(colorsCount.value, 1)),
+    colorsCount: Math.min(5, Math.max(1, num(colorsCount.value, 1))),
     productType: calcProductType(),
     // في وضع القص المباشر بنتجاهل الفورمة خالص وبنحسب على المقاس المكتوب.
     form: directCutMode ? null : ((has_breaking?.checked || !isBagProduct()) ? selectedForm : null)
@@ -1017,7 +1017,7 @@ function getPrintingCosts(d, option){
     result.unitsForPrint = unitsForPrint;
     result.printSheets = printSheets;
     result.printUnits = printUnits;
-    result.print = tier.printCost * d.colorsCount * printUnits;
+    result.print = tier.printCost * d.colorsCount * printUnits * (d.backgroundInk ? 1 : 1);
     result.zinc = tier.zincCost * d.colorsCount;
   }
   return result;
