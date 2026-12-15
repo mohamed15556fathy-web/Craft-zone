@@ -1,68 +1,72 @@
-<!DOCTYPE html>
-<html dir="rtl">
-<head><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
-<meta charset="UTF-8">
-<title>لوحة التحكم</title>
-<style>
-:root{--bg:#0f172a;--panel:#1e293b;--text:#f8fafc;--muted:#94a3b8;--cyan:#22d3ee;--border:#334155;--green:#4ade80;--red:#f87171}
-body{font-family:'Segoe UI',sans-serif;background:var(--bg);color:var(--text);margin:0;padding:22px}
-.header,.panel{background:var(--panel);border:1px solid var(--border);border-radius:18px}.header{padding:20px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
-button,a.btn{background:transparent;border:1px solid var(--cyan);color:var(--cyan);padding:10px 14px;border-radius:10px;text-decoration:none;cursor:pointer;font-weight:700}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}.stat{padding:20px}.stat small{color:var(--muted)}.stat b{display:block;font-size:28px;margin-top:8px}
-.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:18px}.menu a{display:block;background:var(--panel);border:1px solid var(--border);padding:22px;border-radius:16px;color:#fff;text-decoration:none;font-weight:700}
-.hidden{display:none}.perm-group{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.perm{padding:8px 12px;border-radius:999px;border:1px solid var(--border);cursor:pointer}.perm.on{background:#0f5132;border-color:#198754}.perm.off{background:#58151c;border-color:#dc3545}
-table{width:100%;border-collapse:collapse}th,td{padding:10px;border-bottom:1px solid var(--border);text-align:center}
-</style>
-
-<!-- Craft Zone Mobile Layer -->
+<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>لوحة التحكم — Craft Zone</title>
 <link rel="stylesheet" href="mobile.css?v=9.9">
 <script src="mobile.js?v=9.9"></script>
-</head>
-<body>
-<div class="header">
-  <div><h1 style="margin:0">🏭 لوحة التحكم</h1><div id="welcome" style="color:var(--muted);margin-top:6px"></div></div>
-  <div style="display:flex;gap:10px;flex-wrap:wrap">
-    <button id="backupZipBtn" onclick="exportSystemBackup('zip')">📦 Export ZIP</button>
-    <button id="backupDbBtn" onclick="exportSystemBackup('db')">🗃️ Export DB</button>
-    <button id="importBtn" onclick="triggerImportBackup()">📥 Import البيانات</button>
-    <input id="backupFileInput" type="file" accept=".zip,.db,.sqlite,.sqlite3" style="display:none" onchange="handleImportBackup(event)">
-    <a class="btn" id="storeAdminBtn" href="https://craft-zone-packing-production.up.railway.app/admin/login.html" target="_blank" rel="noopener noreferrer" title="يفتح إعدادات موقع البيع في تاب جديدة">🌐 إعدادات الموقع</a>
-    <a class="btn" id="appDownloadBtn" href="/app-download" title="تحميل تطبيق الموبايل">📱 تحميل التطبيق</a>
-    <a class="btn" id="usersBtn" href="users.html">👥 المستخدمين</a>
-    <div style="position:relative"><button onclick="toggleAlerts()">🔔</button><span id="alertCount" style="position:absolute;top:-6px;right:-6px;background:red;color:#fff;border-radius:50%;padding:2px 6px;font-size:12px">0</span></div>
-    <button onclick="logout()">🚪 خروج</button>
+<link rel="stylesheet" href="sys.css?v=10.11">
+<script src="assets/icons.js"></script>
+<script src="shell.js?v=10.11"></script>
+<style>
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.qgrid a{display:flex;align-items:center;gap:9px;background:#fcfbf7;border:1px solid var(--line2);border-radius:12px;padding:11px 13px;font-size:12.5px;font-weight:800;color:var(--ink2);transition:.14s}
+.qgrid a:hover{border-color:var(--gold);background:#fff;transform:translateY(-1px)}
+.hidden{display:none!important}
+</style></head><body>
+<div class="app">
+  <aside class="side" data-shell="side"></aside>
+  <div class="main">
+    <div class="topbar" data-shell="top"></div>
+    <div class="page">
+      <div class="phead">
+        <div><h1>لوحة التحكم</h1><div class="sub" id="welcome">&nbsp;</div></div>
+        <div class="acts">
+          <a class="btn btn-ghost" id="storeAdminBtn" href="https://craft-zone-packing-production.up.railway.app/admin/login.html" target="_blank" rel="noopener noreferrer">🌐 إعدادات الموقع</a>
+          <a class="btn btn-ghost" id="appDownloadBtn" href="/app-download">📱 تحميل التطبيق</a>
+          <a class="btn btn-ghost" id="usersBtn" href="users.html">👥 المستخدمين</a>
+          <button class="btn btn-ghost" id="backupZipBtn" onclick="exportSystemBackup('zip')">📦 Export ZIP</button>
+          <button class="btn btn-ghost" id="backupDbBtn" onclick="exportSystemBackup('db')">🗃️ Export DB</button>
+          <button class="btn btn-ghost" id="importBtn" onclick="triggerImportBackup()">📥 Import</button>
+          <button class="btn btn-ghost" onclick="toggleAlerts()">🔔 التنبيهات <span id="alertCount">0</span></button>
+        </div>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><div class="lb">رصيد الورق</div><div class="vl num" id="s5" aria-busy="true">…</div><div class="ft">مجموع الأفرخ في مخزن الورق</div></div>
+        <div class="kpi"><div class="lb">الشنط الجاهزة</div><div class="vl num" id="s6" aria-busy="true">…</div><div class="ft">رصيد المخزن الجاهز</div></div>
+        <div class="kpi"><div class="lb">رصيد اليد</div><div class="vl num" id="s7" aria-busy="true">…</div><div class="ft">كل أنواع اليد</div></div>
+        <div class="kpi dark"><div class="lb">نواقص المخزن</div><div class="vl num" id="alertCountBig">0</div><div class="ft">ورق / شنط / يد تحت الحد الأدنى</div></div>
+      </div>
+
+      <div class="panel hidden" id="alertsBox"></div>
+
+      <div class="panel">
+        <div class="ph"><h3>كل الشاشات</h3><div class="tools"><span class="small muted">الصفحات اللي صلاحيتك تسمح بيها</span></div></div>
+        <div class="pb"><div class="qgrid" id="menu">
+        <a data-perm="perm_add_order" href="add_order.html">أوردر جديد</a>
+        <a data-perm="perm_view_orders" href="orders_list.html">متابعة الأوردرات</a>
+        <a data-perm="perm_view_inventory" href="inventory.html">مخزن الورق</a>
+        <a data-perm="perm_view_bags" href="bags.html">مخزن الشنط الجاهزة</a>
+        <a data-perm="perm_customers" href="customers.html">العملاء</a>
+        <a data-perm="perm_calculator" href="calculator.html">احسب أوردر</a>
+        <a data-perm="perm_cutting_optimizer" href="cutting_optimizer.html">مخطط القص الذكي</a>
+        <a data-perm="perm_view_handles" href="handles.html">مخزن اليد</a>
+        <a data-perm="perm_view_accounts" href="accounts.html">الحسابات</a>
+        <a data-perm="perm_view_fixed_assets" href="forms.html">الفورم وملفات PDF</a>
+        <a data-perm="perm_view_partners" href="partners.html">الشركاء</a>
+        <a data-perm="perm_view_traders" href="traders.html">التجار والطلبيات</a>
+        <a data-perm="perm_view_workshop" href="workshop.html">الورشة</a>
+        <a data-perm="perm_view_debts" href="debts.html">المديونيات</a>
+        <a data-perm-any="perm_suppliers,perm_purchases" href="purchases.html">المشتريات والموردين</a>
+        <a data-perm="perm_view_reports" href="reports.html">التقارير</a>
+        <a data-perm="perm_view_artisans" href="artisans.html">الصنايعية والتنفيذ الخارجي</a>
+        <a data-perm="perm_activity_logs" href="activity_logs.html">سجل الأدمن</a>
+        <a data-perm="perm_system_config" href="settings.html">إعدادات السيستم</a>
+        </div></div>
+      </div>
+      <input type="file" id="backupFileInput" style="display:none" onchange="handleImportBackup(event)">
+    </div>
   </div>
 </div>
-<div id="alertsBox" class="panel hidden" style="padding:14px;margin-bottom:16px"></div>
-<div class="grid">
-  <div class="panel stat"><small>رصيد الورق</small><b id="s5" aria-busy="true">…</b></div>
-  <div class="panel stat"><small>رصيد الشنط الجاهزة</small><b id="s6" aria-busy="true">…</b></div>
-  <div class="panel stat"><small>رصيد اليد</small><b id="s7" aria-busy="true">…</b></div>
-</div>
-<div class="menu" id="menu">
-  <a data-perm="perm_add_order" href="add_order.html">➕ أوردر جديد</a>
-  <a data-perm="perm_view_orders" href="orders_list.html">📋 متابعة الأوردرات</a>
-  <a data-perm="perm_view_inventory" href="inventory.html">📄 مخزن الورق</a>
-  <a data-perm="perm_view_bags" href="bags.html">👜 مخزن الشنط الجاهزة</a>
-    <a data-perm="perm_customers" href="customers.html">👤 العملاء</a>
-  <a data-perm="perm_calculator" href="calculator.html">🧮 احسب أوردر</a>
-  <a data-perm="perm_cutting_optimizer" href="cutting_optimizer.html">🧠 مخطط القص الذكي</a>
-  <a data-perm="perm_view_handles" href="handles.html">🧵 مخزن اليد</a>
-  <a data-perm="perm_view_accounts" href="accounts.html">💰 الحسابات</a>
-  <a data-perm="perm_view_fixed_assets" href="forms.html">🧰 الفورم وملفات PDF</a>
-  <a data-perm="perm_view_partners" href="partners.html">🤝 الشركاء</a>
-  <a data-perm="perm_view_traders" href="traders.html">🏪 التجار والطلبيات</a>
-  <a data-perm="perm_view_workshop" href="workshop.html">🛠️ الورشة</a>
-  <a data-perm="perm_view_debts" href="debts.html">📒 المديونيات</a>
-  <a data-perm-any="perm_suppliers,perm_purchases" href="purchases.html">🛒 المشتريات والموردين</a>
-  <a data-perm="perm_view_reports" href="reports.html">📊 التقارير</a>
-  <a data-perm="perm_view_artisans" href="artisans.html">🧑‍🏭 الصنايعية والتنفيذ الخارجي</a>
-  <a data-perm="perm_activity_logs" href="activity_logs.html">🛡️ سجل الأدمن</a>
-  <a data-perm="perm_system_config" href="settings.html">⚙️ إعدادات السيستم</a>
-</div>
-
-
 <script>
 const token=localStorage.getItem('token'); const user=JSON.parse(localStorage.getItem('user')||'null'); if(!token||!user) location.href='login.html';
 function authFetch(url,opts={}){opts.headers=Object.assign({},opts.headers||{},{Authorization:'Bearer '+token});return fetch(url,opts).then(async r=>{const data=await r.json().catch(()=>({})); if(r.status===401){logout();throw new Error('unauthorized')} if(!r.ok) throw new Error(data.error||'error'); return data;});}
@@ -123,4 +127,10 @@ async function handleImportBackup(event){ const file=event.target.files?.[0]; if
 function toggleAlerts(){alertsBox.classList.toggle('hidden');}
 async function logout(){try{await fetch('/logout',{method:'POST',headers:{Authorization:'Bearer '+token}})}catch(e){} localStorage.clear(); location.href='login.html'}
 applyMenuPerms(); applyDashboardButtonPerms(); loadDashboard();
-</script><script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script></body></html>
+</script>
+<script>
+(function(){var t=document.getElementById('alertCount'),b=document.getElementById('alertCountBig');
+if(t&&b&&window.MutationObserver){new MutationObserver(function(){b.textContent=t.textContent;}).observe(t,{childList:true,characterData:true,subtree:true});}})();
+</script>
+<script src="idle_guard.js"></script>
+</body></html>
