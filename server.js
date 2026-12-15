@@ -3289,6 +3289,8 @@ function rolePreset(role) {
   const all = Object.fromEntries(DETAILED_PERMISSIONS.map(key => [key, 1]));
   const presets = {
     super_admin: { ...all },
+    // التاجر بيشوف صفحته وبس: مفيش أي صلاحية إدارية، والعزل نفسه في السيرفر.
+    trader: { ...off },
     admin: {
       ...off,
       perm_view_orders:1, perm_add_order:1, perm_edit_order:1, perm_delete_order:0, perm_change_status:1, perm_customers:1, perm_calculator:1, perm_cutting_optimizer:1, perm_view_artisans:1,
@@ -3346,7 +3348,7 @@ function rolePreset(role) {
 }
 function normalizeRoleName(role) {
   const value = String(role || '').trim();
-  const allowed = new Set(['super_admin','admin','moderator','operation','production','store','accountant']);
+  const allowed = new Set(['super_admin','admin','moderator','operation','production','store','accountant','trader']);
   return allowed.has(value) ? value : 'moderator';
 }
 // ورق الزبدة بيدخل طباعة أوفست بس، فتكلفته ورق + قص + تصميم + طباعة من غير تصنيع ولا يد.
