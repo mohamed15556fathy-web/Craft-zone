@@ -142,19 +142,26 @@
   function renderProfitDetails(){
     openDetailsCard('profit');
     byId('detailsTitle').textContent = 'تفاصيل صافي الربح';
-    byId('detailsNote').textContent = 'صافي الربح الفعلي والربح المتوقع للأوردرات المفتوحة';
+    byId('detailsNote').textContent = 'تكلفة المبيعات من سجل المبيعات وتشمل تكلفة المرتجعات المسجّلة.';
     const actualProfit = Number(accountsSummary.actualProfit ?? accountsSummary.totalProfit ?? 0);
     const expectedProfit = Number(accountsSummary.expectedProfit || 0);
     const totalWithExpected = Number(accountsSummary.totalProfitWithExpected ?? (actualProfit + expectedProfit));
+    const operatingExpense = Number(accountsSummary.totalExpenses || 0);
+    const profitBeforeExpenses = actualProfit + operatingExpense;
+    const salesCosts = accountsSummary.totalSalesCosts;
+    const recordedDifference = salesCosts == null ? 0 : Math.round((profitBeforeExpenses - (Number(accountsSummary.totalSales || 0) - Number(salesCosts))) * 100) / 100;
     byId('detailsContent').innerHTML = detailsTable(['البند','القيمة'],[
       ['إجمالي المبيعات الفعلية',moneyLocal(accountsSummary.totalSales)],
-      ['إجمالي التكاليف الفعلية/المستحقة',moneyLocal(accountsSummary.totalCosts)],
+      ['تكلفة البضاعة المباعة (سجل المبيعات)',salesCosts == null ? 'غير متاحة' : moneyLocal(salesCosts)],
+      ...(recordedDifference ? [['فرق مع الربح المسجّل في سجل المبيعات',moneyLocal(recordedDifference)]] : []),
+      ['ربح المبيعات المسجّل قبل المصاريف',moneyLocal(profitBeforeExpenses)],
       ['إجمالي المصاريف',moneyLocal(accountsSummary.totalExpenses)],
       ['صافي الربح الفعلي',`<b>${moneyLocal(actualProfit)}</b>`],
       ['مبيعات متوقعة للأوردرات المفتوحة',moneyLocal(accountsSummary.expectedProfitSales)],
       ['تكاليف متوقعة للأوردرات المفتوحة',moneyLocal(accountsSummary.expectedProfitCosts)],
       ['الربح المتوقع',`${moneyLocal(expectedProfit)}<br><small>محسوب على ${Number(accountsSummary.expectedProfitOrdersCount || 0)} أوردر مفتوح قبل التسليم</small>`],
-      ['صافي الربح بعد المتوقع',`<b>${moneyLocal(totalWithExpected)}</b>`]
+      ['صافي الربح بعد المتوقع',`<b>${moneyLocal(totalWithExpected)}</b>`],
+      ['إجمالي تكاليف التشغيل (للمتابعة فقط، لا يُخصم هنا)',moneyLocal(accountsSummary.totalCosts)]
     ]);
   }
 

@@ -39,7 +39,7 @@
   let EQ = { partners: [], totals: {}, shares: {} };
 
   function buildUI() {
-    const anchor = document.querySelector('.panel, .card, section') || document.body;
+    const anchor = document.getElementById('partnersOverview') || document.querySelector('.panel, .card, section') || document.body;
     const host = document.createElement('div');
     host.id = 'partnerEquityHost';
     host.innerHTML = `

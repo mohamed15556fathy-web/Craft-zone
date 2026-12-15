@@ -1,27 +1,26 @@
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
-<head><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
+<head><link rel="stylesheet" href="sys.css?v=10.15"><script src="shell.js?v=10.15"></script><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
 <meta charset="UTF-8"><title>إعدادات السيستم</title>
 <style>
-:root{--bg:#0f172a;--panel:#1e293b;--panel2:#172033;--text:#f8fafc;--muted:#94a3b8;--cyan:#22d3ee;--border:#334155;--green:#4ade80;--red:#fb7185;--warn:#fbbf24;--dark:#0b1220}*{box-sizing:border-box}body{font-family:'Segoe UI',Tahoma,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:22px}.wrap{max-width:1680px;margin:auto}.header,.panel,.side{background:var(--panel);border:1px solid var(--border);border-radius:18px}.header{padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.muted{color:var(--muted);line-height:1.75}.hint{padding:10px 12px;background:var(--dark);border:1px solid var(--border);border-radius:12px;color:#cbd5e1}.layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px}.side{padding:14px;position:sticky;top:16px;align-self:start}.tab{width:100%;text-align:right;margin:0 0 8px;background:var(--dark);color:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;cursor:pointer}.tab.active{background:var(--cyan);color:#05202a}.tab small{display:block;margin-top:5px;opacity:.8}.panel{padding:16px;margin-bottom:16px}.section-title{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;align-items:end}label{display:block;color:#cbd5e1;margin-bottom:6px;font-size:13px}input,select,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid var(--border);background:var(--dark);color:#fff}textarea{resize:vertical}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}a.btn,button{background:var(--cyan);color:#05202a;text-decoration:none;border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}button.dark,a.dark{background:var(--dark);color:#fff;border:1px solid var(--border)}button.red{background:var(--red);color:#111827}button.ghost{background:transparent;color:#cbd5e1;border:1px dashed var(--border)}table{width:100%;border-collapse:collapse;background:#111827;border-radius:14px;overflow:hidden}th,td{padding:10px;border-bottom:1px solid var(--border);text-align:center;vertical-align:top}th{background:var(--dark);color:#67e8f9}.table-wrap{overflow:auto;border:1px solid var(--border);border-radius:14px}.pill{display:inline-block;padding:5px 9px;border:1px solid var(--border);background:var(--dark);border-radius:999px;color:#cbd5e1;font-size:12px}.ok{color:var(--green)}.off{color:var(--red)}.warn{color:var(--warn)}.card{background:var(--panel2);border:1px solid var(--border);border-radius:16px;padding:14px}.catalog-card{margin-bottom:14px}.catalog-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.hidden{display:none!important}.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px}.stat{background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:12px}.stat b{font-size:20px;color:#67e8f9}.mini-search{max-width:280px}.edit-box{border:1px solid #155e75;background:#082f49;border-radius:16px;padding:14px;margin-bottom:16px}.bosta-note{border:1px solid #854d0e;background:#422006;color:#fde68a;border-radius:14px;padding:12px;margin:8px 0 14px}.health-modal{position:fixed;inset:0;z-index:3000;background:rgba(2,6,23,.82);display:flex;align-items:center;justify-content:center;padding:18px}.health-modal-card{width:min(760px,100%);max-height:92vh;overflow:auto;background:var(--panel);border:1px solid #475569;border-radius:20px;padding:18px;box-shadow:0 24px 70px rgba(0,0,0,.55)}.health-modal-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}.health-order-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0}.health-order-summary>div{background:var(--dark);border:1px solid var(--border);border-radius:12px;padding:10px}.health-preview{margin-top:14px;border:1px solid #155e75;background:#082f49;border-radius:14px;padding:13px;line-height:1.9}.health-warning{margin-top:8px;padding:8px 10px;background:#422006;border:1px solid #854d0e;color:#fde68a;border-radius:10px}@media(max-width:900px){.layout{grid-template-columns:1fr}.side{position:static}.health-modal{padding:8px}.health-modal-card{padding:13px}}
+:root{--bg:#0f172a;--panel:#1e293b;--panel2:#172033;--text:#f8fafc;--muted:#94a3b8;--cyan:#22d3ee;--border:#334155;--green:#4ade80;--red:#fb7185;--warn:#fbbf24;--dark:#0b1220}*{box-sizing:border-box}body{font-family:'Segoe UI',Tahoma,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:22px}.wrap{max-width:1680px;margin:auto}.header,.panel,.settings-nav{background:var(--panel);border:1px solid var(--border);border-radius:18px}.header{padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.muted{color:var(--muted);line-height:1.75}.hint{padding:10px 12px;background:var(--dark);border:1px solid var(--border);border-radius:12px;color:#cbd5e1}.layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px}.settings-nav{padding:14px;position:sticky;top:16px;align-self:start}.tab{width:100%;text-align:right;margin:0 0 8px;background:var(--dark);color:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;cursor:pointer}.tab.active{background:var(--cyan);color:#05202a}.tab small{display:block;margin-top:5px;opacity:.8}.panel{padding:16px;margin-bottom:16px}.section-title{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;align-items:end}label{display:block;color:#cbd5e1;margin-bottom:6px;font-size:13px}input,select,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid var(--border);background:var(--dark);color:#fff}textarea{resize:vertical}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}a.btn,button{background:var(--cyan);color:#05202a;text-decoration:none;border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}button.dark,a.dark{background:var(--dark);color:#fff;border:1px solid var(--border)}button.red{background:var(--red);color:#111827}button.ghost{background:transparent;color:#cbd5e1;border:1px dashed var(--border)}table{width:100%;border-collapse:collapse;background:#111827;border-radius:14px;overflow:hidden}th,td{padding:10px;border-bottom:1px solid var(--border);text-align:center;vertical-align:top}th{background:var(--dark);color:#67e8f9}.table-wrap{overflow:auto;border:1px solid var(--border);border-radius:14px}.pill{display:inline-block;padding:5px 9px;border:1px solid var(--border);background:var(--dark);border-radius:999px;color:#cbd5e1;font-size:12px}.ok{color:var(--green)}.off{color:var(--red)}.warn{color:var(--warn)}.card{background:var(--panel2);border:1px solid var(--border);border-radius:16px;padding:14px}.catalog-card{margin-bottom:14px}.catalog-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.hidden{display:none!important}.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px}.stat{background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:12px}.stat b{font-size:20px;color:#67e8f9}.mini-search{max-width:280px}.edit-box{border:1px solid #155e75;background:#082f49;border-radius:16px;padding:14px;margin-bottom:16px}.bosta-note{border:1px solid #854d0e;background:#422006;color:#fde68a;border-radius:14px;padding:12px;margin:8px 0 14px}.health-modal{position:fixed;inset:0;z-index:3000;background:rgba(2,6,23,.82);display:flex;align-items:center;justify-content:center;padding:18px}.health-modal-card{width:min(760px,100%);max-height:92vh;overflow:auto;background:var(--panel);border:1px solid #475569;border-radius:20px;padding:18px;box-shadow:0 24px 70px rgba(0,0,0,.55)}.health-modal-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}.health-order-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0}.health-order-summary>div{background:var(--dark);border:1px solid var(--border);border-radius:12px;padding:10px}.health-preview{margin-top:14px;border:1px solid #155e75;background:#082f49;border-radius:14px;padding:13px;line-height:1.9}.health-warning{margin-top:8px;padding:8px 10px;background:#422006;border:1px solid #854d0e;color:#fde68a;border-radius:10px}@media(max-width:900px){.layout{grid-template-columns:1fr}.settings-nav{position:static}.health-modal{padding:8px}.health-modal-card{padding:13px}}
 </style>
 
 <!-- Craft Zone Mobile Layer -->
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=9.9">
 <script src="mobile.js?v=9.9"></script>
-</head>
-<body>
-<div class="wrap">
+<link rel="stylesheet" href="assets/settings-theme.css?v=1"></head>
+<body class="settings-page"><div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><div class="page"><div class="wrap settings-wrap">
   <div class="header">
-    <div><h1 style="margin:0">⚙️ إعدادات السيستم وقاعدة البيانات</h1><div class="muted">كل جزء منفصل لوحده: الأمان، الخامات، الحسابات، وبوسطة. أي اسم بيتغير هنا يظهر في السيستم بدون تعديل كود.</div></div>
+    <div><h1 id="settingsPageTitle" style="margin:0">الإعدادات</h1><div class="muted">كل جزء منفصل لوحده: الأمان، الخامات، الحسابات، وبوسطة. أي اسم بيتغير هنا يظهر في السيستم بدون تعديل كود.</div></div>
     <div class="actions"><a class="btn dark" href="index.html">🏠 الرئيسية</a><button onclick="loadAll()">تحديث</button></div>
   </div>
 
   <div class="stat-row" id="summaryStats"></div>
 
   <div class="layout">
-    <aside class="side">
+    <aside class="settings-nav" aria-label="أقسام الإعدادات"><h2>الأقسام</h2>
       <button class="tab active" data-section="security" onclick="setSection('security')">🔐 الدخول والأمان<small>تايم أوت وموقع الجهاز</small></button>
       <button class="tab" data-section="health" onclick="setSection('health')">🧪 فحص وربط السيستم<small>الحسابات، المخازن، الأوردرات، النسخ الاحتياطي</small></button>
       <button class="tab" data-section="storelink" onclick="setSection('storelink')">🔗 ربط موقع البيع<small>الحالة، المفتاح والمزامنة</small></button>
@@ -54,6 +53,7 @@
     </main>
   </div>
 </div>
+</div></div></div>
 <div id="healthPaperModal" class="health-modal hidden" onclick="if(event.target===this)closeHealthPaperRepair()">
   <div class="health-modal-card">
     <div class="health-modal-head">
@@ -81,7 +81,9 @@ function isSuper(){return user.username==='admin'||user.role==='super_admin';}
 function hasPerm(k){return isSuper()||Number(user[k]||0)===1;}
 if(!hasPerm('perm_system_config')) location.href='index.html';
 let data={settings:[],catalogs:[],active_users:[]};
-let activeSection='security';
+const hashSections={'#health':'health','#store-link':'storelink','#mobile-app':'mobileapp'};
+let activeSection=hashSections[location.hash]||'security';
+window.addEventListener('hashchange',()=>setSection(hashSections[location.hash]||'security'));
 const catalogLabels={paper_types:'أنواع الورق',handle_types:'أنواع اليد',print_types:'أنواع الطباعة',lamination_types:'أنواع السلوفان/التغليف',order_statuses:'حالات الأوردر',expense_categories:'تصنيفات المصاريف',partner_account_types:'أنواع حساب الشريك',bosta_governorates:'محافظات بوسطة'};
 // كل قسم بيعرض القوائم بتاعته (types) والإعدادات الرقمية بتاعته (settings = تصنيفات app_settings).
 // null معناها «اعرض كل حاجة».
@@ -121,16 +123,21 @@ function renderSettingsPanel(categories){
   const wanted=Array.isArray(categories)?categories:null;
   const entries=Object.entries(groups).filter(([cat])=>!wanted||wanted.includes(cat));
   if(!entries.length) return '';
-  const cards=entries.map(([cat,rows])=>`<div class="card"><h3 style="margin-top:0">${esc(cat)}</h3>${rows.map(s=>settingControl(s)).join('')}</div>`).join('');
+  const cards=entries.map(([cat,rows])=>`<div class="card settings-card"><h3 style="margin-top:0">${esc(cat)}</h3>${rows.map(s=>settingControl(s)).join('')}</div>`).join('');
   return `<div class="panel"><div class="section-title"><div><h2 style="margin:0">إعدادات عامة</h2><div class="muted">أي رقم هنا بيتطبق فورًا على السيستم والتطبيق. أقل قفل خمول مسموح 60 ثانية.</div></div><span class="pill">صلاحية إعدادات السيستم</span></div><div class="grid">${cards}</div></div>`;
 }
 function settingControl(s){
   const key=String(s.setting_key||'');
   const val=String(s.setting_value??'');
-  if(key==='location_tracking_enabled'){
-    return `<div style="margin-top:12px"><label>${esc(s.label||key)}</label><select id="setting_${esc(key)}"><option value="1" ${val==='1'?'selected':''}>مفعل — اطلب اللوكيشن</option><option value="0" ${val==='0'?'selected':''}>موقوف</option></select><small class="muted">${esc(key)}</small><div class="actions" style="margin-top:8px"><button onclick="saveSetting('${esc(key)}')">حفظ</button></div></div>`;
-  }
-  return `<div style="margin-top:12px"><label>${esc(s.label||key)}</label><input id="setting_${esc(key)}" value="${esc(val)}"><small class="muted">${esc(key)}</small><div class="actions" style="margin-top:8px"><button onclick="saveSetting('${esc(key)}')">حفظ</button></div></div>`;
+  const field=key==='location_tracking_enabled'
+    ? `<select id="setting_${esc(key)}"><option value="1" ${val==='1'?'selected':''}>مفعل — اطلب اللوكيشن</option><option value="0" ${val==='0'?'selected':''}>موقوف</option></select>`
+    : `<input id="setting_${esc(key)}" value="${esc(val)}">`;
+  return `<div class="setting-item"><label for="setting_${esc(key)}">${esc(s.label||key)}</label>${field}<button onclick="saveSetting('${esc(key)}')">حفظ</button><div class="setting-meta"><code>${esc(key)}</code>${s.updated_at?`<span>آخر تعديل: <bdi>${esc(s.updated_at)}</bdi>${s.updated_by?' · '+esc(s.updated_by):''}</span>`:''}</div></div>`;
+}
+function renderRecentSettings(){
+  const entries=data.settings.filter(s=>s.updated_at&&Number.isFinite(Date.parse(s.updated_at))).sort((a,b)=>Date.parse(b.updated_at)-Date.parse(a.updated_at)).slice(0,4);
+  if(!entries.length)return '';
+  return `<div class="panel recent-table"><div class="section-title"><h2>آخر التعديلات المسجّلة للإعدادات العامة</h2></div><div class="table-wrap"><table><thead><tr><th>الإعداد</th><th>اللي عدّل</th><th>إمتى</th></tr></thead><tbody>${entries.map(s=>`<tr><td>${esc(s.label||s.setting_key)}</td><td>${esc(s.updated_by||'غير مسجّل')}</td><td><bdi>${esc(s.updated_at)}</bdi></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function zoneTypes(){return [...new Set(activeCatalogs().map(i=>i.catalog_type).filter(t=>String(t).startsWith('bosta_zones:')))].sort((a,b)=>labelType(a).localeCompare(labelType(b),'ar'));}
 function typesForCurrentSection(){
@@ -170,7 +177,7 @@ let healthPaperRepairSaving=false;
    • المشاكل اللي محتاجة قرار منك مكتوب عليها تعمل إيه بالظبط.
    ========================================================================== */
 let healthBusy=false;
-const HEALTH_MODULE_LABEL={core:'الأوردرات والحسابات والمخازن',workshop:'الورشة',traders:'التجار والطلبيات',partners:'الشركاء'};
+const HEALTH_MODULE_LABEL={accounting:'الحسابات',core:'الأوردرات والحسابات والمخازن',workshop:'الورشة',traders:'التجار والطلبيات',partners:'الشركاء'};
 
 async function runHealthCheck(){ await runHealthAction('/system-health-fix-all',{},'جاري الفحص والإصلاح الشامل...'); }
 async function runHealthOnly(){
@@ -204,7 +211,7 @@ function renderHealthResult(d){
   const manualCount=Number(d.manual_only|| issues.filter(i=>i.data?.repair_mode==='manual').length);
   const autoCount=Number(d.auto_fixable|| (issues.length-manualCount));
 
-  let head=`<div class="stat-row">
+  let head=`<div class="health-readout"><span>نتيجة الفحص</span>${d.checked_at?`<span>آخر فحص: <bdi>${esc(new Date(d.checked_at).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'}))}</bdi> (بتوقيت القاهرة)</span>`:''}</div><div class="stat-row">
     <div class="stat"><span class="muted">أخطاء</span><br><b class="${err?'off':'ok'}">${err}</b></div>
     <div class="stat"><span class="muted">تحذيرات</span><br><b class="${warn?'warn':'ok'}">${warn}</b></div>
     <div class="stat"><span class="muted">إجمالي المشاكل</span><br><b>${total}</b></div>
@@ -212,8 +219,8 @@ function renderHealthResult(d){
     <div class="stat"><span class="muted">محتاج قرار منك</span><br><b class="warn">${manualCount}</b></div>
   </div>`;
 
-  if(Array.isArray(d.by_module)&&d.by_module.length>1){
-    head+=`<div class="hint">التوزيع: `+d.by_module.map(m=>`<b>${esc(HEALTH_MODULE_LABEL[m.module]||m.module)}</b> ${m.total}`).join(' · ')+`</div>`;
+  if(Array.isArray(d.by_module)&&d.by_module.length){
+    head+=`<div class="health-groups" aria-label="المشاكل حسب الوحدة">`+d.by_module.map(m=>`<span class="pill">${esc(HEALTH_MODULE_LABEL[m.module]||m.module)} <b>${Number(m.total)||0}</b></span>`).join('')+`</div>`;
   }
   if(Array.isArray(d.scan_failed)&&d.scan_failed.length){
     head+=`<div class="hint off">في فحوصات ما قدرتش تشتغل: ${esc(d.scan_failed.join(' | '))}</div>`;
@@ -232,14 +239,14 @@ function renderHealthResult(d){
   if(Array.isArray(d.checks)&&d.checks.length){
     const rowsC=d.checks.map(c=>{
       const links=(c.order_ids||[]).slice(0,4).map(id=>`<a class="mini" href="orders_list.html?order=${Number(id)}" target="_blank" rel="noopener">#${Number(id)}</a>`).join(' ');
-      const sev=String(c.severity||'warn');
-      return `<tr><td>${esc(c.title||'')}</td><td><b>${Number(c.count)||0}</b></td><td><span class="${sev==='error'?'off':'warn'}">${sev==='error'?'خطأ':'تحذير'}</span></td><td>${Number(c.manual)>0?'<span class="warn">محتاج قرارك</span>':'<span class="ok">ينفع يتصلح</span>'}</td><td>${links||'-'}</td></tr>`;
+      const sev=String(c.severity||'info');
+      return `<tr><td>${esc(c.title||'')}</td><td><b>${Number(c.count)||0}</b></td><td><span class="${sev==='error'?'off':sev==='warn'?'warn':'muted'}">${sev==='error'?'خطأ':sev==='warn'?'تحذير':'معلومة'}</span></td><td>${Number(c.manual)>0?'<span class="warn">محتاج قرارك</span>':'<span class="ok">ينفع يتصلح</span>'}</td><td>${links||'-'}</td></tr>`;
     }).join('');
     checkTable=`<h4 style="margin:18px 0 6px">الملخص لكل فحص</h4>
       <div class="table-wrap"><table><thead><tr><th>الفحص</th><th>عدد الحالات</th><th>أعلى خطورة</th><th>الإصلاح</th><th>أوردرات</th></tr></thead><tbody>${rowsC}</tbody></table></div>`;
   }
 
-  if(!issues.length){ box.innerHTML=head+checkTable+'<div class="hint ok">✅ مفيش أي مشاكل في السيستم دلوقتي — الحسابات والمخازن والشركاء والتجار والورشة كلهم متظبطين.</div>'; return; }
+  if(!issues.length){ box.innerHTML=head+checkTable+(d.scan_failed?.length?'<div class="hint warn">الفحوصات اللي اشتغلت ما طلّعتش مشاكل، لكن النتيجة ناقصة.</div>':'<div class="hint ok">الفحوصات اللي اتنفذت ما طلّعتش مشاكل.</div>'); return; }
 
   const rows=issues.map(i=>{
     const data=i.data||{};
@@ -254,7 +261,7 @@ function renderHealthResult(d){
     else action=`<button class="mini" data-fixkey="${esc(i.issue_key||'')}">🔧 أصلح دي</button>`
         +(orderId?`<br><button class="mini" style="margin-top:6px" data-fixorder="${orderId}">إصلاح شامل للأوردر</button>`:'');
     return `<tr>
-      <td><span class="${i.severity==='error'?'off':'warn'}">${i.severity==='error'?'خطأ':'تحذير'}</span><br><small class="muted">${mod}</small></td>
+      <td><span class="${i.severity==='error'?'off':i.severity==='warn'?'warn':'muted'}">${i.severity==='error'?'خطأ':i.severity==='warn'?'تحذير':'معلومة'}</span><br><small class="muted">${mod}</small></td>
       <td><b>${esc(i.title||'')}</b>${orderLabel?`<br><small class="muted">${esc(orderLabel)}</small>`:''}</td>
       <td style="text-align:start">${esc(i.details||'')}${data.affected_count?`<br><small class="muted">عدد الحالات: ${Number(data.affected_count)}</small>`:''}</td>
       <td>${action}${orderId?`<br><a class="mini" style="margin-top:6px;display:inline-block" href="orders_list.html?order=${orderId}" target="_blank" rel="noopener">افتح الأوردر</a>`:''}</td></tr>`;}).join('');
@@ -331,9 +338,9 @@ async function loadBackupsList(){
 }
 async function manualBackupNow(){ const d=await authFetch('/system-backup-now',{method:'POST'}); alert('تم إنشاء نسخة قاعدة بيانات: '+(d.fileName||'')); await loadBackupsList(); }
 function renderHealthPanel(){
-  return `<div class="panel"><div class="section-title"><div><h2 style="margin:0">🧪 فحص الحسابات والمخازن والربط</h2><div class="muted">الزر الأساسي يفحص ويصلح فورًا المشاكل الآمنة، ثم يعرض فقط ما تبقى. أي مشكلة تحتاج تحديد صنف ورق أو معلومة ناقصة ستظهر بوضوح بدون خصم مخزون عشوائي.</div></div><div class="actions"><button onclick="runHealthCheck()">🔧 فحص وإصلاح شامل</button><button class="dark" onclick="runHealthOnly()">🔍 فحص فقط</button><button class="dark" onclick="resyncAll()">♻️ إعادة مزامنة شاملة</button></div></div><div id="healthResult" class="hint">اضغط «فحص فقط» علشان تشوف كل المشاكل، وبعدين اختار تصلح الكل مرة واحدة ولا واحدة واحدة.</div></div>`+
-  `<div class="panel"><div class="section-title"><div><h2 style="margin:0">💾 النسخ الاحتياطي</h2><div class="muted">كل نسخة DB أو ZIP تُنشأ كلقطة SQLite متسقة تشمل آخر الحركات المكتملة الموجودة في WAL لحظة الضغط، ثم تُفحص سلامتها قبل إتاحتها للتحميل. النسخ التلقائية تعمل يوميًا حسب الإعدادات.</div></div><div class="actions"><button onclick="manualBackupNow()">إنشاء نسخة DB الآن</button><button class="dark" onclick="loadBackupsList()">عرض النسخ</button></div></div><div id="backupsList" class="hint">اضغط عرض النسخ لمراجعة الملفات الموجودة.</div></div>`+
-  `<div class="panel"><div class="section-title"><div><h2 style="margin:0">⚙️ إعدادات النسخ التلقائية</h2><div class="muted">عدّلها من الإعدادات العامة تحت قسم النسخ الاحتياطي.</div></div></div>${renderSettingsPanel()}</div>`;
+  return `<div class="panel"><div class="section-title"><div><h2 style="margin:0">فحص الحسابات والمخازن والربط</h2><div class="muted">«فحص فقط» يعرض نتيجة الفحص من غير تعديل. أزرار الإصلاح والمزامنة ممكن تغيّر البيانات.</div></div><div class="actions"><button class="health-read" onclick="runHealthOnly()">فحص فقط</button><button class="health-write" onclick="runHealthCheck()">فحص وإصلاح شامل</button><button class="health-write" onclick="resyncAll()">إعادة مزامنة شاملة</button></div></div><div id="healthResult" class="health-result">اضغط «فحص فقط» علشان تشوف كل المشاكل، وبعدين اختار تصلح الكل مرة واحدة ولا واحدة واحدة.</div></div>`+
+  `<div class="panel"><div class="section-title"><div><h2 style="margin:0">💾 النسخ الاحتياطي</h2><div class="muted">كل نسخة DB أو ZIP تُنشأ كلقطة SQLite متسقة تشمل آخر الحركات المكتملة الموجودة في WAL لحظة الضغط، ثم تُفحص سلامتها قبل إتاحتها للتحميل. النسخ التلقائية تعمل يوميًا حسب الإعدادات.</div></div><div class="actions"><button onclick="manualBackupNow()">إنشاء نسخة DB الآن</button><button class="dark" onclick="loadBackupsList()">عرض النسخ</button></div></div>${(()=>{const stamp=data.settings.find(s=>s.setting_key==='last_auto_backup_at')?.setting_value;return `<div class="hint">آخر نسخة تلقائية مسجّلة: ${stamp?'<bdi>'+esc(stamp)+'</bdi>':'مفيش تاريخ مسجّل'}</div>`;})()}<div id="backupsList" class="hint">اضغط عرض النسخ لمراجعة الملفات الموجودة.</div></div>`+
+  `<div class="panel"><div class="section-title"><div><h2 style="margin:0">⚙️ إعدادات النسخ التلقائية</h2><div class="muted">عدّلها تحت قسم النسخ الاحتياطي في الإعدادات العامة أدناه.</div></div></div>${renderSettingsPanel()}</div>`;
 }
 
 
@@ -439,18 +446,23 @@ async function saveAppLink(){
 }
 
 function renderContent(){
+  const health=activeSection==='health';
+  document.body.dataset.settingsSection=activeSection;
+  $('settingsPageTitle').textContent=health?'فحص النظام':'الإعدادات';
+  document.querySelectorAll('.app > .side a[href="settings.html"], .app > .side a[href="settings.html#health"]').forEach(link=>link.classList.toggle('on',link.hash==='#health'?health:!health));
   renderStats();
   const info=sectionInfo[activeSection]||sectionInfo.security;
   let html=`<div class="panel"><div class="section-title"><div><h2 style="margin:0">${esc(info.title)}</h2><div class="muted">${esc(info.desc)}</div></div><span class="pill">${activeSection==='all'?'عرض شامل':'قسم منفصل'}</span></div></div>`;
   const settingCats=Object.prototype.hasOwnProperty.call(info,'settings')?info.settings:null;
-  if(settingCats===null||(Array.isArray(settingCats)&&settingCats.length)) html+=renderSettingsPanel(settingCats);
-  if(activeSection==='health') html+=renderHealthPanel();
+  if(health) html+=renderHealthPanel();
+  else if(settingCats===null||(Array.isArray(settingCats)&&settingCats.length)) html+=renderSettingsPanel(settingCats);
   if(activeSection==='storelink') html+=renderStoreLinkPanel();
   if(activeSection==='mobileapp') html+=renderMobileAppPanel();
   html+=renderBostaIntro();
   const types=typesForCurrentSection();
   if(types.length) html+=types.map(renderCatalogCard).join('');
   if(!types.length && !['security','pricing','health','storelink','mobileapp'].includes(activeSection)) html+='<div class="panel muted">لا توجد قوائم في هذا القسم.</div>';
+  if(!health)html+=renderRecentSettings();
   $('content').innerHTML=html;
 }
 function startNewItem(type){
@@ -481,7 +493,7 @@ async function createZoneTypeForGov(){
   }
   await loadAll();setSection('bosta');setTimeout(()=>{const id='card_'+type.replace(/[^\w\u0600-\u06FF-]/g,'_');const el=$(id);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},50);
 }
-async function loadAll(){data=await authFetch('/system-config-data');data.settings=data.settings||[];data.catalogs=data.catalogs||[];data.active_users=data.active_users||[];if(location.hash==='#store-link')activeSection='storelink';if(location.hash==='#mobile-app')activeSection='mobileapp';document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.section===activeSection));renderContent();if(activeSection==='storelink')loadStoreLinkStatus();loadAppLink();}
+async function loadAll(){data=await authFetch('/system-config-data');data.settings=data.settings||[];data.catalogs=data.catalogs||[];data.active_users=data.active_users||[];document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.section===activeSection));renderContent();reRenderHealthIfAny();if(activeSection==='storelink')loadStoreLinkStatus();loadAppLink();}
 loadAll().catch(e=>alert(e.message||'حدث خطأ'));
 </script>
 <script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script>

@@ -301,7 +301,7 @@ async function showDetails(type) {
   if (type === "profit") {
     detailsTitle.textContent = "تفاصيل صافي الربح";
     detailsNote.textContent =
-      "صافي الربح الفعلي من الأوردرات المسلّمة فقط، والربح المتوقع للأوردرات المفتوحة لحد تم الشحن قبل التسليم";
+      "تكلفة المبيعات من سجل المبيعات وتشمل تكلفة المرتجعات المسجّلة.";
     const actualProfit = Number(
       accountsSummary.actualProfit ?? accountsSummary.totalProfit ?? 0,
     );
@@ -309,11 +309,16 @@ async function showDetails(type) {
     const totalWithExpected = Number(
       accountsSummary.totalProfitWithExpected ?? actualProfit + expectedProfit,
     );
+    const profitBeforeExpenses = actualProfit + Number(accountsSummary.totalExpenses || 0);
+    const salesCosts = accountsSummary.totalSalesCosts;
+    const recordedDifference = salesCosts == null ? 0 : Math.round((profitBeforeExpenses - (Number(accountsSummary.totalSales || 0) - Number(salesCosts))) * 100) / 100;
     detailsContent.innerHTML = detailsTable(
       ["البند", "القيمة"],
       [
         ["إجمالي المبيعات الفعلية", money(accountsSummary.totalSales)],
-        ["إجمالي التكاليف الفعلية/المستحقة", money(accountsSummary.totalCosts)],
+        ["تكلفة البضاعة المباعة (سجل المبيعات)", salesCosts == null ? "غير متاحة" : money(salesCosts)],
+        ...(recordedDifference ? [["فرق مع الربح المسجّل في سجل المبيعات", money(recordedDifference)]] : []),
+        ["ربح المبيعات المسجّل قبل المصاريف", money(profitBeforeExpenses)],
         ["إجمالي المصاريف", money(accountsSummary.totalExpenses)],
         ["صافي الربح الفعلي", money(actualProfit)],
         [
@@ -329,6 +334,7 @@ async function showDetails(type) {
           `${money(expectedProfit)}<br><small>محسوب على ${Number(accountsSummary.expectedProfitOrdersCount || 0)} أوردر مفتوح قبل التسليم${Number(accountsSummary.expectedProfitItemsCount || 0) > Number(accountsSummary.expectedProfitOrdersCount || 0) ? ` - ${Number(accountsSummary.expectedProfitItemsCount || 0)} صنف` : ""}</small>`,
         ],
         ["صافي الربح بعد المتوقع", money(totalWithExpected)],
+        ["إجمالي تكاليف التشغيل (للمتابعة فقط، لا يُخصم هنا)", money(accountsSummary.totalCosts)],
       ],
     );
     return;

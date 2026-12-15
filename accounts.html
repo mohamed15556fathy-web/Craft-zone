@@ -1,7 +1,9 @@
-<!DOCTYPE html><html dir="rtl"><head><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style><meta charset="UTF-8"><title>الحسابات</title><style>
-:root{--bg:#0f172a;--panel:#1e293b;--text:#f8fafc;--muted:#94a3b8;--cyan:#22d3ee;--border:#334155}
+<!DOCTYPE html><html dir="rtl"><head><link rel="stylesheet" href="sys.css?v=10.15">
+<script src="shell.js?v=10.15"></script>
+<script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style><meta charset="UTF-8"><title>الحسابات</title><style>
+:root{--bg:#f4f1ea;--panel:#fff;--text:#0f1c2b;--muted:#556270;--cyan:#185574;--border:#e7e0d2}
 .hidden{display:none}
-body{font-family:"Segoe UI",sans-serif;background:var(--bg);color:var(--text);margin:0;padding:22px}
+body.accounts-page{font-family:Cairo,system-ui,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:0}
 .header,.panel{background:var(--panel);border:1px solid var(--border);border-radius:18px}
 .header{padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
@@ -13,35 +15,79 @@ body{font-family:"Segoe UI",sans-serif;background:var(--bg);color:var(--text);ma
 button,a.btn{background:transparent;border:1px solid var(--cyan);color:var(--cyan);padding:10px 14px;border-radius:10px;text-decoration:none;cursor:pointer;font-weight:700}
 button.filled{background:var(--cyan);color:#001018}
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
-input,select,textarea{width:100%;box-sizing:border-box;background:#0b1220;border:1px solid var(--border);color:#fff;padding:11px 12px;border-radius:12px}
+input,select,textarea{width:100%;box-sizing:border-box;background:#f8f5ed;border:1px solid var(--border);color:var(--ink);padding:11px 12px;border-radius:12px}
 table{width:100%;border-collapse:collapse;margin-top:14px}
 th,td{padding:10px;border-bottom:1px solid var(--border);text-align:center}
-th{background:#0b1220;color:var(--cyan)}
+th{background:#f8f5ed;color:var(--cyan)}
 .hint{color:var(--muted);font-size:13px}
-.badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#0b1220;border:1px solid var(--border);color:var(--muted);font-size:13px}
-.details-title{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.details-note{color:var(--muted);font-size:13px}.partner-summary{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.partner-pill{background:#0b1220;border:1px solid var(--border);border-radius:999px;padding:8px 12px;color:var(--text);font-size:13px}.partner-pill b{color:var(--cyan);margin-inline-start:6px}.partner-top-grid{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:16px;align-items:start}.partner-choice-box,.partner-form-box,.partner-card{background:#0b1220;border:1px solid var(--border);border-radius:16px;padding:14px}.partner-choice-buttons,.partner-filter-tabs{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.partner-choice-btn,.partner-filter-btn{background:transparent;border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:700}.partner-choice-btn.active,.partner-filter-btn.active{border-color:var(--cyan);background:rgba(34,211,238,.12);color:var(--cyan)}.partner-cards-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:14px}.partner-card h4{margin:0 0 8px}.partner-card .big{font-size:28px;font-weight:800;color:var(--cyan);margin:8px 0 12px}.partner-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.partner-metric{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:12px;padding:10px}.partner-metric small{display:block;color:var(--muted);margin-bottom:6px}.partner-metric b{font-size:15px}.partner-log-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.partner-log-sub{color:var(--muted);font-size:13px}@media (max-width:900px){.partner-top-grid{grid-template-columns:1fr}}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#f8f5ed;border:1px solid var(--border);color:var(--muted);font-size:13px}
+.details-title{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.details-note{color:var(--muted);font-size:13px}.partner-summary{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.partner-pill{background:#f8f5ed;border:1px solid var(--border);border-radius:999px;padding:8px 12px;color:var(--text);font-size:13px}.partner-pill b{color:var(--cyan);margin-inline-start:6px}.partner-top-grid{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:16px;align-items:start}.partner-choice-box,.partner-form-box,.partner-card{background:#f8f5ed;border:1px solid var(--border);border-radius:16px;padding:14px}.partner-choice-buttons,.partner-filter-tabs{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.partner-choice-btn,.partner-filter-btn{background:transparent;border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:700}.partner-choice-btn.active,.partner-filter-btn.active{border-color:var(--cyan);background:rgba(34,211,238,.12);color:var(--cyan)}.partner-cards-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:14px}.partner-card h4{margin:0 0 8px}.partner-card .big{font-size:28px;font-weight:800;color:var(--cyan);margin:8px 0 12px}.partner-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.partner-metric{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:12px;padding:10px}.partner-metric small{display:block;color:var(--muted);margin-bottom:6px}.partner-metric b{font-size:15px}.partner-log-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.partner-log-sub{color:var(--muted);font-size:13px}@media (max-width:900px){.partner-top-grid{grid-template-columns:1fr}}
 </style>
 <!-- Craft Zone Mobile Layer -->
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=9.9">
 <script src="mobile.js?v=9.9"></script>
-</head><body>
-<div class="header">
-  <div><h1 style="margin:0">💰 الحسابات</h1><div id="welcome" style="color:var(--muted);margin-top:6px"></div></div>
-  <div style="display:flex;gap:10px;flex-wrap:wrap">
-    <button class="btn" onclick="toggleFilterPanel()">📅 فلترة التاريخ</button>
-    <button class="btn" onclick="toggleCashLog()">💵 سجل السيولة</button>
-    <button class="btn" onclick="toggleExpenseLog()">📜 سجل المصاريف</button>
-    <button class="btn" onclick="togglePartnerLog()">👥 سحوبات الشركاء</button>
-    <button class="btn" onclick="toggleCostLog()">📒 سجل التكاليف</button>
-    <button class="btn" onclick="toggleSalesLog()">🧾 سجل المبيعات</button>
-    <button class="btn" onclick="togglePurchasesLog()">🛒 سجل المشتريات</button>
-    <a class="btn" href="purchases.html">🛒 المشتريات</a>
-    <a class="btn" href="index.html">🏠 الرئيسية</a>
+
+<style>
+.accounts-page .page{min-width:0;gap:12px}
+.accounts-page .header{background:transparent;border:0;border-radius:0;padding:0;margin:0 0 4px;align-items:flex-start;justify-content:initial}
+.accounts-page .header .acts{gap:7px;max-width:880px}
+.accounts-page .header .btn{justify-content:center;height:36px;padding:0 12px;border:1px solid var(--line);background:#fff;color:var(--ink);font:800 12px Cairo,system-ui,sans-serif}
+.accounts-page .header .account-filter{background:var(--gold);border-color:var(--gold);color:#362609}
+.accounts-page .page .panel{min-width:0;box-shadow:var(--sh);border-color:var(--border)}
+.accounts-page .page .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,166px),1fr));gap:10px;margin-bottom:0!important}
+.accounts-page .page .cash-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+.accounts-page .page .stat{padding:13px 14px;min-height:96px}
+.accounts-page .page .stat small{font-size:12px;font-weight:800;color:#374a5d}
+.accounts-page .page .stat .hint{font-size:10px;color:#556270;font-weight:700}
+.accounts-page .page .stat b{font-size:24px;letter-spacing:-.5px;font-variant-numeric:tabular-nums;margin-top:6px;line-height:1.3;overflow-wrap:anywhere}
+.accounts-page .page .cash-grid .stat{min-height:85px;padding:11px 13px}
+.accounts-page .page .cash-grid .stat b{font-size:20px}
+.accounts-page .page .stat[data-card="profit"]{order:-1;background:var(--navy);color:#fff;border-color:var(--navy)}
+.accounts-page .page .stat[data-card="profit"] :is(small,.hint){color:#e9dec6!important}
+.accounts-page .page .stat[data-card="cash"]{background:#f9efd9;border-color:#e8d7b2}
+.accounts-page .page .panel :is(.admin-cash-card,.admin-cash-panel,.admin-cash-pill,.asset-summary-item,.asset-form,.ads-mini-card){background:#faf7ee;color:var(--ink)}
+.accounts-page .page .panel :is(.asset-danger,.ghost-btn){color:var(--ink)}
+.accounts-page .page .panel .asset-danger{color:#9b322a}
+.accounts-page .page .panel button:not(.filled){background:#fff;border-color:#d8e1ea;color:#184969}
+.accounts-page .page .panel button.filled{background:var(--navy);border-color:var(--navy);color:#fff}
+.accounts-page .page :is(button,input,select,textarea){font-family:inherit}
+.accounts-page .page :is(th,td){font-size:12px;text-align:start;padding:9px 12px}
+.accounts-page .page th{background:#f7f4ec;color:#43536a}
+.accounts-page .page #detailsPanel{margin:0!important}
+.accounts-page .page #detailsContent table{margin-top:0}
+@media(max-width:1023px){
+ body.accounts-page .app > .side,body.accounts-page .topbar{display:none!important}
+ .accounts-page .page{padding:14px 12px 90px}
+ .accounts-page .header .acts{margin-inline-start:0}
+}
+@media(max-width:520px){
+ .accounts-page .page .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .accounts-page .page .stat b{font-size:19px}
+ .accounts-page .page .cash-grid .stat b{font-size:17px}
+ .accounts-page .page .header .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px}
+ .accounts-page .page .header .btn{min-height:40px}
+ .accounts-page .page .panel:not(.stat){max-width:100%;overflow-x:auto}
+}
+</style>
+</head><body class="accounts-page">
+<div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
+<div class="header phead">
+  <div><h1>الحسابات</h1><div id="welcome" style="color:var(--muted);margin-top:6px"></div></div>
+  <div class="acts">
+    <button class="btn account-filter" onclick="toggleFilterPanel()"><span data-ic="clock"></span> فلترة التاريخ</button>
+    <button class="btn" onclick="toggleCashLog()">سجل السيولة</button>
+    <button class="btn" onclick="toggleExpenseLog()">سجل المصاريف</button>
+    <button class="btn" onclick="togglePartnerLog()">سحوبات الشركاء</button>
+    <button class="btn" onclick="toggleCostLog()">سجل التكاليف</button>
+    <button class="btn" onclick="toggleSalesLog()">سجل المبيعات</button>
+    <button class="btn" onclick="togglePurchasesLog()">سجل المشتريات</button>
+    <a class="btn" href="purchases.html">المشتريات</a>
+    <a class="btn" href="index.html">الرئيسية</a>
   </div>
 </div>
 <div id="filterPanel" class="panel hidden" style="padding:16px;margin-bottom:18px"><div class="form-grid"><div><label>من تاريخ</label><input id="fromDate" type="date"></div><div><label>إلى تاريخ</label><input id="toDate" type="date"></div><div style="display:flex;align-items:end;gap:10px"><button onclick="reloadAll()">تطبيق</button><button onclick="clearDateFilter()">مسح</button></div></div></div>
-<div class="grid summary-grid" style="margin-bottom:18px"><div class="panel stat clickable sensitive-total" data-card="sales" onclick="showDetails('sales')"><small>إجمالي المبيعات<br><span class="hint">اضغط لعرض التفاصيل</span></small><b id="s1">0</b></div><div class="panel stat clickable sensitive-total" data-card="costs" onclick="showDetails('costs')"><small>إجمالي التكاليف<br><span class="hint">اضغط لعرض التفاصيل</span></small><b id="s2">0</b></div><div class="panel stat clickable sensitive-total" data-card="expenses" onclick="showDetails('expenses')"><small>إجمالي المصاريف<br><span class="hint">اضغط لعرض التفاصيل</span></small><b id="s3">0</b></div><div class="panel stat clickable sensitive-total" data-card="profit" onclick="showDetails('profit')"><small>صافي الربح<br><span class="hint">فعلي + الربح المتوقع في التفاصيل</span></small><b id="s4">0</b></div><div class="panel stat clickable sensitive-total" data-card="remaining" onclick="showDetails('remaining')"><small>المتبقي لينا برا<br><span class="hint">اضغط لعرض التفاصيل</span></small><b id="s5">0</b></div></div>
+<div class="grid summary-grid" style="margin-bottom:18px"><div class="panel stat clickable sensitive-total" data-card="sales" onclick="showDetails('sales')"><small>صافي مبيعات المصنع في السجل<br><span class="hint">اضغط لعرض التفاصيل</span></small><b id="s1">0</b></div><div class="panel stat clickable sensitive-total" data-card="costs" onclick="showDetails('costs')"><small>إجمالي التكاليف<br><span class="hint">تكاليف تشغيل مستحقة</span></small><b id="s2">0</b></div><div class="panel stat clickable sensitive-total" data-card="expenses" onclick="showDetails('expenses')"><small>إجمالي المصاريف<br><span class="hint">اضغط لعرض التفاصيل</span></small><b id="s3">0</b></div><div class="panel stat clickable sensitive-total" data-card="profit" onclick="showDetails('profit')"><small>صافي الربح<br><span class="hint">فعلي + الربح المتوقع في التفاصيل</span></small><b id="s4">0</b></div><div class="panel stat clickable sensitive-total" data-card="remaining" onclick="showDetails('remaining')"><small>المتبقي لينا برا<br><span class="hint">اضغط لعرض التفاصيل</span></small><b id="s5">0</b></div></div>
 <div class="grid cash-grid" style="margin-bottom:18px"><div class="panel stat clickable sensitive-total" data-card="cash" onclick="showDetails('cash')"><small>السيولة الحالية<br><span class="hint">اضغط لعرض السجل</span></small><b id="cashCurrent">0</b></div><div class="panel stat clickable sensitive-total" data-card="inventory" onclick="showDetails('inventory')"><small>إجمالي قيمة المخزون<br><span class="hint">اضغط لعرض التفاصيل</span></small><b id="inventoryValue">0</b></div><div class="panel stat clickable sensitive-total" data-card="fixedAssets" onclick="showDetails('fixedAssets')"><small>الأصول الثابتة<br><span class="hint">تفاصيل الأصول</span></small><b id="fixedAssetsValue">0</b></div><div class="panel stat clickable sensitive-total" data-card="assets" onclick="showDetails('assets')"><small>إجمالي الموجودات<br><span class="hint">الموجودات والالتزامات والصافي</span></small><b id="assetsValue">0</b></div><div class="panel stat clickable sensitive-total" data-card="inflows" onclick="showDetails('inflows')"><small>إجمالي الداخل<br><span class="hint">اضغط لعرض التفاصيل</span></small><b id="cashInflows">0</b></div><div class="panel stat clickable sensitive-total" data-card="outflows" onclick="showDetails('outflows')"><small>إجمالي الخارج<br><span class="hint">اضغط لعرض التفاصيل</span></small><b id="cashOutflows">0</b></div></div>
 <div id="detailsPanel" class="panel hidden" style="padding:18px;margin-bottom:18px"><div class="details-title"><h3 id="detailsTitle" style="margin:0">التفاصيل</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="detailsNote" class="details-note"></span><button onclick="closeDetails()">إغلاق</button></div></div><div id="detailsContent" style="margin-top:14px"></div></div>
 <div id="cashPanel" class="panel hidden" style="padding:18px;margin-bottom:18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h3 style="margin:0">تعديل السيولة الحالية</h3><span class="badge">أي تعديل بيتسجل تلقائي في سجل السيولة</span></div><div class="form-grid" style="margin-top:14px"><div><label>نوع التعديل</label><select id="cash_mode"><option value="set">تعيين الرصيد الحالي</option><option value="add">زيادة رصيد</option><option value="sub">نقصان رصيد</option></select></div><div><label>المبلغ</label><input id="cash_amount" type="number" placeholder="اكتب المبلغ"></div><div><label>السبب</label><input id="cash_reason" placeholder="مثال: جرد خزنة / إضافة نقدية"></div><div><label>التاريخ</label><input id="cash_date" type="date"></div><div style="grid-column:1/-1"><label>ملاحظات</label><textarea id="cash_note" rows="2" placeholder="ملاحظات اختيارية"></textarea></div><div style="display:flex;align-items:end;gap:10px"><button class="filled" onclick="saveCashAdjustment()">حفظ التعديل</button><button onclick="toggleCashLog()">عرض السجل</button></div><div style="grid-column:1/-1;color:var(--muted)" id="cashBreakdown">المبلغ الحالي = إجمالي الداخل - إجمالي الخارج الفعلي + تعديلات الرصيد المسجلة. تكلفة الأوردر تدخل في الربح والتكاليف أولًا، لكنها لا تخصم من السيولة إلا عند تعليم تم الدفع / خصم من الخزنة أو إقفالها من صفحة الصنايعية. تغيير قيمة التكلفة يحدّث نفس الخصم لو كان مدفوعًا، ولا يعمل خصمًا مكررًا.</div></div></div>
@@ -55,4 +101,5 @@ th{background:#0b1220;color:var(--cyan)}
 <div id="costLogWrap" class="panel hidden" style="padding:18px;margin-bottom:18px"><h3 style="margin-top:0">سجل التكاليف</h3><table><thead><tr><th>التاريخ</th><th>الأوردر</th><th>البند</th><th>المبلغ</th><th>ملاحظات</th></tr></thead><tbody id="costsBody"></tbody></table></div>
 <div id="salesLogWrap" class="panel hidden" style="padding:18px;margin-bottom:18px"><h3 style="margin-top:0">سجل المبيعات</h3><table><thead><tr><th>التاريخ</th><th>الأوردر</th><th>العميل</th><th>المبيعات بعد الخصومات</th><th>سعر الشحن</th><th>خصومات بوسطة</th><th>التكاليف</th><th>صافي الربح</th><th>التفاصيل</th></tr></thead><tbody id="salesBody"></tbody></table></div>
 <div id="purchasesLogWrap" class="panel hidden" style="padding:18px"><h3 style="margin-top:0">سجل المشتريات</h3><div style="color:var(--muted);margin-bottom:10px">المشتريات تظهر هنا للمتابعة المحاسبية، لكنها لا تدخل تلقائيًا في صافي الربح لأنها تعتبر مخزون/التزامات شراء.</div><table><thead><tr><th>التاريخ</th><th>المورد</th><th>الصنف</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>المخزن</th></tr></thead><tbody id="purchasesBody"></tbody></table></div>
-<script src="accounts_script.js?v=20260822_expected_profit_fix"></script><script src="accounts_partner_cash_patch.js"></script><script src="accounts_admin_cash_patch.js?v=20260702_admin_cash_filter"></script><script src="accounts_outflow_custody_patch.js?v=20260630_work_custody_labels_order_desc"></script><script src="accounts_inflow_custody_patch.js?v=20260630_work_custody_labels_order_desc"></script><script src="accounts_ads_patch.js?v=20260630_work_custody_labels_order_desc"></script><script src="accounts_dynamic_partners.js"></script><script src="accounts_fixed_assets_patch.js?v=20260822_liquidity_only"></script><script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script></body></html>
+<script src="accounts_script.js?v=10.15-display"></script><script src="accounts_partner_cash_patch.js"></script><script src="accounts_admin_cash_patch.js?v=20260702_admin_cash_filter"></script><script src="accounts_outflow_custody_patch.js?v=20260630_work_custody_labels_order_desc"></script><script src="accounts_inflow_custody_patch.js?v=20260630_work_custody_labels_order_desc"></script><script src="accounts_ads_patch.js?v=20260630_work_custody_labels_order_desc"></script><script src="accounts_dynamic_partners.js"></script><script src="accounts_fixed_assets_patch.js?v=10.15-display"></script><script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script></main></div></div>
+</body></html>

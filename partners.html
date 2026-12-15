@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
-<head><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
+<head><link rel="stylesheet" href="sys.css?v=10.15"><script src="shell.js?v=10.15"></script><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
 <meta charset="UTF-8">
 
 <title>الشركاء</title>
@@ -19,22 +19,19 @@ table{width:100%;border-collapse:collapse;min-width:760px}th,td{padding:10px;bor
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=9.9">
 <script src="mobile.js?v=9.9"></script>
-</head>
-<body>
+<link rel="stylesheet" href="assets/partners-theme.css?v=1"></head>
+<body class="partners-page"><div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="header">
-  <div><h1>🤝 الشركاء</h1><div id="welcome" class="muted"></div></div>
+  <div><h1>الشركاء</h1><div id="welcome" class="muted"></div></div>
   <div class="toolbar"><a class="btn" href="index.html">🏠 الرئيسية</a><a class="btn" href="accounts.html">💰 الحسابات</a><button onclick="logout()">🚪 خروج</button></div>
 </div>
 
-<div class="note-box">
-  الصفحة دي متقسمة بنظام كروت زي صفحة الحسابات، وكل قسم له زر فتح/إخفاء علشان تفتح اللي محتاجه فقط. الشريك العادي يأخذ نسبة من صافي ربح التشغيل، وشريك المرابحة يدخل برأس مال وله نسبة ربح على رأس ماله فقط ولا يدخل ضمن نسب الشراكة الأساسية.
-</div>
-
-<div class="note-box"><b>شرح سريع يمنع اللخبطة:</b><br>
+<nav class="partners-nav" aria-label="أقسام الشركاء"><button type="button" onclick="jumpPartnerSection('summary')">كشف سريع</button><button type="button" onclick="jumpPartnerSection('transactions')">السحوبات والعهدة</button><button type="button" onclick="jumpPartnerSection('capital')">رأس المال</button><button type="button" onclick="jumpPartnerSection('murabahaPortfolio')">المرابحة</button><button type="button" onclick="jumpPartnerSection('settlement')">التسويات</button><button type="button" onclick="jumpPartnerSection('movements')">الحركات</button></nav>
+<details class="partner-intro"><summary>الفرق بين الشراكة والمرابحة والعهدة</summary><p>
 • <b>الشريك الأساسي</b>: يأخذ نسبة من صافي ربح التشغيل بعد التكاليف والمرتجعات، ولا يكون ممول مرابحة.<br>
 • <b>شريك المرابحة</b>: رأس مال داخل لفترة/طلبية وله ربح متفق عليه، ولا يدخل في مجموع نسب الشراكة الأساسية.<br>
 • <b>عهدة الشريك/الأدمن</b>: فلوس تشغيل داخلة أو خارجة، وليست ربح شراكة إلا بعد تسوية واضحة.<br>
-• <b>المبلغ القابل للصرف</b>: نصيب الشريك من الربح ناقص السحوبات والتسويات، وليس نفس رقم رأس المال أو العهدة.</div>
+• <b>المبلغ القابل للصرف</b>: نصيب الشريك من الربح ناقص السحوبات والتسويات، وليس نفس رقم رأس المال أو العهدة.</p></details>
 
 <section id="sec-filter-card" class="panel">
   <div class="section-head"><div><h3>فلترة الفترة</h3><div class="muted">الفلتر يطبق على الربح، رأس المال، السحوبات، العهد، المصروفات والتسويات.</div></div><div class="section-actions"><span class="badge" id="shareWarning">نسب الشراكة</span><button class="section-toggle" onclick="toggleSection('filter')">إخفاء</button></div></div>
@@ -47,9 +44,9 @@ table{width:100%;border-collapse:collapse;min-width:760px}th,td{padding:10px;bor
   </div>
 </section>
 
-<div class="grid">
-  <div class="stat"><small>عدد الشركاء الحاليين</small><b id="statPartners">0</b></div>
-  <div class="stat"><small>صافي ربح الفترة</small><b id="statNetProfit">0</b></div>
+<div class="grid partners-kpis">
+  <div class="stat"><small>الشركاء في القائمة</small><b id="statPartners">0</b></div>
+  <div class="stat stat-profit"><small>ربح المبيعات قبل المصروفات العامة</small><b id="statNetProfit">0</b></div>
   <div class="stat"><small>إجمالي رأس المال</small><b id="statCapital">0</b></div>
   <div class="stat"><small>أرباح الشركاء الأساسيين</small><b id="statEquityProfit">0</b></div>
   <div class="stat"><small>أرباح المرابحة</small><b id="statMurabahaProfit">0</b></div>
@@ -58,6 +55,10 @@ table{width:100%;border-collapse:collapse;min-width:760px}th,td{padding:10px;bor
   <div class="stat"><small>مصروفات من عهد الشركاء</small><b id="statCustodyExpenses">0</b></div>
 </div>
 
+<div class="partners-overview" id="partnersOverview"><section class="panel">
+  <div class="section-head"><div><h2>كشف سريع لكل شريك</h2><div class="muted">ملخص سريع: رأس المال، نصيب الربح، السحوبات، العهدة، والرصيد المتوقع.</div></div><div class="section-actions"><span class="badge">ملخصات</span><button class="section-toggle" onclick="toggleSection('summary')">إخفاء</button></div></div>
+  <div id="sec-summary" class="section-body"><div id="statementCards" class="statement-grid"></div></div>
+</section><section class="panel" id="partnerProfitBridge"><div class="section-head"><h2>ربح الفترة خطوة بخطوة</h2></div><div class="section-body"><dl class="partner-bridge" id="partnerBridgeRows"></dl><p class="partner-note">الكشف السريع يحسب نصيب الشريك الأساسي قبل المصروفات العامة. الرقم بعد المصروفات هنا للمقارنة فقط. الترحيل الفعلي له معاينة منفصلة تحت حقوق الشركاء.</p></div></section></div>
 <section id="partnerManager" class="panel hidden">
   <div class="section-head"><div><h2>إدارة أسماء الشركاء</h2><div class="muted">إضافة، تعديل، حذف نهائي من قائمة الشركاء.</div></div><div class="section-actions"><span class="badge">إضافة + تعديل + حذف</span><button class="section-toggle" onclick="toggleSection('manager')">فتح</button></div></div>
   <div id="sec-manager" class="section-body">
@@ -183,10 +184,7 @@ table{width:100%;border-collapse:collapse;min-width:760px}th,td{padding:10px;bor
   </div>
 </section>
 
-<section class="panel">
-  <div class="section-head"><div><h2>كشف سريع لكل شريك</h2><div class="muted">ملخص سريع: رأس المال، نصيب الربح، السحوبات، العهدة، والرصيد المتوقع.</div></div><div class="section-actions"><span class="badge">ملخصات</span><button class="section-toggle" onclick="toggleSection('summary')">إخفاء</button></div></div>
-  <div id="sec-summary" class="section-body"><div id="statementCards" class="statement-grid"></div></div>
-</section>
+
 
 <section class="panel">
   <div class="section-head"><div><h2>تسوية شهرية / فترة محددة</h2><div class="muted">اعتماد Snapshot للفترة: الربح، نصيب كل شريك، السحوبات، العهدة، رأس المال، والنهائي.</div></div><div class="section-actions"><span class="badge">قفل فترة</span><button class="section-toggle" onclick="toggleSection('settlement')">فتح</button></div></div>
@@ -281,6 +279,7 @@ function filteredRows(rows, field){if(activeFilter==='all')return rows;return ro
 function classAmount(v){return Number(v||0)>=0?'positive':'negative';}
 function signed(v){return `<span class="${classAmount(v)}">${money(v)}</span>`;}
 function setSection(key, collapsed){const body=document.getElementById('sec-'+key);if(!body)return;const card=body.closest('.panel');if(!card)return;card.classList.toggle('collapsed',!!collapsed);const btn=card.querySelector('.section-toggle');if(btn)btn.textContent=collapsed?'فتح':'إخفاء';localStorage.setItem('partners_section_'+key, collapsed?'1':'0');}
+function jumpPartnerSection(key){const target=document.getElementById('sec-'+key);if(!target)return;setSection(key,false);target.closest('.panel').scrollIntoView({block:'start',behavior:'smooth'});}
 function toggleSection(key){const body=document.getElementById('sec-'+key);if(!body)return;const card=body.closest('.panel');setSection(key,!card.classList.contains('collapsed'));}
 function initSections(){Object.entries(sectionDefaults).forEach(([k,def])=>{const saved=localStorage.getItem('partners_section_'+k);setSection(k, saved===null?def:saved==='1');});}
 function renderStats(){
@@ -292,6 +291,10 @@ function renderStats(){
   statWithdrawals.textContent=money(data.totals.withdrawals_total||0);
   statFundBalance.textContent=money(data.totals.fund_balance_total||0);
   statCustodyExpenses.textContent=money(data.totals.custody_expenses_total||0);
+  const t=data.totals||{};
+  const residual=Math.round((Number(t.net_profit||0)-(Number(t.total_sale||0)-Number(t.total_cost||0)))*100)/100;
+  const bridge=[['صافي مبيعات المصنع في السجل',t.total_sale],['تكاليف سجل المبيعات',t.total_cost],...(residual?[['فرق مع الربح المسجّل',residual]]:[]),['ربح المبيعات قبل المصروفات',t.net_profit,'equity-current'],['المصروفات العامة',t.general_expenses],['الربح بعد المصروفات (مقارنة)',t.net_profit_after_expenses,'equity-comparison']];
+  document.getElementById('partnerBridgeRows').innerHTML=bridge.map(([name,amount,cls])=>`<div class="${cls||''}"><dt>${name}</dt><dd>${money(amount)}</dd></div>`).join('');
   const sp=Number(data.totals.share_percent_total||0);
   shareWarning.textContent='إجمالي نسب الشركاء الأساسيين: '+percent(sp);
   shareWarning.className='badge '+(Math.abs(sp-100)<0.01?'good':'warn');
@@ -309,7 +312,8 @@ function renderStatements(){
     return `<div class="module-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start;flex-wrap:wrap"><h3>${esc(p.name||s.name)}</h3>${typeTag(s.partner_type||p.partner_type)}</div>
       <div class="metric"><span>رأس المال الحالي</span><b class="${classAmount(capital)}">${money(capital)}</b></div>
       <div class="metric"><span>طريقة الحساب</span><b>${esc(calcLabel(s))}</b></div>
-      <div class="metric"><span>${getPartnerType(s)==='murabaha'?'ربح المرابحة':'نصيبه من صافي الربح'}</span><b class="${classAmount(profit)}">${money(profit)}</b></div>
+      <div class="metric"><span>${getPartnerType(s)==='murabaha'?'ربح المرابحة':'نصيبه قبل المصروفات العامة'}</span><b class="${classAmount(profit)}">${money(profit)}</b></div>
+      ${getPartnerType(s)==='murabaha'?'':`<div class="metric"><span>نصيبه بعد المصروفات (مقارنة)</span><b>${money(s.profit_share_after_expenses)}</b></div>`}
       <div class="metric"><span>سحوبات/مصروف له</span><b class="negative">${money(withdrawals)}</b></div>
       <div class="metric"><span>النهائي بعد السحوبات</span><b class="${classAmount(final)}">${money(final)}</b></div>
       <div class="metric"><span>رصيد عهدة الشغل</span><b class="${classAmount(balance)}">${money(balance)}</b></div>
@@ -445,6 +449,6 @@ async function deleteSettlement(id){if(!confirm('حذف بند التسوية؟'
 function boot(){initSections();fromDate.value=fromDate.value||monthStart();toDate.value=toDate.value||today();withdrawalDate.value=today();fundDate.value=today();capitalDate.value=today();resetCapitalForm();resetWithdrawalForm();resetFundForm();resetMurabahaForm();if(typeof murPayoutDate!=='undefined')murPayoutDate.value=today();loadAll().catch(e=>alert(e.message||'حدث خطأ'));}
 boot();
 </script>
-<script src="partners_equity_patch.js?v=9.9"></script>
-<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script></body>
+<script src="partners_equity_patch.js?v=light-9.9"></script>
+<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script></main></div></div></body>
 </html>

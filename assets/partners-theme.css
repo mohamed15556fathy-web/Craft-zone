@@ -1,0 +1,68 @@
+body.partners-page{margin:0;padding:0;background:#f4f1ea;color:#0f1c2b;font-family:Cairo,system-ui,sans-serif;--text:#0f1c2b;--muted:#506174;--panel:#fff;--card:#fbf8f1;--border:#e7e0d2;--cyan:#24567a;--green:#196841;--red:#a13831}
+.partners-page .main,.partners-page .page{min-width:0}
+.partners-page .page{gap:10px}
+.partners-page .header{background:none;border:0;box-shadow:none;align-items:flex-start;padding:0;margin:0 0 3px}
+.partners-page .header h1{font-size:24px;line-height:1.3}
+.partners-page .toolbar{gap:7px}
+.partners-page .page :is(.panel,.stat,.module-card){background:#fff;color:#0f1c2b;border:1px solid #e7e0d2;border-radius:15px;box-shadow:var(--sh);min-width:0}
+.partners-page .page .panel{margin:0}
+.partners-page .section-head{padding:10px 13px;border-color:#efe9dc}
+.partners-page .section-head :is(h2,h3){font-size:15px;font-weight:900}
+.partners-page .section-body{padding:11px 13px}
+.partners-page .section-head .muted{font-size:11px}
+.partners-page .page :is(button,a.btn){background:#fff;border:1px solid #e7e0d2;border-radius:9px;padding:5px 9px;min-height:30px;color:#243d56;font:800 12px Cairo,system-ui,sans-serif;height:auto}
+.partners-page .page .filled{background:#d59a38;border-color:#d59a38;color:#31210a}
+.partners-page .page .danger{background:#fdeceb;border-color:#edc7c2;color:#9d312a}
+.partners-page .page .ok{background:#e7f6ec;border-color:#bcdfc7;color:#175232}
+.partners-page .page :is(.warn,.note-box){background:#fbf1de;border-color:#ead4a8;color:#734807}
+.partners-page .page .note-box{margin:0;padding:8px 11px;font-size:12px}
+.partners-page .page .partner-intro{border:1px solid #e7e0d2;border-radius:11px;background:#fff;padding:7px 11px;color:#344a60;font-size:12px}
+.partners-page .partner-intro summary{cursor:pointer;font-weight:850;color:#526377}
+.partners-page .partner-intro p{margin:6px 0 0}
+.partners-page .page label,.partners-page .page .muted{color:#526377}
+.partners-page .page :is(input,select,textarea):not([type=checkbox]):not([type=radio]){background:#faf7ef;border:1px solid #e7e0d2;color:#172940;font:750 12px Cairo,system-ui,sans-serif;padding:6px 8px;border-radius:8px;min-width:0}
+.partners-page .page :is(.badge,.pill,.type-tag){background:#f7f4ed;border-color:#e7e0d2;color:#43566d}
+.partners-page .page .badge.good{background:#e7f6ec;border-color:#bcdfc7;color:#175232}
+.partners-page .page .badge.warn{background:#fbf1de;border-color:#ead4a8;color:#734807}
+.partners-page .page .type-tag.equity{background:#eaf1fd;border-color:#c9dcf8;color:#205476}
+.partners-page .page .type-tag.murabaha{background:#f1eafa;border-color:#dfd2f0;color:#5a3b89}
+.partners-page .page .negative{color:#982f2a!important}
+.partners-page .page .positive{color:#16613a!important}
+.partners-page .page .partners-kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0}
+.partners-page .page .partners-kpis .stat{padding:9px 11px}
+.partners-page .page .partners-kpis .stat b{font-size:20px;margin:3px 0 0;line-height:1.3;font-variant-numeric:tabular-nums}
+.partners-page .page .partners-kpis .stat small{font-weight:850;font-size:11px}
+.partners-page .page .partners-kpis .stat-profit{background:#071a30;color:#fff;border-color:#071a30;order:-1}
+.partners-page .page .partners-kpis .stat-profit small{color:#eadcc0}
+.partners-page .page .partners-kpis .stat-profit b{color:#fff}
+.partners-page .page .table-wrap{border-color:#e7e0d2;max-width:100%}
+.partners-page .page .table-wrap :is(th,td){background:#fff;color:#20374e;border-bottom:1px solid #efe9dc;padding:7px 8px;font-size:11.5px;vertical-align:middle}
+.partners-page .page .table-wrap th{background:#f7f4ed;color:#42566c}
+.partners-page .page .table-wrap td:first-child{text-align:start}
+.partners-page .partners-nav{display:flex;flex-wrap:wrap;gap:5px;background:#fff;border:1px solid #e7e0d2;border-radius:11px;padding:5px}
+.partners-page .partners-nav button{border:0;border-radius:7px}
+.partners-page .partners-nav button:first-child,.partners-page .page .tab.active{background:#fbf1de;color:#754b0b}
+.partners-page .partners-overview{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start;gap:10px}
+.partners-page .partners-overview .statement-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:8px}
+.partners-page #statementCards .module-card{padding:9px 10px;background:#faf7ef;box-shadow:none}
+.partners-page #statementCards .module-card h3{font-size:13px}
+.partners-page .partner-bridge{margin:0}
+.partners-page .partner-bridge div,.partners-page .page .metric{display:flex;justify-content:space-between;align-items:baseline;gap:7px;padding:4px 0;border-bottom:1px solid #efe9dc;font-size:12px}
+.partners-page .partner-bridge dt{font-weight:750;color:#4e6073}
+.partners-page .partner-bridge dd{margin:0;font-weight:900;text-align:end;white-space:nowrap}
+.partners-page .partner-bridge .equity-current{background:#f6efdf;padding-inline:5px}
+.partners-page .partner-bridge .equity-comparison{background:#edf6ed;padding-inline:5px}
+.partners-page .partner-note{margin:8px 0 0;font-size:11px;color:#526377}
+@media(max-width:1023px){body.partners-page .app > .side,body.partners-page .topbar{display:none!important}.partners-page .page{padding:14px 12px 90px}}
+@media(max-width:800px){.partners-page .partners-overview{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.partners-page .page .partners-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.partners-page .page table.cz-cards tr.cz-card{background:#fff;border-color:#e7e0d2}.partners-page .page table.cz-cards tr.cz-card>td{background:#faf7ef;color:#20374e}.partners-page .page table.cz-cards tr.cz-card>td::before{color:#526377}}
+.partners-page #partnerEquityHost{display:grid;gap:10px}
+.partners-page #partnerEquityHost #secEquity{margin-top:0!important}
+.partners-page #peStats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.partners-page #peStats .stat{padding:8px 10px}
+.partners-page #peStats .stat b{font-size:19px;margin:2px 0}
+@media(max-width:640px){.partners-page #peStats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.partners-page .page .metric b{color:#243d56}
+.partners-page .page .metric b.positive{color:#16613a!important}
+.partners-page .page .metric b.negative{color:#982f2a!important}
+.partners-page #partnersOverview,.partners-page .page .panel{scroll-margin-top:65px}

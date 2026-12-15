@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
-<head><head><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
+<head><link rel="stylesheet" href="sys.css?v=10.15"><script src="shell.js?v=10.15"></script><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
 <meta charset="UTF-8">
 <title>الورشة</title>
 <style>
@@ -46,12 +46,13 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=10.0">
 <script src="mobile.js?v=10.0"></script>
+<link rel="stylesheet" href="assets/workshop-theme.css?v=1">
 </head>
-<body class="workshop-page">
+<body class="workshop-page"><div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="header">
   <div>
-    <h1>🛠️ الورشة</h1>
-    <div class="muted">الصنايعية باليومية وبالساعة، السلف، القبض الأسبوعي، مصروفات الورشة، وإنتاجها — بخزنة ورأس مال مستقلين تمامًا عن حسابات المصنع.</div>
+    <h1>الورشة</h1>
+    <div class="muted">الصنايعية باليومية وبالساعة، السلف، القبض الأسبوعي، ومتابعة إنتاج الورشة ومصروفاتها.</div>
   </div>
   <div class="toolbar">
     <a class="btn" href="index.html">🏠 الرئيسية</a>
@@ -61,6 +62,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
   </div>
 </div>
 
+<nav class="workshop-nav" aria-label="أقسام الورشة"><button type="button" onclick="jumpWorkshop('secWorkers')">الصنايعية</button><button type="button" onclick="jumpWorkshop('secAtt')">الحضور</button><button type="button" onclick="jumpWorkshop('secPay')">السلف والقبض</button><button type="button" onclick="jumpWorkshop('secCost')">المصروفات</button><button type="button" onclick="jumpWorkshop('secProd')">الإنتاج</button><button type="button" onclick="jumpWorkshop('secCash')">خزنة الورشة</button><button type="button" onclick="jumpWorkshop('secStatement')">كشف حساب</button></nav>
 <div class="panel" id="secRange">
   <div class="section-head"><h3>🗓️ الفترة</h3>
     <div class="section-actions">
@@ -86,26 +88,14 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
   <div class="section-body"><div class="grid" id="statsGrid" style="margin-bottom:0"></div></div>
 </div>
 
-<!-- ============ ربح وخسارة الورشة ============ -->
-<div class="panel" id="secPnl">
-  <div class="section-head"><h2>📊 الورشة كسبت ولا خسرت؟</h2>
-    <div class="section-actions"><span class="badge" id="pnlBadge">—</span><button class="tab" onclick="toggleSec('secPnl')">طي / فتح</button></div>
-  </div>
-  <div class="section-body">
-    <div class="note-box">الحساب على الفترة المختارة فوق: <b>إيراد الإنتاج</b> (قيمة الشغلانات اللي استلمتها الورشة) ناقص <b>تكلفة التشغيل</b> (مستحقات الصنايعية + مصروفات الورشة). الأرقام دي بتاعة الورشة لوحدها ومالهاش أي علاقة بأرباح المصنع في صفحة الحسابات.</div>
-    <div class="pnl" id="pnlGrid"></div>
-    <h3 class="mini-title">المصروف راح فين؟</h3>
-    <div id="costBreak"></div>
-  </div>
-</div>
-
 <!-- ============ الصنايعية ============ -->
 <div class="panel" id="secWorkers">
   <div class="section-head"><h2>👷 الصنايعية</h2>
     <div class="section-actions"><span class="badge" id="workersBadge">0</span><button class="tab" onclick="toggleSec('secWorkers')">طي / فتح</button></div>
   </div>
   <div class="section-body">
-    <div id="workerForm" class="hidden">
+    <div id="workerCards"></div>
+    <div id="workerForm" class="hidden"><details id="workerEditor"><summary>إضافة أو تعديل صنايعي</summary>
       <div class="note-box">في صنايعية بتتحاسب <b>باليومية</b> وفي بتتحاسب <b>بالساعة</b> — اختار نظام كل واحد هنا، والسيستم هيحسب مستحقه بالطريقة الصح. في الحالتين القبض بيفضل آخر الأسبوع من قسم «السلف والقبض».</div>
       <div class="form-grid">
         <input type="hidden" id="wId">
@@ -127,12 +117,25 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
         <button class="filled" onclick="saveWorker()">💾 حفظ</button>
         <button onclick="resetWorker()">مسح</button>
       </div>
-    </div>
-    <div class="cards-grid" id="workerCards"></div>
+    </details></div>
+
   </div>
 </div>
 
 <!-- ============ تسجيل الشغل ============ -->
+<!-- ============ ربح وخسارة الورشة ============ -->
+<div class="panel" id="secPnl">
+  <div class="section-head"><h2>📊 الورشة كسبت ولا خسرت؟</h2>
+    <div class="section-actions"><span class="badge" id="pnlBadge">—</span><button class="tab" onclick="toggleSec('secPnl')">طي / فتح</button></div>
+  </div>
+  <div class="section-body">
+    <div class="note-box">الحساب على الفترة المختارة فوق: <b>إيراد الإنتاج</b> (قيمة الشغلانات اللي استلمتها الورشة) ناقص <b>تكلفة التشغيل</b> (مستحقات الصنايعية + مصروفات الورشة). الأرقام دي بتاعة الورشة لوحدها ومالهاش أي علاقة بأرباح المصنع في صفحة الحسابات.</div>
+    <div class="pnl" id="pnlGrid"></div>
+    <h3 class="mini-title">المصروف راح فين؟</h3>
+    <div id="costBreak"></div>
+  </div>
+</div>
+
 <div class="panel" id="secAtt">
   <div class="section-head"><h2>📋 تسجيل شغل اليوم</h2>
     <div class="section-actions"><button class="tab" onclick="toggleSec('secAtt')">طي / فتح</button></div>
@@ -318,8 +321,9 @@ const money=v=>(Number(v)||0).toLocaleString('en-US',{minimumFractionDigits:0,ma
 const $=id=>document.getElementById(id);
 const today=()=>new Date().toISOString().slice(0,10);
 const NEW_TYPE='__new__';
+function jumpWorkshop(id){const node=$(id);if(node.classList.contains('collapsed')) toggleSec(id);node.scrollIntoView({behavior:'smooth',block:'start'});}
 function toggleSec(id){const el=$(id);el.classList.toggle('collapsed');try{localStorage.setItem('ws_'+id,el.classList.contains('collapsed')?'1':'0');}catch(e){}}
-function restoreSecs(){const ALL=['secRange','secStats','secPnl','secWorkers','secAtt','secPay','secCost','secProd','secCash','secStatement'];const OPEN_BY_DEFAULT=['secPnl'];ALL.forEach(id=>{const el=$(id);if(!el)return;let saved=null;try{saved=localStorage.getItem('ws_'+id);}catch(e){}const collapsed=(saved===null||saved===undefined)?(OPEN_BY_DEFAULT.indexOf(id)<0):(saved==='1');el.classList.toggle('collapsed',collapsed);});}function expandAllSecs(open){const ALL=['secRange','secStats','secPnl','secWorkers','secAtt','secPay','secCost','secProd','secCash','secStatement'];ALL.forEach(id=>{const el=$(id);if(!el)return;el.classList.toggle('collapsed',!open);try{localStorage.setItem('ws_'+id,open?'0':'1');}catch(e){}});}
+function restoreSecs(){const ALL=['secRange','secStats','secPnl','secWorkers','secAtt','secPay','secCost','secProd','secCash','secStatement'];const OPEN_BY_DEFAULT=['secStats','secWorkers','secPnl'];ALL.forEach(id=>{const el=$(id);if(!el)return;let saved=null;try{saved=localStorage.getItem('ws_'+id);}catch(e){}const collapsed=(saved===null||saved===undefined)?(OPEN_BY_DEFAULT.indexOf(id)<0):(saved==='1');el.classList.toggle('collapsed',collapsed);});}function expandAllSecs(open){const ALL=['secRange','secStats','secPnl','secWorkers','secAtt','secPay','secCost','secProd','secCash','secStatement'];ALL.forEach(id=>{const el=$(id);if(!el)return;el.classList.toggle('collapsed',!open);try{localStorage.setItem('ws_'+id,open?'0':'1');}catch(e){}});}
 function qs(){const f=$('fFrom').value,t=$('fTo').value;const p=[];if(f)p.push('from='+f);if(t)p.push('to='+t);return p.length?'?'+p.join('&'):'';}
 function quickRange(kind){const n=new Date();let f='',t=today();
   if(kind==='week'){const d=new Date(n);d.setDate(d.getDate()-6);f=d.toISOString().slice(0,10);}
@@ -335,7 +339,7 @@ function renderStats(){const t=D.totals||{};
     statCard('رصيد الورشة داخل السيولة',money(bal)+' ج',bal<0?'عجز — الورشة صرفت أكتر من اللي دخلها':'رأس مال داخل '+money(t.capital_in), bal<0?'negative':'positive'),
     statCard('صافي ربح الورشة',money(t.net_profit)+' ج','إيراد '+money(t.revenue)+' − تشغيل '+money(t.operating_cost), Number(t.net_profit)>=0?'positive':'negative'),
     statCard('إنتاج الفترة',money(t.production_qty)+' شنطة',(t.production_jobs||0)+' شغلانة بقيمة '+money(t.revenue)+' ج'),
-    statCard('مستحق للصنايعية',money(t.workers_due),'اللي لسه ليهم عندك'),
+    statCard('مستحق للصنايعية',money(t.workers_due),'إجمالي الأرصدة الموجبة فقط'),
     statCard('مستحق الفترة',money(t.earned),money(t.period_days)+' يوم + '+money(t.period_hours)+' ساعة'),
     statCard('سلف الفترة',money(t.advances),'مدفوعة تحت حساب الشغل'),
     statCard('مقبوض الفترة',money(t.payouts),'قبض الصنايعية'),
@@ -383,21 +387,18 @@ function togglePayFields(){const hourly=$('wPayType').value==='hourly';
   $('wHoursBox').classList.toggle('hidden',!hourly);}
 
 function renderWorkers(){
-  $('workerCards').innerHTML=(D.summary||[]).map(w=>{
+  const workers=D.summary||[];
+  const lines=workers.map(w=>{
     const hourly=w.pay_type==='hourly';
-    return `<div class="card">
-      <h3>${esc(w.name)} ${payPill(w.pay_type)} ${w.is_active?'':'<span class="pill">موقوف</span>'}</h3>
-      <div class="muted">${esc(w.job_title||'-')} · ${hourly?('سعر الساعة '+money(w.hourly_rate)+' ج'):('يومية '+money(w.daily_wage)+' ج')} ${w.phone?'· '+esc(w.phone):''}</div>
-      <div class="metric"><span>${hourly?'ساعات الفترة':'أيام الفترة'}</span><b>${money(hourly?w.period_hours:w.period_days)}</b></div>
-      <div class="metric"><span>مستحق الفترة</span><b>${money(w.period_earned)}</b></div>
-      <div class="metric"><span>سلف الفترة</span><b>${money(w.period_advances)}</b></div>
-      <div class="metric"><span>مقبوض الفترة</span><b>${money(w.period_paid)}</b></div>
-      <div class="metric"><span>الرصيد الكلي</span><b class="${Number(w.balance)>=0?'positive':'negative'}">${money(w.balance)}</b></div>
-      ${D.can.manage?`<div class="actions" style="margin-top:10px">
-        <button onclick='editWorker(${JSON.stringify(w.id)})'>✏️ تعديل</button>
-        <button class="danger" onclick='delWorker(${JSON.stringify(w.id)})'>🗑️ حذف</button>
-      </div>`:''}
-    </div>`;}).join('')||'<div class="muted">لسه مفيش صنايعية. ضيف أول واحد من الفورم فوق.</div>';
+    const rate=hourly?w.hourly_rate:w.daily_wage;
+    const time=hourly?w.period_hours:w.period_days;
+    return `<tr><td><b>${esc(w.name)}</b>${w.phone?`<small class="worker-phone"><bdi>${esc(w.phone)}</bdi></small>`:''}${w.is_active?'':'<span class="pill">موقوف</span>'}</td>
+      <td>${esc(w.job_title||'—')}</td><td>${payPill(w.pay_type)}</td><td>${money(rate)} ج</td><td>${money(time)} ${hourly?'ساعة':'يوم'}</td>
+      <td><b>${money(w.period_earned)}</b></td><td>${money(w.period_advances)}</td><td>${money(w.period_paid)}</td>
+      <td><b class="${Number(w.balance)>=0?'positive':'negative'}"><bdi dir="ltr">${money(w.balance)}</bdi></b>${Number(w.balance)<0?'<small class="worker-overpaid">مدفوع له زيادة</small>':''}</td>
+      ${D.can.manage?`<td class="actions"><button onclick="editWorker(${Number(w.id)})">تعديل</button><button class="danger" onclick="delWorker(${Number(w.id)})">حذف</button></td>`:''}</tr>`;
+  }).join('');
+  $('workerCards').innerHTML=workers.length?`<div class="table-wrap"><table id="workerTable"><thead><tr><th>الصنايعي</th><th>الشغلانة</th><th>النظام</th><th>الأجر</th><th>الفترة</th><th>مستحق الفترة</th><th>سلف الفترة</th><th>مقبوض الفترة</th><th>الرصيد الكلي</th>${D.can.manage?'<th>تحكم</th>':''}</tr></thead><tbody>${lines}</tbody></table></div><p class="muted" style="margin:5px 0 8px">${workers.length} صنايعي في القائمة. الرصيد الكلي من كل الفترات، حتى لو فلترت الجدول.</p>`:'<div class="muted">لسه مفيش صنايعية.</div>';
   const opts=(D.workers||[]).filter(w=>Number(w.is_active||1)===1).map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
   ['aWorker','pWorker','sWorker'].forEach(id=>{const el=$(id);const cur=el.value;el.innerHTML=opts;if(cur)el.value=cur;});}
 
@@ -576,7 +577,7 @@ function editWorker(id){const w=(D.workers||[]).find(x=>x.id===id);if(!w)return;
   $('wPayType').value=(w.pay_type==='hourly')?'hourly':'daily'; togglePayFields();
   $('wWage').value=w.daily_wage||0;$('wRate').value=w.hourly_rate||0;$('wHours').value=w.default_hours||8;
   $('wPhone').value=w.phone||'';$('wStart').value=w.start_date||today();$('wActive').value=String(Number(w.is_active||1));$('wNotes').value=w.notes||'';
-  window.scrollTo({top:$('secWorkers').offsetTop-20,behavior:'smooth'});}
+  $('workerEditor').open=true;$('workerForm').scrollIntoView({block:'center',behavior:'smooth'});}
 async function saveWorker(){ try{
   await jpost('/save-workshop-worker',{id:Number($('wId').value)||0,name:$('wName').value,job_title:$('wJob').value,
     pay_type:$('wPayType').value,
@@ -699,7 +700,7 @@ async function loadStatement(){
 function printStatement(){ const b=$('statementBox').innerHTML; if(!b) return alert('اختار صنايعي الأول');
   const w=window.open('','_blank'); w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>كشف حساب</title>
   <style>body{font-family:Tahoma;padding:24px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:7px;text-align:center}
-  .note-box{border:1px solid #999;padding:12px;margin-bottom:14px;line-height:1.9}</style></head><body>${b}</body></html>`);
+  .note-box{border:1px solid #999;padding:12px;margin-bottom:14px;line-height:1.9}</style></head><body>${b}</main></div></div></body></html>`);
   w.document.close(); w.print(); }
 
 /* ===================== التحميل ===================== */

@@ -15264,7 +15264,7 @@ app.get('/accounts-summary', authRequired, requirePerm('perm_view_accounts'), as
       if (req.query.from) { expenseWhere += ` AND expense_date>=?`; params.push(req.query.from); }
       if (req.query.to) { expenseWhere += ` AND expense_date<=?`; params.push(req.query.to); }
       const exp = await getAsync(`SELECT COALESCE(SUM(amount),0) totalExpenses FROM expenses` + expenseWhere, params);
-      return res.json({ totalSales: 0, totalCosts: 0, totalExpenses: num(exp.totalExpenses), fixedAssetPurchases: 0, actualProfitBeforeAssets: 0, totalProfit: 0, actualProfit: 0, expectedProfit: 0, totalProfitWithExpected: 0, expectedProfitOrdersCount: 0, expectedProfitItemsCount: 0, expectedProfitSales: 0, expectedProfitCosts: 0, totalRemaining: 0, totalPurchases: 0, totalPurchasesRemaining: 0 });
+      return res.json({ totalSales: 0, totalSalesCosts: 0, totalCosts: 0, totalExpenses: num(exp.totalExpenses), fixedAssetPurchases: 0, actualProfitBeforeAssets: 0, totalProfit: 0, actualProfit: 0, expectedProfit: 0, totalProfitWithExpected: 0, expectedProfitOrdersCount: 0, expectedProfitItemsCount: 0, expectedProfitSales: 0, expectedProfitCosts: 0, totalRemaining: 0, totalPurchases: 0, totalPurchasesRemaining: 0 });
     }
     const from = String(req.query.from || '').trim();
     const to = String(req.query.to || '').trim();
@@ -15321,6 +15321,7 @@ app.get('/accounts-summary', authRequired, requirePerm('perm_view_accounts'), as
     const expectedProfit = roundMoney(num(expectedProfitSummary?.totalExpectedProfit));
     const payload = {
       totalSales: num(sales.totalSales),
+      totalSalesCosts: num(sales.totalCosts),
       totalCosts: num(costs.totalCosts) + num(productionCosts?.totalCosts),
       totalExpenses: num(exp.totalExpenses),
       fixedAssetPurchases,
@@ -15342,6 +15343,7 @@ app.get('/accounts-summary', authRequired, requirePerm('perm_view_accounts'), as
     if (failures.length) console.error('accounts-summary partial failures:', failures);
     if (!canViewFinancialTotals(req.user)) {
       payload.totalSales = 0;
+      payload.totalSalesCosts = 0;
       payload.totalCosts = 0;
       payload.totalExpenses = 0;
       payload.fixedAssetPurchases = 0;
