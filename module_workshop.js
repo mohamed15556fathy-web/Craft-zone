@@ -59,6 +59,7 @@ function register(ctx) {
     app, runAsync, getAsync, allAsync, addColumnIfMissing,
     authRequired, requirePerm, requireAnyPerm,
     num, roundMoney, recordAudit, hasPerm, getCachedSetting,
+    attachDisplayNoForRows,
   } = ctx;
 
   const actorName = (req) => String(req?.user?.full_name || req?.user?.username || 'system');
@@ -364,6 +365,8 @@ function register(ctx) {
       const costs = await allAsync(`SELECT * FROM workshop_costs${wD} ORDER BY date(cost_date) DESC, id DESC LIMIT 700`, pD);
       const pP = []; const wP = periodWhere('prod_date', from, to, pP).replace(/^ AND/, ' WHERE');
       const production = await allAsync(`SELECT * FROM workshop_production${wP} ORDER BY date(prod_date) DESC, id DESC LIMIT 500`, pP);
+      // نفس رقم العرض بتاع صفحة الأوردرات، علشان الورشة متعرضش الـID الخام
+      await attachDisplayNoForRows(production, 'order_id');
       const pF = []; const wF = periodWhere('entry_date', from, to, pF).replace(/^ AND/, ' WHERE');
       const cashLog = await allAsync(`SELECT * FROM workshop_cash_ledger${wF} ORDER BY date(entry_date) DESC, id DESC LIMIT 500`, pF);
 
@@ -808,6 +811,7 @@ function register(ctx) {
                 COALESCE(o.orderDate,'') orderDate, COALESCE(o.qty,0) qty,
                 COALESCE(o.product_type,'') product_type, COALESCE(o.status,'') status
          FROM orders o${where} ORDER BY o.id DESC LIMIT 300`, params);
+      await attachDisplayNoForRows(rows, 'id');
       res.json({ orders: rows });
     } catch (e) { res.json({ orders: [], error: e.message }); }
   });

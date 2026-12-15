@@ -5928,6 +5928,31 @@ async function enrichRowsWithOrderDisplay(rows = [], orderIdKey = 'order_id') {
   return rows;
 }
 
+/* نفس رقم العرض اللي صفحة الأوردرات بتعرضه، لكن لقائمة صفوف كلها في مرة
+   واحدة (استعلام واحد بدل استعلام لكل صف). الأوردر المجمّع بياخد رقم واحد. */
+async function attachDisplayNoForRows(rows = [], idKey = 'id', outKey = 'order_display_no') {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.some(r => num(r?.[idKey]))) return list;
+  const all = await allAsync(`SELECT id, group_code FROM orders ORDER BY id ASC`);
+  const groupFirst = new Map();
+  const keyOfId = new Map();
+  for (const r of all) {
+    const code = String(r.group_code || '').trim();
+    const key = code ? `g:${code}` : `s:${num(r.id)}`;
+    if (!groupFirst.has(key)) groupFirst.set(key, num(r.id));
+    keyOfId.set(num(r.id), key);
+  }
+  const displayByKey = new Map([...groupFirst.entries()].sort((a, b) => a[1] - b[1]).map(([key], idx) => [key, idx + 1]));
+  for (const row of list) {
+    const id = num(row?.[idKey]);
+    if (!id) continue;
+    const key = keyOfId.get(id);
+    const no = key ? num(displayByKey.get(key)) : 0;
+    row[outKey] = no || id;
+  }
+  return list;
+}
+
 function sortInventoryHistoryByOrder(rows = []) {
   return (rows || []).sort((a, b) => {
     const ao = num(a?.order_display_no) || 0;
@@ -12929,6 +12954,8 @@ app.get('/customer-statement/:id', authRequired, requirePerm('perm_customers'), 
     const orders = await allAsync(`SELECT * FROM orders WHERE customer_id=? ORDER BY id DESC`, [customer.id]);
     const payments = await allAsync(`SELECT p.*, o.total_price, o.status FROM order_payments p LEFT JOIN orders o ON o.id=p.order_id WHERE p.customer_id=? ORDER BY p.payment_date DESC, p.id DESC`, [customer.id]);
     const summary = await getAsync(`SELECT COALESCE(SUM(total_price),0) totalSales, COALESCE(SUM(paid_amount),0) totalPaid, COALESCE(SUM(remaining_amount),0) totalRemaining FROM orders WHERE customer_id=?`, [customer.id]);
+    await attachDisplayNoForRows(orders, 'id');
+    await attachDisplayNoForRows(payments, 'order_id');
     res.json({ customer, summary, orders, payments });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -14863,6 +14890,7 @@ app.post('/save-financial-partner', authRequired, requirePerm('perm_manage_finan
         await runAsync(`UPDATE partner_settlements SET partner_name=? WHERE partner_name=?`, [name, normalizePartnerName(old.name)]);
         await rebuildPartnerFundBalances();
       }
+      if (!isActive) await rebalanceSoleEquityPartner(req);
       await recordAudit({ req, action: 'update-financial-partner', entity_type: 'financial_partner', entity_id: id, details: `تعديل شريك: ${name}` });
     } else {
       if (duplicate) {
@@ -14880,6 +14908,20 @@ app.post('/save-financial-partner', authRequired, requirePerm('perm_manage_finan
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+/* شريك أساسي واحد بس في السيستم = نسبته ١٠٠٪. الحذف (أو الإيقاف) كان بيسيب
+   النسبة القديمة زي ما هي، فلو كان فيه شريكين ٥٠/٥٠ واتشال واحد، الباقي
+   يفضل ٥٠٪ ونص الربح يضيع من التوزيع. الدالة دي بتظبط الحالة دي أوتوماتيك. */
+async function rebalanceSoleEquityPartner(req = null) {
+  const rows = await allAsync(`SELECT id, name, share_percent FROM financial_partners WHERE COALESCE(is_active,1)=1 AND COALESCE(partner_type,'equity') <> 'murabaha'`);
+  if (rows.length !== 1) return null;
+  const only = rows[0];
+  if (Math.abs(num(only.share_percent) - 100) < 0.01) return null;
+  const before = num(only.share_percent);
+  await runAsync(`UPDATE financial_partners SET share_percent=100 WHERE id=?`, [only.id]);
+  await recordAudit({ req, action: 'rebalance-financial-partner-share', entity_type: 'financial_partner', entity_id: only.id, details: `شريك واحد في السيستم: نسبة ${only.name} من ${before}% لـ100%` });
+  return { id: only.id, name: only.name, from: before, to: 100 };
+}
+
 app.delete('/delete-financial-partner/:id', authRequired, requirePerm('perm_manage_financial_partners'), async (req, res) => {
   try {
     const id = num(req.params.id);
@@ -14888,6 +14930,7 @@ app.delete('/delete-financial-partner/:id', authRequired, requirePerm('perm_mana
     await runAsync(`DELETE FROM financial_partners WHERE id=?`, [id]);
     await loadTrackedPartners();
     await recordAudit({ req, action: 'delete-financial-partner', entity_type: 'financial_partner', entity_id: id, details: `حذف شريك نهائيًا من القائمة: ${row.name || ''}`.trim() });
+    await rebalanceSoleEquityPartner(req);
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -17357,7 +17400,7 @@ app.get('/reports-dashboard', authRequired, requirePerm('perm_view_reports'), as
       topCustomers, topSizes, monthlySales,
       printedReturnedLosses: await enrichRowsWithOrderDisplay(printedReturnedLosses || [], 'id'),
       lowStock: { paper: lowPaper, bags: lowBags, handles: lowHandles },
-      lateOrders,
+      lateOrders: await attachDisplayNoForRows(lateOrders || [], 'id'),
       topSuppliers
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -18180,6 +18223,7 @@ app.get('/debts-summary', authRequired, requirePerm('perm_view_debts'), async (r
 app.get('/receivables', authRequired, requirePerm('perm_view_debts'), async (req, res) => {
   try {
     const rows = await allAsync(`SELECT id,custName,custPhone,custAddress,orderDate,status,total_price,paid_amount,remaining_amount,paymentType,priority,notes FROM orders WHERE COALESCE(remaining_amount,0) > 0 AND TRIM(COALESCE(status,'')) != 'مرتجع' ORDER BY COALESCE(orderDate,'') DESC, id DESC`);
+    await attachDisplayNoForRows(rows, 'id');
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -19220,6 +19264,7 @@ try {
     app, runAsync, getAsync, allAsync, addColumnIfMissing,
     authRequired, requirePerm, requireAnyPerm,
     num, roundMoney, recordAudit, hasPerm, getCachedSetting,
+    attachDisplayNoForRows,
   };
   CZ_MODULES.traders = require('./module_traders_finance.js').register(moduleContext);
   CZ_MODULES.partners = require('./module_partners_equity.js').register(moduleContext);

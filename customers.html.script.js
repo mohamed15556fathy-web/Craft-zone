@@ -139,8 +139,8 @@ async function openStatement(id){
     <div class="chip">عدد الأوردرات: ${d.orders.length}</div>
     ${Number(d.customer.is_vip || 0) === 1 ? '<div class="chip">⭐ عميل Vip</div>' : ''}
   `;
-  ordersBox.innerHTML = d.orders.length ? d.orders.map(o => `<div style="padding:10px;border-bottom:1px solid #334155"><b>أوردر #${o.id}</b> - ${esc(o.status || '')}<br><small>${esc(o.orderDate || '')} | ${o.l}×${o.w}×${o.g} | كمية ${o.qty || 0}</small><br><small>البيع ${money(o.total_price)} | المدفوع ${money(o.paid_amount)} | المتبقي ${money(o.remaining_amount)}</small></div>`).join('') : 'لا توجد أوردرات';
-  paymentsBox.innerHTML = d.payments.length ? d.payments.map(p => `<div style="padding:10px;border-bottom:1px solid #334155"><b>${money(p.amount)}</b> - ${esc(p.method || 'نقدي')}<br><small>${esc(p.payment_date || '')} | أوردر #${p.order_id || ''}</small><br><small>${esc(p.note || '-')}</small></div>`).join('') : 'لا توجد دفعات';
+  ordersBox.innerHTML = d.orders.length ? d.orders.map(o => `<div style="padding:10px;border-bottom:1px solid #334155"><b>أوردر #${o.order_display_no || o.id}</b> - ${esc(o.status || '')}<br><small>${esc(o.orderDate || '')} | ${o.l}×${o.w}×${o.g} | كمية ${o.qty || 0}</small><br><small>البيع ${money(o.total_price)} | المدفوع ${money(o.paid_amount)} | المتبقي ${money(o.remaining_amount)}</small></div>`).join('') : 'لا توجد أوردرات';
+  paymentsBox.innerHTML = d.payments.length ? d.payments.map(p => `<div style="padding:10px;border-bottom:1px solid #334155"><b>${money(p.amount)}</b> - ${esc(p.method || 'نقدي')}<br><small>${esc(p.payment_date || '')} | أوردر #${p.order_display_no || p.order_id || ''}</small><br><small>${esc(p.note || '-')}</small></div>`).join('') : 'لا توجد دفعات';
   statementModal.style.display = 'block';
 }
 

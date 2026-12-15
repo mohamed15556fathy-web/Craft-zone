@@ -2154,6 +2154,12 @@ function labelTrackingNumber(order){
 function invoiceNumber(order){
   return order?.is_group ? String(order.group_code || `GROUP-${order?.id||''}`) : `INV-${order?.id||''}`;
 }
+/* رقم الأوردر اللي صفحة الأوردرات بتعرضه (بيتحسب على المجموعات اللي لسه موجودة).
+   بيتطبع جنب رقم الفاتورة الخام علشان الاتنين يبانوا على الورقة. */
+function orderDisplayNo(order){
+  const n = Number(order?.order_display_no || order?.display_order_no || 0);
+  return n || Number(order?.id || 0);
+}
 function invoiceStatusText(order){
   const items = orderItems(order);
   const statuses = [...new Set(items.map(item=>normalizedStatusText(item.status)))];
@@ -2266,7 +2272,7 @@ function renderInvoiceCard(order, printedAt=''){
           <div class="sub-brand">فاتورة أوردر / Order Invoice</div>
         </div>
         <div class="invoice-meta">
-          <div><span>رقم الفاتورة</span><b>${esc(invoiceNumber(order))}</b></div>
+          <div><span>رقم الأوردر · رقم الفاتورة</span><b>#${esc(orderDisplayNo(order))}</b><b style="display:block;color:#0f766e">${esc(invoiceNumber(order))}</b></div>
           <div><span>تاريخ الطباعة</span><b>${esc(printedAt)}</b></div>
           <div><span>الحالة</span><b>${esc(invoiceStatusText(order))}</b></div>
         </div>

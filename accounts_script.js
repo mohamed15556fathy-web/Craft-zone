@@ -289,7 +289,7 @@ async function showDetails(type) {
       ["التاريخ", "الأوردر", "العميل", "المدفوع", "المتبقي", "الحالة"],
       rows.map((r) => [
         r.sale_date || "",
-        `#${r.order_id || ""}`,
+        `#${r.order_display_no || r.order_id || ""}`,
         esc(r.customer_name || "-"),
         money(r.paid_amount),
         money(r.remaining_amount),

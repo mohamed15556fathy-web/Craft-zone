@@ -553,7 +553,7 @@ function renderTables(){
 
   $('prodBody').innerHTML=rowsHtml(D.production||[],p=>`<tr>
     <td>${esc(p.prod_date)}</td><td style="text-align:start"><b>${esc(p.job_name)}</b>${p.note?`<br><small class="muted">${esc(p.note)}</small>`:''}</td>
-    <td>${p.order_ref?`<span class="pill">#${esc(p.order_ref)}</span>${p.customer_name?`<br><small class="muted">${esc(p.customer_name)}</small>`:''}`:'—'}</td>
+    <td>${(p.order_id||p.order_ref)?`<span class="pill">#${esc(p.order_display_no||p.order_ref||p.order_id)}</span>${p.customer_name?`<br><small class="muted">${esc(p.customer_name)}</small>`:''}`:'—'}</td>
     <td><b>${money(p.qty)}</b></td><td>${money(p.unit_price)}</td><td><b>${money(p.total_amount)}</b></td>
     <td>${money(p.cost_amount)}</td><td><b class="${Number(p.profit_amount)>=0?'positive':'negative'}">${money(p.profit_amount)}</b></td>
     <td><span class="pill">${esc(p.status||'')}</span></td>
@@ -655,12 +655,12 @@ function editProduction(id){const p=(D.production||[]).find(x=>x.id===id);if(!p)
   $('prCost').value=p.cost_amount||'';$('prProfit').value=p.profit_amount||'';
   $('prStatus').value=p.status||'تحت التنفيذ';$('prCollected').checked=Number(p.collected)===1;$('prNote').value=p.note||'';
   if(p.order_id){ if(![...$('prOrder').options].some(o=>o.value===String(p.order_id)))
-      $('prOrder').insertAdjacentHTML('beforeend',`<option value="${p.order_id}">#${esc(p.order_ref||p.order_id)} — ${esc(p.customer_name||'')}</option>`);
+      $('prOrder').insertAdjacentHTML('beforeend',`<option value="${p.order_id}">#${esc(p.order_display_no||p.order_ref||p.order_id)} — ${esc(p.customer_name||'')}</option>`);
     $('prOrder').value=String(p.order_id); } else $('prOrder').value='';
   window.scrollTo({top:$('secProd').offsetTop-20,behavior:'smooth'});}
-function orderLabel(o){return `#${o.store_ref||o.id} — ${o.custName||'بدون اسم'} · ${o.qty||0} ${o.product_type||'قطعة'} · ${o.orderDate||''}`;}
+function orderLabel(o){return `#${o.order_display_no||o.id} — ${o.custName||'بدون اسم'} · ${o.qty||0} ${o.product_type||'قطعة'} · ${o.orderDate||''}`;}
 function filterOrders(){const q=($('prOrderSearch').value||'').trim().toLowerCase();
-  const list=q?ORDERS.filter(o=>String(o.id).includes(q)||String(o.store_ref||'').toLowerCase().includes(q)||String(o.custName||'').toLowerCase().includes(q)):ORDERS;
+  const list=q?ORDERS.filter(o=>String(o.id).includes(q)||String(o.order_display_no||'').includes(q)||String(o.store_ref||'').toLowerCase().includes(q)||String(o.custName||'').toLowerCase().includes(q)):ORDERS;
   const cur=$('prOrder').value;
   $('prOrder').innerHTML='<option value="">— من غير أوردر —</option>'+list.slice(0,200).map(o=>`<option value="${o.id}">${esc(orderLabel(o))}</option>`).join('');
   if(cur&&[...$('prOrder').options].some(o=>o.value===cur))$('prOrder').value=cur;}
