@@ -206,3 +206,36 @@ html[data-theme="dark"] .add-order-page .urgent-btn.active{background:#93291f}
 /* ---------- narrow-desktop shell (v10.17) ---------- */
 html[data-theme="dark"] .cz-burger{background:#152943;border-color:var(--line);color:var(--ink)}
 html[data-theme="dark"] .cz-side-bd{background:rgba(2,8,16,.6)}
+
+/* ---------- form controls: native selects, options and dropdown lists (v10.18.6) ----------
+   A native <select> paints each option with its own background, so a light option
+   background plus the theme's light text made the open list look empty (the status
+   dropdown on the orders page was the worst case: white on white). These rules set
+   both halves of the contrast, and they carry !important so a light-mode page rule
+   cannot win the cascade once the theme is dark. */
+html[data-theme="dark"] select{color-scheme:dark;background-color:#16283c!important;color:var(--ink)!important;border-color:#2c4a68!important}
+html[data-theme="dark"] select option,
+html[data-theme="dark"] select optgroup{background-color:#16283c!important;color:var(--ink)!important}
+html[data-theme="dark"] select option:checked{background-color:#1d3550!important;color:#ffffff!important}
+html[data-theme="dark"] select option:disabled{color:#8296ab!important}
+
+/* pages whose light design keeps white fields need the same treatment once dark */
+html[data-theme="dark"] .orders-page .modal-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html[data-theme="dark"] .orders-page .modal-content select,
+html[data-theme="dark"] .orders-page .modal-content textarea,
+html[data-theme="dark"] .orders-page .panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html[data-theme="dark"] .orders-page .panel select,
+html[data-theme="dark"] .orders-page .panel textarea{background-color:#16283c!important;color:var(--ink)!important;border-color:#2c4a68!important}
+html[data-theme="dark"] .orders-page .modal-content input::placeholder,
+html[data-theme="dark"] .orders-page .panel input::placeholder{color:var(--muted)}
+html[data-theme="dark"] .orders-page .direction-step{background:#12233a!important;border-color:var(--line)!important}
+
+/* the status filter is a custom dropdown, not a native select */
+html[data-theme="dark"] .orders-page .status-filter-trigger{background:#16283c!important;color:var(--ink)!important;border-color:#2c4a68!important}
+html[data-theme="dark"] .orders-page .status-filter-trigger:hover,
+html[data-theme="dark"] .orders-page .status-multiselect.open .status-filter-trigger{background:#1d3550!important;border-color:rgba(103,212,232,.65)!important}
+html[data-theme="dark"] .orders-page .status-filter-action{background:#16283c!important;color:#9fe6f2!important;border-color:#2c4a68!important}
+html[data-theme="dark"] .orders-page .status-filter-action:hover{background:#1d3550!important;border-color:rgba(103,212,232,.65)!important}
+html[data-theme="dark"] .orders-page .status-filter-option:hover{background:#1d3550!important}
+html[data-theme="dark"] .orders-page .status-filter-count{color:#9fe6f2!important}
+html[data-theme="dark"] .orders-page .status-filter-chevron{color:#93a8bd!important}
