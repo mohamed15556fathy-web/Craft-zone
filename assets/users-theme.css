@@ -97,3 +97,14 @@ html[data-theme="dark"] body.users-page .slider:before{background:#c9a9a5}
 html[data-theme="dark"] body.users-page input:checked + .slider{background:#1f8f4c;border-color:#1f8f4c}
 html[data-theme="dark"] body.users-page input:checked + .slider:before{background:#fff}
 html[data-theme="dark"] body.users-page .table-wrap{border-color:var(--line)}
+
+/* "المتاح له": a short summary, full list on hover or on expand */
+body.users-page .access-cell{white-space:nowrap;max-width:220px}
+body.users-page details.access summary{cursor:pointer;font-weight:800;color:var(--ink2);font-size:12px;list-style:none;display:inline-flex;align-items:center;gap:6px}
+body.users-page details.access summary::-webkit-details-marker{display:none}
+body.users-page details.access summary:after{content:"▾";font-size:10px;color:var(--muted)}
+body.users-page details.access[open] summary:after{content:"▴"}
+body.users-page details.access summary:hover{color:var(--gold2)}
+body.users-page .access-list{margin-top:8px;white-space:normal;max-width:520px;text-align:start;font-size:12px;line-height:1.9;color:var(--muted);font-weight:600}
+html[data-theme="dark"] body.users-page details.access summary{color:var(--ink2)}
+html[data-theme="dark"] body.users-page details.access summary:hover{color:var(--gold)}

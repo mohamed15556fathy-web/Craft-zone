@@ -20,8 +20,9 @@ button,a.btn{background:#22d3ee;color:#06202a;text-decoration:none;border:none;f
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=9.9">
 <script src="mobile.js?v=9.9"></script>
-</head>
-<body>
+<link rel="stylesheet" href="sys.css?v=10.15"><script src="assets/theme-boot.js"></script><link rel="stylesheet" href="assets/debts-theme.css?v=1"><link rel="stylesheet" href="assets/dark-theme.css?v=1"></head>
+<body class="debts-page">
+<div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="wrap">
   <div class="header">
     <div>
@@ -114,6 +115,7 @@ button,a.btn{background:#22d3ee;color:#06202a;text-decoration:none;border:none;f
 
 <div id="payModal" class="modal"><div class="box"><h3 id="payModalTitle">💵 تسجيل دفعة</h3><input id="pay_target_type" type="hidden"><input id="pay_target_id" type="hidden"><div class="form-grid"><div><label>المبلغ</label><input id="pay_amount" type="number"></div><div><label>التاريخ</label><input id="pay_date" type="date"></div><div class="span2"><label>ملاحظات</label><textarea id="pay_note" rows="2"></textarea></div></div><div class="actions" style="margin-top:14px"><button class="mini" onclick="savePayment()">حفظ</button><button class="secondary mini" onclick="closePayModal()">إغلاق</button></div><div style="margin-top:18px"><h4>سجل الدفعات</h4><div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>الملاحظة</th><th>بواسطة</th></tr></thead><tbody id="paymentsBody"></tbody></table></div></div></div></div>
 
+</main></div></div>
 <script>
 const token=localStorage.getItem('token');
 const user=JSON.parse(localStorage.getItem('user')||'null');
@@ -147,5 +149,5 @@ function closePayModal(){ payModal.style.display='none'; }
 async function savePayment(){ const type=pay_target_type.value; const id=pay_target_id.value; const url = type==='debt' ? '/pay-debt/'+id : '/pay-manual-receivable/'+id; await authFetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:pay_amount.value,payment_date:pay_date.value,note:pay_note.value})}); closePayModal(); reloadAll(); }
 reloadAll().catch(e=>alert(e.message||'حدث خطأ'));
 </script>
-<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script></body>
+<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script><script src="shell.js?v=10.15"></script></body>
 </html>

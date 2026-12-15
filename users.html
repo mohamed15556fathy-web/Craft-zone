@@ -235,6 +235,10 @@ function roleTitle(key){return roles[key]?.title || key || '-';}
 function activeTag(v){return Number(v)?'<span class="tag ok">نشط</span>':'<span class="tag stop">موقوف</span>';}
 function currentAccessNames(perms){return permKeys.filter(k=>Number(perms[k]||0)).map(k=>permMeta[k].title);}
 function accessList(u){const list=currentAccessNames(u);return list.length?list.join(' - '):'بدون صلاحيات';}
+function accessTotal(){if(!window.__accessTotal){const all={};permKeys.forEach(k=>all[k]=1);window.__accessTotal=currentAccessNames(all).length||0;}return window.__accessTotal;}
+function accessCell(u){const list=currentAccessNames(u);const total=accessTotal();const full=list.length?list.join(' · '):'بدون صلاحيات';
+  const summary=!list.length?'بدون صلاحيات':(total&&list.length>=total)?'كل الصلاحيات':`${list.length} من ${total||list.length}`;
+  return `<details class="access"><summary title="${full.replace(/"/g,'&quot;')}">${summary}</summary><div class="access-list">${full}</div></details>`;}
 function isPresetMatch(role, perms){const preset=roles[role]?.perms||{};return permKeys.every(k=>Number(perms[k]||0)===Number(preset[k]||0));}
 function clonePreset(role){return JSON.parse(JSON.stringify(roles[role].perms));}
 function permGroupLabel(key){
@@ -313,7 +317,7 @@ async function deleteUser(id){ const target=usersData.find(x=>x.id===id); if(!ta
 function renderUsersTable(){
   const q=(searchInput.value||'').trim().toLowerCase();
   const rows=usersData.filter(u=>!q || String(u.full_name||'').toLowerCase().includes(q) || String(u.username||'').toLowerCase().includes(q) || String(u.phone||'').includes(q) || String(u.email||'').toLowerCase().includes(q));
-  usersBody.innerHTML = rows.length ? rows.map(u=>`<tr><td>${u.full_name||''}</td><td>${u.username||''}${u.phone?`<br><small style="color:#93c5fd" dir="ltr">${u.phone}</small>`:''}${u.email?`<br><small style="color:#93c5fd" dir="ltr">${u.email}</small>`:''}</td><td><span class="tag role">${roleTitle(u.role)}</span></td><td>${activeTag(u.is_active)}</td><td style="white-space:normal;max-width:360px">${accessList(u)}</td><td><div class="actions"><button class="btn-info" onclick='editUser(${JSON.stringify(u).replace(/'/g,"&#39;")})'>تعديل</button>${u.username!=='admin'?`<button class="btn-danger" onclick='deleteUser(${u.id})'>حذف</button>`:''}</div></td></tr>`).join('') : '<tr><td colspan="6" class="empty">لا يوجد مستخدمون</td></tr>';
+  usersBody.innerHTML = rows.length ? rows.map(u=>`<tr><td>${u.full_name||''}</td><td>${u.username||''}${u.phone?`<br><small style="color:#93c5fd" dir="ltr">${u.phone}</small>`:''}${u.email?`<br><small style="color:#93c5fd" dir="ltr">${u.email}</small>`:''}</td><td><span class="tag role">${roleTitle(u.role)}</span></td><td>${activeTag(u.is_active)}</td><td class="access-cell">${accessCell(u)}</td><td><div class="actions"><button class="btn-info" onclick='editUser(${JSON.stringify(u).replace(/'/g,"&#39;")})'>تعديل</button>${u.username!=='admin'?`<button class="btn-danger" onclick='deleteUser(${u.id})'>حذف</button>`:''}</div></td></tr>`).join('') : '<tr><td colspan="6" class="empty">لا يوجد مستخدمون</td></tr>';
   statUsers.innerText=usersData.length;
   statActive.innerText=usersData.filter(u=>Number(u.is_active)).length;
   statInactive.innerText=usersData.filter(u=>!Number(u.is_active)).length;

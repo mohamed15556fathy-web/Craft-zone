@@ -1,0 +1,70 @@
+/* Craft Zone — debts page skin (light tokens + dark block). */
+
+body.debts-page{background:var(--cream);color:var(--ink);padding:0;font-family:Cairo,system-ui,sans-serif;font-size:13.5px;line-height:1.55}
+body.debts-page .wrap{max-width:none;margin:0}
+body.debts-page .header{background:transparent;border:0;padding:0;margin:0 0 16px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+body.debts-page .header h2{margin:0;font-size:21px;font-weight:900;color:var(--ink)}
+body.debts-page .muted,
+body.debts-page .sub{color:var(--muted);font-size:12.5px}
+body.debts-page h3{font-size:14px;font-weight:900;color:var(--ink)}
+body.debts-page h4{font-size:13px;font-weight:900;color:var(--ink)}
+
+body.debts-page .grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:4px}
+body.debts-page .stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:14px 16px}
+body.debts-page .stat small{color:var(--muted);font-weight:700;font-size:11.5px}
+body.debts-page .stat span{font-size:23px;font-weight:900;color:var(--ink);margin-top:4px;font-variant-numeric:tabular-nums}
+body.debts-page .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:16px 18px;margin-top:14px}
+body.debts-page .panel > .line:first-child,
+body.debts-page .panel > h3:first-child{padding-bottom:10px;border-bottom:1px solid var(--line2);border-inline-start:3px solid var(--gold);padding-inline-start:10px;margin-bottom:12px}
+
+/* buttons: one gold primary */
+body.debts-page button,
+body.debts-page a.btn{width:auto;background:var(--gold);border:1px solid var(--gold);color:#2a1d07;border-radius:11px;padding:9px 13px;font-weight:800;font-size:12.5px;font-family:inherit;cursor:pointer;transition:.14s;text-decoration:none}
+body.debts-page button:hover,
+body.debts-page a.btn:hover{filter:brightness(.95)}
+body.debts-page button.secondary,
+body.debts-page a.btn.secondary{background:var(--panel)!important;color:var(--ink2)!important;border:1px solid var(--line)!important}
+body.debts-page button.secondary:hover{color:var(--ink)!important;border-color:var(--gold)!important}
+body.debts-page button.red{background:var(--redsoft)!important;color:var(--red)!important;border:1px solid rgba(200,67,58,.3)!important}
+body.debts-page button.mini,
+body.debts-page a.btn.mini{padding:6px 10px;font-size:11.5px}
+body.debts-page .actions button{min-width:96px}
+
+/* fields */
+body.debts-page label{display:block;color:var(--ink2);margin-bottom:5px;font-weight:800;font-size:12px}
+body.debts-page input,
+body.debts-page select,
+body.debts-page textarea{background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:9px 12px;font:inherit;font-size:13px;font-family:inherit}
+body.debts-page input:focus,
+body.debts-page select:focus,
+body.debts-page textarea:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 3px rgba(213,154,56,.16)}
+
+/* tables */
+body.debts-page .table-wrap{border:1px solid var(--line);border-radius:12px;overflow:auto;margin-top:10px}
+body.debts-page th{background:#faf7f1;color:var(--ink2);font-size:11.5px;font-weight:900;border-bottom:1px solid var(--line);padding:9px 10px}
+body.debts-page td{border-bottom:1px solid var(--line2);color:var(--ink);padding:9px 10px}
+body.debts-page tbody tr:hover td{background:#faf8f3}
+body.debts-page .late{color:var(--red);font-weight:800}
+body.debts-page .ok{color:var(--green);font-weight:800}
+body.debts-page .badge{background:var(--cream);border:1px solid var(--line);color:var(--ink2);font-weight:800;font-size:11.5px}
+body.debts-page .modal{background:rgba(8,20,34,.55)}
+body.debts-page .modal .box{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+
+/* ---------- dark ---------- */
+html[data-theme="dark"] body.debts-page{background:var(--cream);color:var(--ink)}
+html[data-theme="dark"] body.debts-page .panel,
+html[data-theme="dark"] body.debts-page .stat{background:var(--panel);border-color:var(--line)}
+html[data-theme="dark"] body.debts-page .modal .box{background:var(--panel);border-color:var(--line)}
+html[data-theme="dark"] body.debts-page th{background:#122336;color:#c8d7e5;border-bottom-color:#1b2e42}
+html[data-theme="dark"] body.debts-page td{border-bottom-color:#1b2e42}
+html[data-theme="dark"] body.debts-page tbody tr:hover td{background:#152943}
+html[data-theme="dark"] body.debts-page input,
+html[data-theme="dark"] body.debts-page select,
+html[data-theme="dark"] body.debts-page textarea{background:#0d1c2e;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] body.debts-page button.secondary,
+html[data-theme="dark"] body.debts-page a.btn.secondary{background:#152943!important;color:var(--ink)!important;border-color:var(--line)!important}
+html[data-theme="dark"] body.debts-page button.red{background:rgba(226,105,95,.16)!important;color:#f0a9a2!important;border-color:rgba(226,105,95,.45)!important}
+html[data-theme="dark"] body.debts-page .badge{background:#152943;border-color:var(--line);color:var(--ink2)}
+html[data-theme="dark"] body.debts-page .late{color:#f0a9a2}
+html[data-theme="dark"] body.debts-page .ok{color:#8fe0ad}
+html[data-theme="dark"] body.debts-page .table-wrap{border-color:var(--line)}
