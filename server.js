@@ -4264,11 +4264,29 @@ async function runProfessionalHealthSnapshot({ createdBy = 'system' } = {}) {
   return checks;
 }
 
+// ترحيل خفيف بيشتغل في كل تشغيل (حتى مع Fast Start): عمود مزامنة العملاء
+// وفهارس القوايم. كله idempotent، فمش بيتغيّر أي بيانات.
+async function ensureOrdersPerformanceSchema() {
+  try {
+    await addColumnIfMissing('orders', 'customer_sync_key', "TEXT DEFAULT ''");
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_order_date ON orders(orderDate)`);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_status_date ON orders(status, orderDate)`);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_group_code ON orders(group_code)`);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_customer_id ON orders(customer_id)`);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_cust_name ON orders(custName)`);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_cust_phone ON orders(custPhone)`);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_created_by ON orders(created_by)`);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_remaining ON orders(remaining_amount)`);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_order_files_order_id ON order_files(order_id)`);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_customers_phone_normalized ON customers(phone_normalized)`);
+  } catch (e) { console.warn('orders performance schema skipped:', e.message); }
+}
 async function ensureSchema({ force = false } = {}) {
   const forceMigration = force || String(process.env.FORCE_SCHEMA_MIGRATION || '').trim() === '1';
   if (!forceMigration && await hasCurrentDatabaseSchemaVersion()) {
     // app_settings موجودة حتمًا لأن العلامة لا تكتب إلا بعد نجاح الترحيل الكامل.
     await refreshAppSettingsCache();
+    await ensureOrdersPerformanceSchema();
     return { mode: 'fast', version: DATABASE_SCHEMA_VERSION };
   }
   await runAsync(`CREATE TABLE IF NOT EXISTS users (
@@ -4364,7 +4382,20 @@ async function ensureSchema({ force = false } = {}) {
     // يتحذف؛ العمود ده بيخلينا نكتشف الفرق ونصلّح ترقيم الموقع فورًا.
     ['store_synced_display_no', 'INTEGER DEFAULT -1']
   ]) await addColumnIfMissing('orders', name, def);
+  // بصمة بيانات العميل لكل أوردر: بتخلي مزامنة العملاء تلمس الأوردرات الجديدة أو
+  // المتغيّرة بس بدل ما تعمل SELECT + UPDATE لكل أوردر في كل طلب.
+  await addColumnIfMissing('orders', 'customer_sync_key', "TEXT DEFAULT ''");
   await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_store_ref ON orders(store_ref)`);
+  // فهارس القوايم والفلاتر: الترقيم والفلترة على السيرفر بيدوروا على الأوردرات
+  // بالتاريخ والحالة والعميل، ومن غيرهم كل صفحة بتعمل مسح كامل للجدول.
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_order_date ON orders(orderDate)`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_status_date ON orders(status, orderDate)`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_group_code ON orders(group_code)`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_customer_id ON orders(customer_id)`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_cust_name ON orders(custName)`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_cust_phone ON orders(custPhone)`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_created_by ON orders(created_by)`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_orders_remaining ON orders(remaining_amount)`);
   await runAsync(`CREATE TABLE IF NOT EXISTS store_sync_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     direction TEXT DEFAULT 'pull',
@@ -4803,6 +4834,7 @@ async function ensureSchema({ force = false } = {}) {
     filepath TEXT,
     mimetype TEXT
   )`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_order_files_order_id ON order_files(order_id)`);
 
   await runAsync(`CREATE TABLE IF NOT EXISTS expenses (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5388,7 +5420,7 @@ async function ensureSchema({ force = false } = {}) {
   await runAsync(`UPDATE users SET role='super_admin' WHERE username='admin'`);
   const plainUsers = await allAsync(`SELECT id,password FROM users WHERE password IS NOT NULL AND password!=''`);
   for (const row of plainUsers) if (!isPasswordHashed(row.password)) await runAsync(`UPDATE users SET password=? WHERE id=?`, [hashPassword(row.password), row.id]);
-  await syncAllCustomersFromOrders();
+  await syncAllCustomersFromOrders({ force: true });
   try { await normalizeAllWholeGroupFinancialStorage('system'); } catch (e) { console.warn('normalize group financials skipped:', e.message); }
   await normalizeReturnedOrderBalances('system');
   await syncAllOpeningOrderPayments();
@@ -5397,6 +5429,7 @@ async function ensureSchema({ force = false } = {}) {
   await syncAllCashAdjustmentCashLedgers('system');
   await reconcilePaperPurchaseDerivedFields('system');
   await syncAllOrderCostSnapshots('system');
+  await ensureOrdersPerformanceSchema();
   await markCurrentDatabaseSchemaVersion();
   return { mode: 'migrated', version: DATABASE_SCHEMA_VERSION };
 }
@@ -5433,6 +5466,14 @@ async function ensureCustomerRecord(payload = {}) {
   const ins = await runAsync(`INSERT INTO customers (name,phone,phone_normalized,address,governorate,zone,email,notes,updated_at) VALUES (?,?,?,?,?,?,?,?,?)`, values);
   return await getAsync(`SELECT * FROM customers WHERE id=?`, [ins.lastID]);
 }
+// بصمة بيانات العميل في الأوردر. لو البصمة زي ما هي، الأوردر مش محتاج مزامنة،
+// فمزامنة العملاء بقت بتلمس الجديد والمتغيّر بس بدل كل الأوردرات في كل طلب.
+const CUSTOMER_SYNC_KEY_SQL = `(TRIM(COALESCE(custName,''))||'|'||TRIM(COALESCE(custPhone,''))||'|'||TRIM(COALESCE(custAddress,''))||'|'||TRIM(COALESCE(bosta_city_code,''))||'|'||TRIM(COALESCE(bosta_zone,''))||'|'||TRIM(COALESCE(bosta_receiver_email,'')))`;
+function customerSyncKey(order = {}) {
+  return [order.custName, order.custPhone, order.custAddress, order.bosta_city_code, order.bosta_zone, order.bosta_receiver_email]
+    .map(value => String(value == null ? '' : value).trim())
+    .join('|');
+}
 async function syncCustomerForOrder(orderId) {
   const order = await getAsync(`SELECT * FROM orders WHERE id=?`, [num(orderId)]);
   if (!order) return null;
@@ -5445,15 +5486,44 @@ async function syncCustomerForOrder(orderId) {
     email: order.bosta_receiver_email
   });
   if (!customer) return null;
-  await runAsync(`UPDATE orders SET customer_id=? WHERE id=?`, [customer.id, order.id]);
-  await runAsync(`UPDATE customers SET last_order_date=?, last_order_id=?, updated_at=? WHERE id=?`, [order.orderDate || today(), order.id, today(), customer.id]);
+  await runAsync(`UPDATE orders SET customer_id=?, customer_sync_key=? WHERE id=?`, [customer.id, customerSyncKey(order), order.id]);
+  const lastOrderId = num(customer.last_order_id);
+  const orderDate = String(order.orderDate || '').trim() || today();
+  // مش بنكتب على العميل غير لما الأوردر ده يبقى الأحدث، عشان المزامنة الجزئية
+  // ما ترجّعش تاريخ آخر أوردر لورا.
+  const isLatest = !lastOrderId || num(order.id) >= lastOrderId || orderDate >= String(customer.last_order_date || '').trim();
+  if (isLatest) {
+    await runAsync(`UPDATE customers SET last_order_date=?, last_order_id=?, updated_at=? WHERE id=?`, [orderDate, order.id, today(), customer.id]);
+  }
   return customer;
 }
-async function syncAllCustomersFromOrders() {
-  const rows = await allAsync(`SELECT * FROM orders ORDER BY id ASC`);
-  for (const row of rows) {
-    try { await syncCustomerForOrder(row.id); } catch (_) {}
+const CUSTOMER_SYNC_MIN_INTERVAL_MS = 15000;
+let lastCustomerSyncAt = 0;
+let customerSyncInFlight = null;
+async function syncAllCustomersFromOrders(opts = {}) {
+  const force = !!opts.force;
+  if (!force && lastCustomerSyncAt && (Date.now() - lastCustomerSyncAt) < CUSTOMER_SYNC_MIN_INTERVAL_MS) {
+    return { synced: 0, skipped: true };
   }
+  if (customerSyncInFlight) return customerSyncInFlight;
+  customerSyncInFlight = (async () => {
+    const limit = Math.max(1, num(opts.limit, 20000));
+    const rows = await allAsync(
+      `SELECT id FROM orders
+        WHERE COALESCE(customer_id,0)=0
+           OR COALESCE(customer_sync_key,'')=''
+           OR customer_sync_key <> ${CUSTOMER_SYNC_KEY_SQL}
+        ORDER BY id ASC LIMIT ?`,
+      [limit]
+    );
+    for (const row of rows) {
+      try { await syncCustomerForOrder(row.id); } catch (_) {}
+    }
+    lastCustomerSyncAt = Date.now();
+    return { synced: rows.length };
+  })();
+  try { return await customerSyncInFlight; }
+  finally { customerSyncInFlight = null; }
 }
 async function syncAllOpeningOrderPayments() {
   const rows = await allAsync(`SELECT id,paid_amount FROM orders ORDER BY id ASC`);
@@ -6004,39 +6074,184 @@ async function resolveOrderReferenceToId(orderRef = 0) {
   return num(exact?.id) || 0;
 }
 
-async function getOrdersWithFiles(sql, params=[]) {
-  const rows = await allAsync(sql, params);
-  const all = await allAsync(`SELECT id, group_code, item_count FROM orders ORDER BY id ASC`);
-  const groupFirst = new Map();
-  for (const r of all) {
-    const code = String(r.group_code || '').trim();
-    const key = code ? `g:${code}` : `s:${num(r.id)}`;
-    if (!groupFirst.has(key) || num(r.id) < groupFirst.get(key)) groupFirst.set(key, num(r.id));
+// ===== ترقيم وفلترة الأوردرات على السيرفر =====
+// صفحة الأوردرات بقت بتجيب صفحة واحدة بس من السيرفر. الفلترة والترتيب بيتموا في
+// SQL، والصفحة بتتبني على «صفوف العرض»: أصناف نفس المجموعة بتظهر كأوردر واحد.
+const ORDER_PAGE_SIZES = [50, 100, 200];
+const ORDER_DEFAULT_PAGE_SIZE = 50;
+function normalizeOrderPageSize(value) {
+  const size = num(value, ORDER_DEFAULT_PAGE_SIZE);
+  return ORDER_PAGE_SIZES.includes(size) ? size : ORDER_DEFAULT_PAGE_SIZE;
+}
+function orderDisplayKeyExpr(alias = '') {
+  const prefix = alias ? `${alias}.` : '';
+  return `(CASE WHEN TRIM(COALESCE(${prefix}group_code,''))<>'' AND COALESCE(${prefix}item_count,1)>1 THEN 'g:'||TRIM(${prefix}group_code) ELSE 's:'||${prefix}id END)`;
+}
+function orderStatusExpr(alias = 'o') {
+  return `(CASE WHEN TRIM(COALESCE(${alias}.status,'')) IN ('يوجد مشكلة','في مشكلة') THEN 'في مشكله' ELSE COALESCE(NULLIF(TRIM(${alias}.status),''),'أوردر جديد') END)`;
+}
+function orderPriorityExpr(alias = 'o') {
+  return `(CASE WHEN TRIM(COALESCE(${alias}.priority,'')) IN ('عادي','مستعجل','عاجل') THEN TRIM(${alias}.priority) ELSE 'عادي' END)`;
+}
+// نفس حساب مقاس زنكة الأوفست اللي في صفحة الأوردرات، مكتوب في SQL عشان الفلترة
+// بالمقاس تفضل على السيرفر.
+function orderPrintSizeExpr(alias = 'o') {
+  const usesForm = `(COALESCE(${alias}.has_breaking,0)=1 AND COALESCE(${alias}.form_length,0)>0 AND COALESCE(${alias}.form_width,0)>0)`;
+  const cutWidth = `(CASE WHEN ${usesForm} THEN COALESCE(${alias}.form_width,0)+1.5 WHEN TRIM(COALESCE(${alias}.last_cut_layout,'pieceByPiece'))='pieceByPiece' THEN COALESCE(${alias}.w,0)+COALESCE(${alias}.g,0)+2 ELSE COALESCE(${alias}.w,0)*2+COALESCE(${alias}.g,0)*2+2 END)`;
+  const cutLength = `(CASE WHEN ${usesForm} THEN COALESCE(${alias}.form_length,0)+1.5 ELSE COALESCE(${alias}.l,0)+COALESCE(${alias}.g,0)/2.0+2 END)`;
+  const big = `MAX(${cutWidth},${cutLength})`;
+  const small = `MIN(${cutWidth},${cutLength})`;
+  return `(CASE WHEN TRIM(COALESCE(${alias}.printType,''))<>'أوفست' THEN '' WHEN ${big}<=50 AND ${small}<=35 THEN 'quarter' WHEN ${big}<=70 AND ${small}<=50 THEN 'half' WHEN ${big}<=100 AND ${small}<=70 THEN 'full' ELSE 'oversize' END)`;
+}
+function splitQueryList(value) {
+  const raw = Array.isArray(value) ? value : [value];
+  const out = [];
+  for (const item of raw) {
+    String(item == null ? '' : item).split(',').forEach(part => {
+      const text = part.trim();
+      if (text && !out.includes(text)) out.push(text);
+    });
   }
-  const sortedKeys = [...groupFirst.entries()].sort((a,b)=>a[1]-b[1]);
-  const displayByKey = new Map(sortedKeys.map(([key], idx) => [key, idx + 1]));
-  for (const row of rows) {
+  return out;
+}
+function buildOrderFilterSql(query = {}) {
+  const clauses = [];
+  const params = [];
+  let displayNo = 0;
+  const text = value => String(value == null ? '' : value).trim();
+  const nameQuery = text(query.q || query.name).toLowerCase();
+  if (nameQuery) {
+    const parts = [`LOWER(COALESCE(o.custName,'')) LIKE ?`];
+    params.push(`%${nameQuery}%`);
+    const code = nameQuery.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code) {
+      parts.push(`UPPER(REPLACE(REPLACE(REPLACE(COALESCE(o.store_ref,''),'-',''),' ',''),'/','')) LIKE ?`);
+      params.push(`%${code}%`);
+    }
+    if (/^\d+$/.test(nameQuery)) {
+      parts.push(`CAST(o.id AS TEXT)=?`);
+      params.push(nameQuery);
+      displayNo = num(nameQuery);
+    }
+    clauses.push(`(${parts.join(' OR ')})`);
+  }
+  const phone = text(query.phone).replace(/[^0-9]/g, '');
+  if (phone) {
+    clauses.push(`REPLACE(REPLACE(REPLACE(COALESCE(o.custPhone,''),' ',''),'-',''),'+','') LIKE ?`);
+    params.push(`%${phone}%`);
+  }
+  const statuses = splitQueryList(query.statuses);
+  if (statuses.length) {
+    clauses.push(`${orderStatusExpr('o')} IN (${statuses.map(() => '?').join(',')})`);
+    params.push(...statuses);
+  }
+  const payment = text(query.payment);
+  if (payment) { clauses.push(`TRIM(COALESCE(o.paymentType,''))=?`); params.push(payment); }
+  const printType = text(query.printType);
+  if (printType) { clauses.push(`TRIM(COALESCE(o.printType,''))=?`); params.push(printType); }
+  const printSize = text(query.printSize);
+  if (printSize) { clauses.push(`${orderPrintSizeExpr('o')}=?`); params.push(printSize); }
+  const createdBy = text(query.createdBy);
+  if (createdBy) { clauses.push(`TRIM(COALESCE(o.created_by,''))=?`); params.push(createdBy); }
+  const pageName = text(query.pageName);
+  if (pageName === '__none__') clauses.push(`TRIM(COALESCE(o.order_page_name,''))=''`);
+  else if (pageName) { clauses.push(`TRIM(COALESCE(o.order_page_name,''))=?`); params.push(pageName); }
+  const source = text(query.source);
+  if (source === 'ready') clauses.push(`COALESCE(o.useReadyStock,0)=1`);
+  else if (source === 'new') clauses.push(`COALESCE(o.useReadyStock,0)<>1`);
+  const dateFrom = text(query.dateFrom);
+  if (dateFrom) { clauses.push(`COALESCE(o.orderDate,'')>=?`); params.push(dateFrom); }
+  const dateTo = text(query.dateTo);
+  if (dateTo) { clauses.push(`COALESCE(o.orderDate,'')<=?`); params.push(dateTo); }
+  const priority = text(query.priority);
+  if (priority) { clauses.push(`${orderPriorityExpr('o')}=?`); params.push(priority); }
+  if (num(query.activeOnly) === 1) clauses.push(`${orderStatusExpr('o')} NOT IN ('تم التسليم','مرتجع')`);
+  return { where: clauses.join(' AND '), params, displayNo };
+}
+async function orderDisplayMaps() {
+  const rows = await allAsync(`SELECT id, ${orderDisplayKeyExpr('')} AS k FROM orders ORDER BY id ASC`);
+  const firstByKey = new Map();
+  for (const row of rows) if (!firstByKey.has(row.k)) firstByKey.set(row.k, num(row.id));
+  const sorted = [...firstByKey.entries()].sort((a, b) => a[1] - b[1]);
+  const displayByKey = new Map(sorted.map(([key], index) => [key, index + 1]));
+  return { displayByKey, firstByKey };
+}
+async function enrichOrders(rows = [], opts = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return list;
+  const maps = (opts.displayByKey && opts.firstByKey)
+    ? { displayByKey: opts.displayByKey, firstByKey: opts.firstByKey }
+    : await orderDisplayMaps();
+  const ids = list.map(row => num(row.id)).filter(Boolean);
+  // الشنط مرة واحدة بدل استعلام لكل أوردر.
+  let bags = [];
+  try { bags = await allAsync(`SELECT * FROM bags`); } catch (_) { bags = []; }
+  const bagKeyOf = (length, width, gusset, color, handle) => [num(length), num(width), num(gusset), String(color || '').trim(), String(handle || '').trim()].join('|');
+  const bagMap = new Map();
+  for (const bag of bags) {
+    const key = bagKeyOf(bag.length, bag.width, bag.gusset, bag.color, bag.handle);
+    if (!bagMap.has(key)) bagMap.set(key, bag);
+  }
+  const fileRows = ids.length
+    ? await allAsync(`SELECT * FROM order_files WHERE order_id IN (${ids.map(() => '?').join(',')}) ORDER BY id ASC`, ids)
+    : [];
+  const filesByOrder = new Map();
+  for (const file of fileRows) {
+    const orderId = num(file.order_id);
+    if (!filesByOrder.has(orderId)) filesByOrder.set(orderId, []);
+    filesByOrder.get(orderId).push(file);
+  }
+  const customerIds = [...new Set(list.map(row => num(row.customer_id)).filter(Boolean))];
+  const customersById = new Map();
+  if (customerIds.length) {
+    const customerRows = await allAsync(`SELECT id,name,phone,phone_normalized,governorate,zone,email FROM customers WHERE id IN (${customerIds.map(() => '?').join(',')})`, customerIds);
+    for (const customer of customerRows) customersById.set(num(customer.id), customer);
+  }
+  let byPhone = null;
+  let byName = null;
+  if (list.some(row => !num(row.customer_id))) {
+    const allCustomers = await allAsync(`SELECT id,name,phone,phone_normalized,governorate,zone,email FROM customers ORDER BY id DESC`);
+    byPhone = new Map();
+    byName = new Map();
+    for (const customer of allCustomers) {
+      const phoneKey = String(customer.phone_normalized || '').trim() || normalizePhone(String(customer.phone || '').trim());
+      if (phoneKey && !byPhone.has(phoneKey)) byPhone.set(phoneKey, customer);
+      const nameKey = String(customer.name || '').trim();
+      if (nameKey && !byName.has(nameKey)) byName.set(nameKey, customer);
+    }
+  }
+  for (const row of list) {
     row.status = normalizeOrderStatus(row.status || 'أوردر جديد');
     const code = String(row.group_code || '').trim();
-    const key = code ? `g:${code}` : `s:${num(row.id)}`;
-    row.order_display_no = displayByKey.get(key) || 0;
-    row.order_sort_id = groupFirst.get(key) || num(row.id);
+    const key = (code && num(row.item_count, 1) > 1) ? `g:${code}` : `s:${num(row.id)}`;
+    row.order_display_no = num(maps.displayByKey.get(key)) || 0;
+    row.order_sort_id = num(maps.firstByKey.get(key)) || num(row.id);
     row.order_display_label = formatOrderDisplayLabel({ display_no: row.order_display_no, order_id: row.id, custName: row.custName, group_code: code, item_no: row.item_no, item_count: row.item_count });
-    row.files = await getOrderFiles(row.id);
-    const info = await getReadyStockPurchaseTotal(row);
-    row.bag_buy_price = num(info.bag?.buy_price);
-    row.bag_sell_price = num(info.bag?.sell_price);
-    row.ready_stock_purchase_total = num(info.total);
-    row.ready_stock_sale_total = +(num(info.bag?.sell_price) * num(row.qty)).toFixed(2);
+    const rawFiles = filesByOrder.get(num(row.id)) || [];
+    const seenFiles = new Set();
+    row.files = rawFiles.filter(file => {
+      const fileKey = String(file.filepath || file.filename || file.originalname || file.id || '').trim();
+      if (fileKey && seenFiles.has(fileKey)) return false;
+      if (fileKey) seenFiles.add(fileKey);
+      return true;
+    }).map(file => ({ ...file, url: `/protected-file/uploads/${encodeURIComponent(path.basename(file.filepath || file.filename || ''))}` }));
+    const bag = bagMap.get(bagKeyOf(row.l, row.w, row.g, row.color, row.handle));
+    row.bag_buy_price = num(bag?.buy_price);
+    row.bag_sell_price = num(bag?.sell_price);
+    row.ready_stock_purchase_total = +(num(bag?.buy_price) * num(row.qty)).toFixed(2);
+    row.ready_stock_sale_total = +(num(bag?.sell_price) * num(row.qty)).toFixed(2);
     if (num(row.useReadyStock) === 1) {
-      const stockInfo = await getReadyStockAvailability(row);
+      const required = Math.max(0, Math.trunc(num(row.qty)));
+      const deducted = num(row.ready_stock_deducted) === 1;
+      const available = Math.max(0, Math.trunc(num(bag?.total_qty)));
+      const missing = deducted ? 0 : Math.max(0, required - available);
       row.ready_stock_deducted = num(row.ready_stock_deducted);
-      row.ready_stock_available_qty = stockInfo.available;
-      row.ready_stock_required_qty = stockInfo.required;
-      row.ready_stock_missing_qty = stockInfo.missing;
-      row.ready_stock_has_match = stockInfo.has_match ? 1 : 0;
-      row.ready_stock_stock_status = stockInfo.deducted ? 'deducted' : (stockInfo.missing > 0 ? 'missing' : 'available');
-      row.ready_stock_stock_message = stockInfo.deducted ? 'تم سحب الكمية من المخزن' : (stockInfo.missing > 0 ? `ناقص بالمخزن: المطلوب ${stockInfo.required} والمتاح ${stockInfo.available}` : `متاح بالمخزن: ${stockInfo.available}`);
+      row.ready_stock_available_qty = available;
+      row.ready_stock_required_qty = required;
+      row.ready_stock_missing_qty = missing;
+      row.ready_stock_has_match = bag ? 1 : 0;
+      row.ready_stock_stock_status = deducted ? 'deducted' : (missing > 0 ? 'missing' : 'available');
+      row.ready_stock_stock_message = deducted ? 'تم سحب الكمية من المخزن' : (missing > 0 ? `ناقص بالمخزن: المطلوب ${required} والمتاح ${available}` : `متاح بالمخزن: ${available}`);
     } else {
       row.ready_stock_deducted = 0;
       row.ready_stock_available_qty = 0;
@@ -6046,12 +6261,77 @@ async function getOrdersWithFiles(sql, params=[]) {
       row.ready_stock_stock_status = '';
       row.ready_stock_stock_message = '';
     }
-    const customer = num(row.customer_id) ? await getAsync(`SELECT governorate, zone, email FROM customers WHERE id=?`, [num(row.customer_id)]) : await findMatchingCustomerRecord({ name: row.custName, phone: row.custPhone });
+    let customer = customersById.get(num(row.customer_id));
+    if (!customer && byPhone) {
+      customer = byPhone.get(normalizePhone(String(row.custPhone || '').trim())) || byName.get(String(row.custName || '').trim()) || null;
+    }
     row.customer_governorate = String(customer?.governorate || '').trim();
     row.customer_zone = String(customer?.zone || '').trim();
     row.customer_email = String(customer?.email || '').trim();
   }
-  return rows;
+  return list;
+}
+async function getOrdersPageData(query = {}) {
+  const pageSize = normalizeOrderPageSize(query.pageSize);
+  const requestedPage = Math.max(1, num(query.page, 1));
+  const filter = buildOrderFilterSql(query);
+  const itemWhere = filter.where || '1=1';
+  const displayNoOr = filter.displayNo ? ' OR n.display_no = ?' : '';
+  const matchedParams = filter.displayNo ? filter.params.concat([filter.displayNo]) : filter.params.slice();
+  const cte = `WITH keyed AS (
+      SELECT id, ${orderDisplayKeyExpr('')} AS k FROM orders
+    ), grouped AS (
+      SELECT k, MIN(id) AS first_id FROM keyed GROUP BY k
+    ), numbered AS (
+      SELECT k, first_id, ROW_NUMBER() OVER (ORDER BY first_id ASC) AS display_no FROM grouped
+    ), filtered AS (
+      SELECT DISTINCT ${orderDisplayKeyExpr('o')} AS k FROM orders o WHERE ${itemWhere}
+    ), matched AS (
+      SELECT n.k, n.first_id, n.display_no FROM numbered n
+      WHERE n.k IN (SELECT k FROM filtered)${displayNoOr}
+    )`;
+  const countRow = await getAsync(`${cte} SELECT COUNT(*) AS c FROM matched`, matchedParams);
+  const total = num(countRow?.c);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * pageSize;
+  const keys = total
+    ? await allAsync(`${cte} SELECT k, first_id, display_no FROM matched ORDER BY first_id DESC LIMIT ? OFFSET ?`, matchedParams.concat([pageSize, offset]))
+    : [];
+  const displayByKey = new Map(keys.map(row => [row.k, num(row.display_no)]));
+  const firstByKey = new Map(keys.map(row => [row.k, num(row.first_id)]));
+  const keyList = keys.map(row => row.k);
+  const rows = keyList.length
+    ? await allAsync(`SELECT * FROM orders WHERE ${orderDisplayKeyExpr('')} IN (${keyList.map(() => '?').join(',')}) ORDER BY id ASC`, keyList)
+    : [];
+  await enrichOrders(rows, { displayByKey, firstByKey });
+  return {
+    rows,
+    page,
+    pageSize,
+    total,
+    totalPages,
+    ordersOnPage: rows.length,
+    from: total ? offset + 1 : 0,
+    to: total ? offset + keys.length : 0
+  };
+}
+async function getOrderFilterOptions() {
+  const admins = await allAsync(`SELECT DISTINCT TRIM(created_by) AS name FROM orders WHERE TRIM(COALESCE(created_by,''))<>'' ORDER BY name`);
+  const pages = await allAsync(`SELECT DISTINCT TRIM(order_page_name) AS name FROM orders WHERE TRIM(COALESCE(order_page_name,''))<>'' ORDER BY name`);
+  return {
+    createdBy: admins.map(row => String(row.name || '')).filter(Boolean),
+    pageNames: pages.map(row => String(row.name || '')).filter(Boolean)
+  };
+}
+let lastStoreRefBackfillAt = 0;
+async function maybeBackfillStoreRefs() {
+  if (lastStoreRefBackfillAt && (Date.now() - lastStoreRefBackfillAt) < 60000) return;
+  lastStoreRefBackfillAt = Date.now();
+  try { await backfillStoreRefs(); } catch (_) {}
+}
+async function getOrdersWithFiles(sql, params=[]) {
+  return await enrichOrders(await allAsync(sql, params));
 }
 function calcHandFixCost(handle, qty, useReadyStock=0) { return num(useReadyStock) === 1 ? 0 : (handle === 'بيد' ? +((num(qty) / 1000) * getCachedNumberSetting('hand_fix_price_per_1000', 100, 0)).toFixed(2) : 0); }
 async function getMatchingBag(order) {
@@ -11031,8 +11311,10 @@ app.get('/get-orders', authRequired, requirePerm('perm_view_orders'), async (req
   try {
     // Repair any legacy/manual order that still has no customer tracking reference.
     // This removes the old workflow that required a manual "backfill" button.
-    await backfillStoreRefs().catch(() => ({ assigned: 0 }));
-    res.json(await getOrdersWithFiles(`SELECT * FROM orders ORDER BY id ASC`));
+    await maybeBackfillStoreRefs();
+    const data = await getOrdersPageData(req.query || {});
+    if (num(req.query?.withFilters) === 1) data.filters = await getOrderFilterOptions();
+    res.json(data);
   }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -12905,8 +13187,55 @@ app.delete('/delete-order/:id', authRequired, requirePerm('perm_delete_order'), 
 app.get('/customers', authRequired, requirePerm('perm_customers'), async (req, res) => {
   try {
     await syncAllCustomersFromOrders();
-    const rows = await allAsync(`SELECT c.*, COUNT(o.id) AS ordersCount, COALESCE(SUM(CASE WHEN TRIM(COALESCE(o.status,''))='مرتجع' THEN 0 ELSE o.total_price END),0) AS totalSales, COALESCE(SUM(o.paid_amount),0) AS totalPaid, COALESCE(SUM(o.remaining_amount),0) AS totalRemaining, MAX(o.orderDate) AS lastOrderDate FROM customers c LEFT JOIN orders o ON o.customer_id=c.id WHERE c.is_active=1 GROUP BY c.id ORDER BY COALESCE(c.is_vip,0) DESC, COALESCE(MAX(o.id), c.id) DESC`);
-    res.json(rows.map(r => ({ ...r, custName: r.name, custPhone: r.phone, custAddress: r.address })));
+    // الصفحة بتجيب صفحة واحدة من العملاء، والإحصائيات فوق بتيجي مجمّعة من السيرفر.
+    const pageSize = normalizeOrderPageSize(req.query.pageSize);
+    const requestedPage = Math.max(1, num(req.query.page, 1));
+    const search = String(req.query.q || '').trim();
+    const vipOnly = num(req.query.vip) === 1;
+    const where = ['c.is_active=1'];
+    const params = [];
+    if (search) {
+      const like = `%${search.toLowerCase()}%`;
+      const digits = search.replace(/[^0-9]/g, '');
+      where.push(`(LOWER(COALESCE(c.name,'')) LIKE ? OR REPLACE(REPLACE(REPLACE(COALESCE(c.phone,''),' ',''),'-',''),'+','') LIKE ?)`);
+      params.push(like, `%${digits || search}%`);
+    }
+    if (vipOnly) where.push(`COALESCE(c.is_vip,0)=1`);
+    const whereSql = where.join(' AND ');
+    // أي صفحة تانية لسه بتنادي /customers من غير ترقيم بتاخد القايمة القديمة زي ما هي.
+    if (req.query.page == null && req.query.pageSize == null) {
+      const legacyRows = await allAsync(`SELECT c.*, COUNT(o.id) AS ordersCount, COALESCE(SUM(CASE WHEN TRIM(COALESCE(o.status,''))='مرتجع' THEN 0 ELSE o.total_price END),0) AS totalSales, COALESCE(SUM(o.paid_amount),0) AS totalPaid, COALESCE(SUM(o.remaining_amount),0) AS totalRemaining, MAX(o.orderDate) AS lastOrderDate FROM customers c LEFT JOIN orders o ON o.customer_id=c.id WHERE ${whereSql} GROUP BY c.id ORDER BY COALESCE(c.is_vip,0) DESC, COALESCE(MAX(o.id), c.id) DESC`, params);
+      return res.json(legacyRows.map(r => ({ ...r, custName: r.name, custPhone: r.phone, custAddress: r.address })));
+    }
+    const countRow = await getAsync(`SELECT COUNT(*) AS c FROM customers c WHERE ${whereSql}`, params);
+    const total = num(countRow?.c);
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * pageSize;
+    const rows = await allAsync(`SELECT c.*, COUNT(o.id) AS ordersCount, COALESCE(SUM(CASE WHEN TRIM(COALESCE(o.status,''))='مرتجع' THEN 0 ELSE o.total_price END),0) AS totalSales, COALESCE(SUM(o.paid_amount),0) AS totalPaid, COALESCE(SUM(o.remaining_amount),0) AS totalRemaining, MAX(o.orderDate) AS lastOrderDate FROM customers c LEFT JOIN orders o ON o.customer_id=c.id WHERE ${whereSql} GROUP BY c.id ORDER BY COALESCE(c.is_vip,0) DESC, COALESCE(MAX(o.id), c.id) DESC LIMIT ? OFFSET ?`, params.concat([pageSize, offset]));
+    const statsRow = await getAsync(`SELECT
+        (SELECT COUNT(*) FROM customers WHERE is_active=1) AS customersCount,
+        (SELECT COUNT(*) FROM customers WHERE is_active=1 AND COALESCE(is_vip,0)=1) AS vipCount,
+        COALESCE(SUM(CASE WHEN TRIM(COALESCE(o.status,''))='مرتجع' THEN 0 ELSE o.total_price END),0) AS totalSales,
+        COALESCE(SUM(o.paid_amount),0) AS totalPaid,
+        COALESCE(SUM(o.remaining_amount),0) AS totalRemaining
+      FROM customers c LEFT JOIN orders o ON o.customer_id=c.id WHERE c.is_active=1`);
+    res.json({
+      rows: rows.map(r => ({ ...r, custName: r.name, custPhone: r.phone, custAddress: r.address })),
+      page,
+      pageSize,
+      total,
+      totalPages,
+      from: total ? offset + 1 : 0,
+      to: total ? offset + rows.length : 0,
+      stats: {
+        customersCount: num(statsRow?.customersCount),
+        vipCount: num(statsRow?.vipCount),
+        totalSales: num(statsRow?.totalSales),
+        totalPaid: num(statsRow?.totalPaid),
+        totalRemaining: num(statsRow?.totalRemaining)
+      }
+    });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.get('/customers-list', authRequired, async (req, res) => {
@@ -18224,9 +18553,32 @@ app.get('/debts-summary', authRequired, requirePerm('perm_view_debts'), async (r
 });
 app.get('/receivables', authRequired, requirePerm('perm_view_debts'), async (req, res) => {
   try {
-    const rows = await allAsync(`SELECT id,custName,custPhone,custAddress,orderDate,status,total_price,paid_amount,remaining_amount,paymentType,priority,notes FROM orders WHERE COALESCE(remaining_amount,0) > 0 AND TRIM(COALESCE(status,'')) != 'مرتجع' ORDER BY COALESCE(orderDate,'') DESC, id DESC`);
+    const pageSize = normalizeOrderPageSize(req.query.pageSize);
+    const requestedPage = Math.max(1, num(req.query.page, 1));
+    const search = String(req.query.q || '').trim();
+    const where = [`COALESCE(remaining_amount,0) > 0`, `TRIM(COALESCE(status,'')) != 'مرتجع'`];
+    const params = [];
+    if (search) {
+      const like = `%${search.toLowerCase()}%`;
+      const digits = search.replace(/[^0-9]/g, '');
+      where.push(`(LOWER(COALESCE(custName,'')) LIKE ? OR REPLACE(REPLACE(REPLACE(COALESCE(custPhone,''),' ',''),'-',''),'+','') LIKE ?)`);
+      params.push(like, `%${digits || search}%`);
+    }
+    const whereSql = where.join(' AND ');
+    // شاشة الحسابات بتجيب المستحقات كلها مرة واحدة، فمن غير باراميتر ترقيم بنرجع القايمة القديمة.
+    if (req.query.page == null && req.query.pageSize == null) {
+      const legacyRows = await allAsync(`SELECT id,custName,custPhone,custAddress,orderDate,status,total_price,paid_amount,remaining_amount,paymentType,priority,notes FROM orders WHERE ${whereSql} ORDER BY COALESCE(orderDate,'') DESC, id DESC`, params);
+      await attachDisplayNoForRows(legacyRows, 'id');
+      return res.json(legacyRows);
+    }
+    const countRow = await getAsync(`SELECT COUNT(*) AS c FROM orders WHERE ${whereSql}`, params);
+    const total = num(countRow?.c);
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * pageSize;
+    const rows = await allAsync(`SELECT id,custName,custPhone,custAddress,orderDate,status,total_price,paid_amount,remaining_amount,paymentType,priority,notes FROM orders WHERE ${whereSql} ORDER BY COALESCE(orderDate,'') DESC, id DESC LIMIT ? OFFSET ?`, params.concat([pageSize, offset]));
     await attachDisplayNoForRows(rows, 'id');
-    res.json(rows);
+    res.json({ rows, page, pageSize, total, totalPages, from: total ? offset + 1 : 0, to: total ? offset + rows.length : 0 });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.get('/receivables-summary', authRequired, requirePerm('perm_view_debts'), async (req, res) => {
@@ -19246,6 +19598,12 @@ function runPostListenStartupMaintenance() {
   scheduleStartupTask('backfillStoreRefs', 3000, async () => {
     const result = await backfillStoreRefs();
     if (result.assigned) console.log(`[store-sync] تم ترقيم ${result.assigned} أوردر قديم برقم تعريفي موحد`);
+  });
+  // مزامنة العملاء من الأوردرات بتشتغل في الخلفية بعد الإقلاع، عشان أول ما حد
+  // يفتح صفحة العملاء ما يستناش المزامنة الأولى (بقت incremental بعد كده).
+  scheduleStartupTask('syncCustomersAfterBoot', 6000, async () => {
+    const result = await syncAllCustomersFromOrders({ force: true });
+    if (result?.synced) console.log(`[customers] مزامنة ${result.synced} أوردر مع العملاء`);
   });
   scheduleStartupTask('runAutomaticBackupIfNeeded', 60000, () => runAutomaticBackupIfNeeded());
   startStoreSyncWorker();

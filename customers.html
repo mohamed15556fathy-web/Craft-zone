@@ -19,6 +19,16 @@ label{display:block;margin-bottom:6px;color:#cbd5e1;font-size:13px}input,textare
 textarea{min-height:90px;resize:vertical}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.stat{padding:14px}.stat small{color:var(--muted);display:block}.stat b{display:block;font-size:26px;margin-top:6px}
 table{width:100%;border-collapse:collapse}.table-wrap{overflow:auto}.list-table th,.list-table td{padding:12px;border-bottom:1px solid var(--border);text-align:center;vertical-align:top}.list-table th{background:#020617;color:var(--cyan);position:sticky;top:0}
 .muted{color:var(--muted)}.actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.modal{display:none;position:fixed;inset:0;background:rgba(2,6,23,.78);padding:18px;overflow:auto;z-index:1000}.modal-content{max-width:1000px;margin:30px auto;padding:20px}.history{max-height:360px;overflow:auto;background:#020617;border:1px solid var(--border);border-radius:14px;padding:12px;line-height:1.8}.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{background:#0b1220;border:1px solid var(--border);padding:8px 10px;border-radius:999px;font-size:13px}.search{min-width:280px}.vip-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(251,191,36,.12);color:#fde68a;border:1px solid rgba(251,191,36,.3);font-size:12px;font-weight:800;margin-bottom:6px}.vip-check{display:flex;align-items:center;gap:10px;background:#0b1220;border:1px solid var(--border);padding:10px 12px;border-radius:12px}.vip-check input{width:auto}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 2px 2px}
+.pager .pager-info{color:#64748b;font-size:14px;font-weight:700}.pager .pager-info b{color:#0f2233}
+.pager .pager-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pager .pager-btn{width:auto;min-width:38px;padding:8px 12px;border-radius:10px;border:1px solid #e3ded3;background:#fff;color:#0f2233;font-weight:800;cursor:pointer;font-family:inherit}
+.pager .pager-btn:hover:not(:disabled):not(.active){border-color:#0e7490;color:#0e7490}
+.pager .pager-btn.active{background:#0e7490;color:#fff;border-color:#0e7490}
+.pager .pager-btn:disabled{opacity:.45;cursor:not-allowed}
+.pager .pager-gap{color:#64748b;font-weight:800;padding:0 4px}
+.pager .pager-size{display:flex;align-items:center;gap:8px;color:#64748b;font-size:13px;font-weight:700}
+.pager .pager-size select{width:auto;padding:8px 10px;border-radius:10px;border:1px solid #e3ded3;background:#fff;color:#0f2233;font-weight:800}
 @media(max-width:980px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:640px){.stats{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.search{min-width:0;width:100%}}
 </style>
@@ -37,7 +47,7 @@ table{width:100%;border-collapse:collapse}.table-wrap{overflow:auto}.list-table 
       <div class="muted" style="margin-top:6px">عميل مستقل + كشف حساب + أوردرات + دفعات</div>
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <input id="q" class="search" placeholder="بحث بالاسم أو التليفون" oninput="render()">
+      <input id="q" class="search" placeholder="بحث بالاسم أو التليفون" oninput="filterCustomers()">
       <button id="vipFilterBtn" class="btn gold" onclick="toggleVipFilter()">⭐ Vip</button>
       <a href="index.html" class="btn dark">🏠 الرئيسية</a>
     </div>
@@ -88,6 +98,7 @@ table{width:100%;border-collapse:collapse}.table-wrap{overflow:auto}.list-table 
           <tbody id="body"></tbody>
         </table>
       </div>
+      <div class="pager" id="customersPager"></div>
     </div>
   </div>
 </div>
@@ -118,6 +129,14 @@ if(user.username!=='admin'&&user.role!=='super_admin' && !Number(user.perm_custo
 
 let data = [];
 let vipOnly = false;
+let customersPage = { page: 1, pageSize: 50, total: 0, totalPages: 1, from: 0, to: 0 };
+let customersStats = null;
+let customersFetchSeq = 0;
+let customersFilterTimer = null;
+function customersPageSize(){
+  const saved = Number(localStorage.getItem('cz_customers_page_size') || 0);
+  return [50,100,200].includes(saved) ? saved : 50;
+}
 
 function authFetch(url, opts = {}) {
   opts.headers = Object.assign({}, opts.headers || {}, { Authorization: 'Bearer ' + token });
@@ -136,10 +155,12 @@ function money(v){ return Number(v || 0).toLocaleString('en-US', { maximumFracti
 function esc(s){ return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
 function stats(){
-  sCustomers.innerText = data.length;
-  sVipCustomers.innerText = data.filter(r => Number(r.is_vip || 0) === 1).length;
-  sSales.innerText = money(data.reduce((s, r) => s + Number(r.totalSales || 0), 0));
-  sRemaining.innerText = money(data.reduce((s, r) => s + Number(r.totalRemaining || 0), 0));
+  // الأرقام فوق بتتحسب على كل العملاء من السيرفر، مش على الصفحة الظاهرة بس.
+  const s = customersStats || {};
+  sCustomers.innerText = Number(s.customersCount || 0).toLocaleString('en-US');
+  sVipCustomers.innerText = Number(s.vipCount || 0).toLocaleString('en-US');
+  sSales.innerText = money(s.totalSales);
+  sRemaining.innerText = money(s.totalRemaining);
 }
 
 function resetForm(){
@@ -206,16 +227,11 @@ function toggleVipFilter(){
   vipFilterBtn.innerText = vipOnly ? '⭐ Vip فقط' : '⭐ Vip';
   vipFilterBtn.classList.toggle('dark', !vipOnly);
   vipFilterBtn.classList.toggle('gold', true);
-  render();
+  loadCustomers(1);
 }
 
 function render(){
-  const s = (q.value || '').trim().toLowerCase();
-  const rows = data.filter(c => {
-    const matchSearch = String(c.custName || c.name || '').toLowerCase().includes(s) || String(c.custPhone || c.phone || '').toLowerCase().includes(s);
-    const matchVip = !vipOnly || Number(c.is_vip || 0) === 1;
-    return matchSearch && matchVip;
-  });
+  const rows = data;
   body.innerHTML = rows.length ? rows.map(c => `
     <tr>
       <td>
@@ -237,6 +253,39 @@ function render(){
     </tr>
   `).join('') : '<tr><td colspan="6">لا يوجد عملاء</td></tr>';
   stats();
+  renderCustomersPager();
+}
+function customersPagerNumbers(current,total){
+  const wanted = new Set([1, total, current-1, current, current+1]);
+  const pages = [...wanted].filter(n => n >= 1 && n <= total).sort((a,b) => a-b);
+  const out = [];
+  pages.forEach((n,i) => { if(i && n - pages[i-1] > 1) out.push('...'); out.push(n); });
+  return out;
+}
+function renderCustomersPager(){
+  const box = document.getElementById('customersPager');
+  if(!box) return;
+  const { page, totalPages, total, from, to } = customersPage;
+  const numbers = customersPagerNumbers(page, totalPages);
+  box.innerHTML = `
+    <div class="pager-info">عرض <b>${from||0}</b>–<b>${to||0}</b> من <b>${total||0}</b></div>
+    <div class="pager-controls">
+      <button class="pager-btn" type="button" onclick="goToCustomersPage(${page-1})" ${page<=1?'disabled':''}>‹ السابق</button>
+      ${numbers.map(n => n === '...' ? '<span class="pager-gap">…</span>' : `<button class="pager-btn${n===page?' active':''}" type="button" onclick="goToCustomersPage(${n})">${n}</button>`).join('')}
+      <button class="pager-btn" type="button" onclick="goToCustomersPage(${page+1})" ${page>=totalPages?'disabled':''}>التالي ›</button>
+    </div>
+    <div class="pager-size"><span>عدد الصفحة</span><select onchange="changeCustomersPageSize(this.value)">${[50,100,200].map(size => `<option value="${size}"${size===customersPage.pageSize?' selected':''}>${size}</option>`).join('')}</select></div>`;
+}
+function goToCustomersPage(page){
+  const target = Number(page);
+  if(!Number.isFinite(target) || target < 1 || target > customersPage.totalPages || target === customersPage.page) return;
+  loadCustomers(target);
+}
+function changeCustomersPageSize(size){
+  const value = Number(size);
+  if(![50,100,200].includes(value)) return;
+  localStorage.setItem('cz_customers_page_size', String(value));
+  loadCustomers(1);
 }
 
 function selectCustomer(id){ const row = data.find(x => Number(x.id) === Number(id)); if(row) fillForm(row); }
@@ -257,8 +306,32 @@ async function openStatement(id){
 }
 
 function closeStatement(){ statementModal.style.display = 'none'; }
-async function loadCustomers(){ data = await authFetch('/customers'); render(); }
+async function loadCustomers(page = customersPage.page || 1){
+  const seq = ++customersFetchSeq;
+  const params = new URLSearchParams();
+  params.set('page', String(page));
+  params.set('pageSize', String(customersPageSize()));
+  const search = String(q.value || '').trim();
+  if(search) params.set('q', search);
+  if(vipOnly) params.set('vip','1');
+  let payload;
+  try { payload = await authFetch('/customers?' + params.toString()); }
+  catch(e){ alert(e.message || 'تعذّر تحميل العملاء'); return; }
+  if(seq !== customersFetchSeq) return;
+  data = payload.rows || [];
+  customersPage = { page: payload.page || 1, pageSize: payload.pageSize || customersPageSize(), total: payload.total || 0, totalPages: payload.totalPages || 1, from: payload.from || 0, to: payload.to || 0 };
+  customersStats = payload.stats || null;
+  render();
+}
+// البحث والفلتر على السيرفر، فبنستنى المستخدم يخلص كتابة قبل ما نطلب.
+function filterCustomers(){
+  clearTimeout(customersFilterTimer);
+  customersFilterTimer = setTimeout(() => loadCustomers(1), 250);
+}
 
+window.goToCustomersPage = goToCustomersPage;
+window.changeCustomersPageSize = changeCustomersPageSize;
+window.filterCustomers = filterCustomers;
 window.selectCustomer = selectCustomer;
 window.openStatement = openStatement;
 window.closeStatement = closeStatement;

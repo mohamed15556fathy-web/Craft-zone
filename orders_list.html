@@ -288,9 +288,25 @@ body.orders-page{background:var(--cream)!important;padding:0!important;font-fami
 <div class="f" style="flex:0 0 220px"><label> </label><button class="btn dark" id="activeOnlyBtn" onclick="toggleActiveOnly()">📌 إظهار الجاري فقط</button></div>
 <div class="f" style="flex:0 0 180px"><label> </label><button class="btn dark" onclick="resetFilters()">♻️ إلغاء الفلاتر</button></div>
 </div>
+<style>
+.orders-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 4px 4px}
+.orders-pager .pager-info{color:#64748b;font-size:14px;font-weight:700}
+.orders-pager .pager-info b{color:#0f2233;font-size:15px}
+.orders-pager .pager-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.orders-pager .pager-btn{min-width:40px;padding:8px 12px;border-radius:10px;border:1px solid #e3ded3;background:#fff;color:#0f2233;font-weight:800;cursor:pointer;font-family:inherit}
+.orders-pager .pager-btn:hover:not(:disabled):not(.active){border-color:#0e7490;color:#0e7490}
+.orders-pager .pager-btn.active{background:#0e7490;color:#fff;border-color:#0e7490}
+.orders-pager .pager-btn:disabled{opacity:.45;cursor:not-allowed}
+.orders-pager .pager-gap{color:#64748b;font-weight:800;padding:0 4px}
+.orders-pager .pager-size{display:flex;align-items:center;gap:8px;color:#64748b;font-size:13px;font-weight:700}
+.orders-pager .pager-size select{padding:8px 10px;border-radius:10px;border:1px solid #e3ded3;background:#fff;color:#0f2233;font-weight:800;font-family:inherit}
+@media(max-width:640px){.orders-pager{justify-content:center}}
+</style>
 <div class="orders-table-shell"><table>
 <thead><tr><th class="select-col"><input class="print-check" id="printSelectAll" onclick="toggleSelectAllForPrint(this)" type="checkbox"/></th><th>م</th><th>العميل</th><th>المصدر</th><th>التاريخ</th><th>المقاس</th><th>الطباعة</th><th>الكمية</th><th>البيع</th><th>سعر الشحن</th><th>التكلفة</th><th>الدفع</th><th>الحالة</th><th>التحكم والتصميم</th></tr></thead>
-<tbody id="ordersBody"></tbody></table></div></div>
+<tbody id="ordersBody"></tbody></table></div>
+<div class="orders-pager" id="ordersPager"></div>
+</div>
 <div class="modal" id="costModal"><div class="modal-content"><h3>💰 التكاليف</h3><div class="cost-grid"><div class="cost-item"><label for="c_cut">قص</label><input id="c_cut" placeholder="قص"/></div><div class="cost-item"><label for="c_print">طباعة</label><input id="c_print" placeholder="طباعة"/></div><div class="cost-item"><label for="c_zinc">زنكات</label><input id="c_zinc" placeholder="زنكات"/></div><div class="cost-item"><label for="c_design">تصميم</label><input id="c_design" placeholder="تصميم"/></div><div class="cost-item"><label for="c_make">تصنيع</label><input id="c_make" placeholder="تصنيع"/></div><div class="cost-item"><label for="c_hand">تكلفة اليد</label><input id="c_hand" placeholder="تكلفة اليد"/></div><div class="cost-item"><label for="c_paper">ورق</label><input id="c_paper" placeholder="ورق"/></div><div class="cost-item"><label for="c_hand_fix">تركيب اليد</label><input id="c_hand_fix" placeholder="تركيب اليد"/></div><div class="cost-item"><label for="c_forme">فورمة قديمة</label><input id="c_forme" placeholder="تكلفة قديمة فقط"/></div><div class="cost-item"><label for="c_lamination">سلوفان</label><input id="c_lamination" placeholder="سلوفان"/></div><div class="cost-item"><label for="c_breaking">تكسير</label><input id="c_breaking" placeholder="تكسير"/></div><div class="cost-item"><label for="c_stretch">استريشة</label><input id="c_stretch" placeholder="استريشة"/></div></div><div style="display:flex;gap:10px;margin-top:15px"><button class="btn green" onclick="saveCosts()">حفظ</button><button class="btn red" onclick="closeModal('costModal')">إغلاق</button></div></div></div>
 <div class="modal" id="editModal"><div class="modal-content"><h3>✏️ تعديل الأوردر</h3><div class="grid"><div><label>اسم العميل</label><input id="e_name" placeholder="اسم العميل"/></div><div><label>التليفون</label><input id="e_phone" type="tel" inputmode="numeric" dir="ltr" autocomplete="tel" oninput="enforceEnglishPhoneInput(this)" placeholder="اكتب الرقم بالإنجليزي"/></div><div class="full"><label>العنوان</label><input id="e_address" placeholder="العنوان"/></div><div><label>اسم البيدج (اختياري)</label><select id="e_order_page_name"><option value="">بدون تحديد صفحة</option><option>El7amd Factory - مصنع الحمد</option><option>Craft Zone</option><option>Craft House - بــيت الكرافت</option><option>Craft Zone Site</option></select></div><div><label>تاريخ الأوردر</label><input id="e_orderDate" type="date"/></div><div><label>ميعاد التسليم</label><input id="e_due_date" placeholder="ميعاد التسليم" type="date"/></div><div><label>الأولوية</label><select id="e_priority"><option>عادي</option><option>مستعجل</option><option>عاجل</option></select></div><div><label>نوع المنتج</label><select id="e_product_type" onchange="onEditProductTypeChange()"></select></div><div><label>الطول</label><input id="e_l" placeholder="الطول" type="number"/></div><div><label>العرض</label><input id="e_w" placeholder="العرض" type="number"/></div><div id="e_g_wrap"><label>الجنب</label><input id="e_g" placeholder="الجنب" type="number"/></div><div><label>الكمية</label><input id="e_qty" placeholder="الكمية" type="number"/></div><div><label>نوع الورق</label><select id="e_paper_type" onchange="syncEditMaterialUI()"><option>كرافت</option><option>ورق طبع</option><option>برستول كوشيه</option><option>كوشيه</option><option>ورق زبدة</option></select></div><div><label>اللون</label><input id="e_color" placeholder="اللون"/></div><div><label>اليد</label><input id="e_handle" placeholder="اليد"/></div><div><label>خامة اليد</label><select id="e_handle_type"><option>مجدول</option><option>دوباره</option><option>ستان</option></select></div><div id="e_lamination_wrap"><label><input id="e_has_lamination" onchange="syncEditMaterialUI()" type="checkbox"/> سلوفان</label></div><div id="e_lamination_type_wrap"><label>تفاصيل السلوفان</label><select id="e_lamination_type"><option value="">اختر النوع</option><option>لامع</option><option>مط</option></select><select id="e_lamination_sheet_class" style="margin-top:7px"><option value="auto">تلقائي حسب المقاس</option><option value="quarter">ربع فرخ</option><option value="half">نصف فرخ</option><option value="full">فرخ كامل</option></select></div><div><label><input id="e_has_breaking" onchange="syncEditMaterialUI();syncEditFormSelection()" type="checkbox"/> تكسير</label></div><div id="e_breaking_wrap"><label>تفاصيل التكسير</label><select id="e_breaking_sheet_class"><option value="auto">تلقائي حسب المقاس</option><option value="quarter">ربع فرخ</option><option value="half">نصف فرخ</option><option value="full">فرخ كامل</option></select><select id="e_form_id" style="margin-top:7px" onchange="syncEditFormSelection()"><option value="0">بدون ربط فورمة</option></select><small id="e_form_hint" class="hint"></small></div><div><label><input id="e_has_stretch" type="checkbox"/> استريشة أرضية الشنطة</label></div><div><label>نوع الطباعة</label><select id="e_printType" onchange="syncEditMaterialUI()"><option>سادة</option><option>سلك سكرين</option><option>أوفست</option></select></div><div><label>تفاصيل الطباعة</label><input id="e_colorSpecs" placeholder="التفاصيل"/></div><div id="e_silkBox" style="display:none"><label>لون الطباعة</label><input id="e_silkColor" placeholder="مثال: أسود"/></div><div id="e_offsetBox" style="display:none"><label>عدد الألوان</label><select id="e_offsetCount" onchange="renderEditOffsetInputs()"><option value="0">اختر</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div><div class="full" id="e_offsetInputsContainer" style="display:none;grid-template-columns:repeat(2,1fr);gap:10px"></div><div><label>جرام الورق</label><input id="e_paperGrammage" placeholder="جرام الورق" type="number"/></div><div><label>المصدر</label><select id="e_useReadyStock" onchange="syncEditReadyStockUI()"><option value="0">بدون سحب جاهز</option><option value="1">سحب من الجاهز</option></select></div><div id="e_total_wrap"><label>إجمالي السعر</label><input id="e_total_price" oninput="syncEditPayment()" placeholder="إجمالي السعر" type="number"/></div><div><label>سعر الشحن</label><input id="e_shipping_cost" placeholder="سعر الشحن" type="number"/></div><div><label>حالة الدفع</label><select id="e_paymentType" onchange="syncEditPayment()"><option>لم يتم الدفع</option><option>عربون</option><option>آجل</option><option>مدفوع كامل</option></select></div><div id="e_paid_wrap"><label>المدفوع</label><input id="e_paid_amount" oninput="syncEditPayment()" placeholder="المدفوع" type="number"/></div><div id="e_remaining_wrap"><label>المتبقي</label><input id="e_remaining_amount" placeholder="المتبقي" readonly=""/></div><div><label>الحالة</label><select id="e_status"><option>أوردر جديد</option><option>تحت الإنتاج</option><option>مستني الزنكات</option><option>في القص</option><option>تحت الطباعة</option><option>تحت التصنيع</option><option>جاهز للشحن</option><option>تم الشحن</option><option>تم التسليم</option><option>مرتجع</option><option>في مشكله</option></select></div><div class="full"><label>ملاحظات الأوردر</label><textarea id="e_notes" rows="3" placeholder="أي ملاحظة على الأوردر"></textarea></div><div class="full"><label>ملفات PDF الحالية</label><div class="edit-files-list" id="e_files_list">لا توجد ملفات PDF</div></div><div class="full"><label>إضافة PDF جديد (اختياري)</label><input accept="application/pdf" id="e_designFiles" multiple="" type="file"/></div></div><div style="display:flex;gap:10px;margin-top:15px;flex-wrap:wrap"><button class="btn green" id="editSaveBtn" onclick="saveEdit()">حفظ التعديل</button><button class="btn cyan" id="editAddItemBtn" onclick="addEditAsNewItem()">➕ إضافة صنف</button><button class="btn red" onclick="closeModal('editModal')">إغلاق</button></div></div></div>
 <div class="modal" id="historyModal"><div class="modal-content"><h3>📜 تاريخ الحالة</h3><div class="history" id="historyBox"></div><div style="margin-top:12px"><button class="btn red" onclick="closeModal('historyModal')">إغلاق</button></div></div></div>
@@ -1614,8 +1630,8 @@ function renderOrders(data){
   body.innerHTML=data.length
     ? data.map((o,i)=>o.is_group ? renderGroupOrderRow(o, i+1) : renderSingleOrderRow(o, i+1)).join('')
     : '<tr><td class="orders-empty-cell" colspan="14"><strong>لا توجد أوردرات مطابقة</strong>غيّر الحالات المختارة أو راجع باقي الفلاتر لإظهار النتائج.</td></tr>';
-  document.getElementById('countBox').innerText='الظاهر: '+data.length;
-  document.getElementById('orderListCount').textContent=data.length+' أوردر ظاهر';
+  document.getElementById('countBox').innerText=`${ordersPage.from||0}–${ordersPage.to||0} من ${ordersPage.total||0}`;
+  document.getElementById('orderListCount').textContent=`${ordersPage.total||0} أوردر · صفحة ${ordersPage.page||1} من ${ordersPage.totalPages||1}`;
   queueOrderPdfThumbnails(body);
   if(!printMode){
     document.querySelectorAll('.row-print-check').forEach(ch=>ch.checked=false);
@@ -1707,81 +1723,154 @@ function toggleActiveOnly(){
   updateActiveOnlyButton();
   applyFilters();
 }
-function populateOrderMetaFilters(){
+// قوايم الفلاتر بتيجي من السيرفر مرة واحدة، عشان الصفحة بقت بتجيب صفحة واحدة بس
+// من الأوردرات ومينفعش نبنيها من الصفوف الظاهرة.
+let ordersFilterOptions=null;
+function applyOrderFilterOptions(options){
+  if(!options) return;
+  ordersFilterOptions=options;
   const adminSelect=document.getElementById('createdByFilter');
   if(adminSelect){
     const current=adminSelect.value;
-    const admins=[...new Set(ordersData.map(order=>String(order.created_by||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+    const admins=(options.createdBy||[]).slice().sort((a,b)=>a.localeCompare(b,'ar'));
     adminSelect.innerHTML='<option value="">كل الأدمن</option>'+admins.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('');
     if(admins.includes(current)) adminSelect.value=current;
   }
   const pageSelect=document.getElementById('pageFilter');
   if(pageSelect){
     const current=pageSelect.value;
-    const legacyPages=[...new Set(ordersData.map(order=>String(order.order_page_name||'').trim()).filter(name=>name&&!ORDER_PAGE_OPTIONS.includes(name)))].sort((a,b)=>a.localeCompare(b,'ar'));
+    const legacyPages=(options.pageNames||[]).filter(name=>name&&!ORDER_PAGE_OPTIONS.includes(name)).sort((a,b)=>a.localeCompare(b,'ar'));
     pageSelect.innerHTML='<option value="">كل الصفحات</option><option value="__none__">بدون صفحة</option>'+
       [...ORDER_PAGE_OPTIONS,...legacyPages].map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('');
     if(current==='__none__'||[...ORDER_PAGE_OPTIONS,...legacyPages].includes(current)) pageSelect.value=current;
   }
 }
+function populateOrderMetaFilters(){ applyOrderFilterOptions(ordersFilterOptions); }
 function toggleOrderShippingDetails(id){
   const box=document.getElementById(`bosta-details-${id}`);
   if(!box) return;
   box.style.display = box.style.display==='none' || !box.style.display ? 'block' : 'none';
 }
-function applyFilters(){
-  const name=document.getElementById('searchName').value.toLowerCase();
-  const phone=document.getElementById('searchPhone').value.toLowerCase();
-  const allStatusesSelected=selectedStatusFilters.size===ALL_ORDER_STATUSES.length;
-  const payment=document.getElementById('paymentFilter').value;
-  const printType=document.getElementById('printTypeFilter').value;
-  const printSize=document.getElementById('printSizeFilter').value;
-  const createdBy=document.getElementById('createdByFilter').value;
-  const page=document.getElementById('pageFilter').value;
-  const source=document.getElementById('sourceFilter').value;
-  const from=document.getElementById('dateFrom').value;
-  const to=document.getElementById('dateTo').value;
-  const priority=document.getElementById('priorityFilter').value;
-  filteredOrders=buildDisplayOrders(ordersData).filter(o=>{
-    const items=orderItems(o);
-    // البحث بيدور على: اسم العميل، كود الأوردر CZ-YYMM-XXXX، ورقم الأوردر الظاهر.
-    // الكود بيتقارن من غير شرط الشرطات أو الحروف الكبيرة، فـ cz26081847 و CZ-2608-1847
-    // الاتنين بيلاقوا نفس الأوردر.
-    // البحث برقم أوردر بيقبل رقم الأوردر الظاهر، أو رقم أي صنف جوه المجموعة (لينكات فحص النظام).
-    const a=!name||(o.custName||'').toLowerCase().includes(name)||orderMatchesCode(o,name)||String(o.order_display_no||'')===name.trim()||String(o.id||'')===name.trim()||items.some(item=>String(item.id||'')===name.trim());
-    const b=!phone||(o.custPhone||'').toLowerCase().includes(phone);
-    const c=allStatusesSelected||items.some(item=>selectedStatusFilters.has(normalizedStatusText(item.status)));
-    const d=!payment||items.some(item=>(item.paymentType||'')===payment);
-    const p=!printType||items.some(item=>(item.printType||'')===printType);
-    const z=!printSize||items.some(item=>getOrderPrintSheetClass(item)===printSize);
-    const adminOk=!createdBy||items.some(item=>String(item.created_by||'').trim()===createdBy);
-    const pageOk=!page||items.some(item=>page==='__none__'?!String(item.order_page_name||'').trim():String(item.order_page_name||'').trim()===page);
-    const s=!source || (source==='ready' ? items.some(item=>Number(item.useReadyStock||0)===1) : items.some(item=>Number(item.useReadyStock||0)!==1));
-    const e=!from||((o.orderDate||'')>=from);
-    const f=!to||((o.orderDate||'')<=to);
-    const g=!priority||items.some(item=>normalizePriority(item.priority)===priority);
-    const h=!activeOnlyFilter||items.some(item=>!isClosedStatus(normalizedStatusText(item.status)));
-    return a&&b&&c&&d&&p&&z&&adminOk&&pageOk&&s&&e&&f&&g&&h;
-  });
+let ordersPage={page:1,pageSize:50,total:0,totalPages:1,from:0,to:0,ordersOnPage:0};
+let ordersFetchSeq=0;
+let ordersFilterTimer=null;
+function ordersPageSize(){
+  const saved=Number(localStorage.getItem('cz_orders_page_size')||0);
+  return [50,100,200].includes(saved)?saved:50;
+}
+function ordersFilterParams(){
+  const valueOf=id=>String(document.getElementById(id)?.value||'').trim();
+  const params=new URLSearchParams();
+  if(valueOf('searchName')) params.set('q',valueOf('searchName'));
+  if(valueOf('searchPhone')) params.set('phone',valueOf('searchPhone'));
+  if(selectedStatusFilters.size && selectedStatusFilters.size<ALL_ORDER_STATUSES.length) params.set('statuses',[...selectedStatusFilters].join(','));
+  if(valueOf('paymentFilter')) params.set('payment',valueOf('paymentFilter'));
+  if(valueOf('printTypeFilter')) params.set('printType',valueOf('printTypeFilter'));
+  if(valueOf('printSizeFilter')) params.set('printSize',valueOf('printSizeFilter'));
+  if(valueOf('createdByFilter')) params.set('createdBy',valueOf('createdByFilter'));
+  if(valueOf('pageFilter')) params.set('pageName',valueOf('pageFilter'));
+  if(valueOf('sourceFilter')) params.set('source',valueOf('sourceFilter'));
+  if(valueOf('dateFrom')) params.set('dateFrom',valueOf('dateFrom'));
+  if(valueOf('dateTo')) params.set('dateTo',valueOf('dateTo'));
+  if(valueOf('priorityFilter')) params.set('priority',valueOf('priorityFilter'));
+  if(activeOnlyFilter) params.set('activeOnly','1');
+  return params;
+}
+async function loadOrdersPage(page=1,opts={}){
+  const seq=++ordersFetchSeq;
+  const params=opts.params ? new URLSearchParams(opts.params) : ordersFilterParams();
+  params.set('page',String(page||1));
+  params.set('pageSize',String(ordersPageSize()));
+  if(opts.withFilters) params.set('withFilters','1');
+  let data;
+  try{ data=await authFetch('/get-orders?'+params.toString()); }
+  catch(e){ if(seq===ordersFetchSeq) alert(e.message||'تعذّر تحميل الأوردرات'); return false; }
+  if(seq!==ordersFetchSeq) return false;
+  ordersData=(data.rows||[]).map(o=>({ ...o, notes:cleanOrderNoteText(o.notes), items:Array.isArray(o.items)?o.items.map(item=>({...item,notes:cleanOrderNoteText(item.notes)})):o.items, custPhone:normalizePhoneDigits(o.custPhone||''), status: normalizedStatusText(o.status) })).sort((a,b)=>Number(b.order_sort_id||b.id||0)-Number(a.order_sort_id||a.id||0));
+  ordersPage={page:data.page||1,pageSize:data.pageSize||ordersPageSize(),total:data.total||0,totalPages:data.totalPages||1,from:data.from||0,to:data.to||0,ordersOnPage:(data.rows||[]).length};
+  if(data.filters) applyOrderFilterOptions(data.filters);
+  filteredOrders=buildDisplayOrders(ordersData);
   renderOrders(filteredOrders);
+  renderOrdersPager();
+  return true;
+}
+function ordersPagerNumbers(current,total){
+  const wanted=new Set([1,total,current-1,current,current+1]);
+  const pages=[...wanted].filter(n=>n>=1&&n<=total).sort((a,b)=>a-b);
+  const out=[];
+  pages.forEach((n,i)=>{ if(i&&n-pages[i-1]>1) out.push('...'); out.push(n); });
+  return out;
+}
+function renderOrdersPager(){
+  const box=document.getElementById('ordersPager');
+  if(!box) return;
+  const {page,totalPages,total,from,to}=ordersPage;
+  const numbers=ordersPagerNumbers(page,totalPages);
+  box.innerHTML=`
+    <div class="pager-info">عرض <b>${from||0}</b>–<b>${to||0}</b> من <b>${total||0}</b></div>
+    <div class="pager-controls">
+      <button class="pager-btn" type="button" onclick="goToOrdersPage(${page-1})" ${page<=1?'disabled':''}>‹ السابق</button>
+      ${numbers.map(n=>n==='...'?'<span class="pager-gap">…</span>':`<button class="pager-btn${n===page?' active':''}" type="button" onclick="goToOrdersPage(${n})">${n}</button>`).join('')}
+      <button class="pager-btn" type="button" onclick="goToOrdersPage(${page+1})" ${page>=totalPages?'disabled':''}>التالي ›</button>
+    </div>
+    <div class="pager-size"><span>عدد الصفحة</span><select id="ordersPageSizeSelect" onchange="changeOrdersPageSize(this.value)">${[50,100,200].map(size=>`<option value="${size}"${size===ordersPage.pageSize?' selected':''}>${size}</option>`).join('')}</select></div>`;
+}
+function goToOrdersPage(page){
+  const target=Number(page);
+  if(!Number.isFinite(target)||target<1||target>ordersPage.totalPages||target===ordersPage.page) return;
+  loadOrdersPage(target);
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function changeOrdersPageSize(size){
+  const value=Number(size);
+  if(![50,100,200].includes(value)) return;
+  localStorage.setItem('cz_orders_page_size',String(value));
+  loadOrdersPage(1);
+}
+// الفلترة بتحصل على السيرفر: أي تغيير في الفلاتر بيرجّع أول صفحة بالفلتر الجديد.
+function applyFilters(){
+  clearTimeout(ordersFilterTimer);
+  ordersFilterTimer=setTimeout(()=>{ loadOrdersPage(1); },220);
 }
 function resetSearch(){ document.getElementById('searchName').value=''; document.getElementById('searchPhone').value=''; applyFilters(); }
 function resetFilters(){ selectedStatusFilters=new Set(ALL_ORDER_STATUSES); syncStatusFilterUI(); closeStatusFilterMenu(); document.getElementById('paymentFilter').value=''; document.getElementById('printTypeFilter').value=''; document.getElementById('printSizeFilter').value=''; document.getElementById('createdByFilter').value=''; document.getElementById('pageFilter').value=''; document.getElementById('sourceFilter').value=''; document.getElementById('dateFrom').value=''; document.getElementById('dateTo').value=''; document.getElementById('priorityFilter').value=''; activeOnlyFilter=false; updateActiveOnlyButton(); applyFilters(); }
 // لينك من صفحة فحص النظام: orders_list.html?order=<id> يفتح الصفحة مفلترة على الأوردر ده.
-function applyOrderDeepLink(){
+async function applyOrderDeepLink(){
   try{
     const raw=String(new URLSearchParams(location.search).get('order')||'').trim();
     const id=Number(raw);
-    if(!id) return;
+    if(!id) return false;
     const box=document.getElementById('searchName');
-    if(!box) return;
+    if(!box) return false;
     box.value=String(id);
-    applyFilters();
+    await loadOrdersPage(1);
     const panel=document.getElementById('searchPanel');
     if(panel&&panel.scrollIntoView) panel.scrollIntoView({behavior:'smooth',block:'start'});
-  }catch(_){}
+    return true;
+  }catch(_){ return false; }
 }
-async function load(){ ordersData=(await authFetch('/get-orders')).map(o=>({ ...o, notes:cleanOrderNoteText(o.notes), items:Array.isArray(o.items)?o.items.map(item=>({...item,notes:cleanOrderNoteText(item.notes)})):o.items, custPhone:normalizePhoneDigits(o.custPhone||''), status: normalizedStatusText(o.status) })).sort((a,b)=>Number(b.order_sort_id||b.id||0)-Number(a.order_sort_id||a.id||0)); populateOrderMetaFilters(); updateActiveOnlyButton(); applyFilters(); applyOrderDeepLink(); if(new URLSearchParams(location.search).has('detail')) await window.renderOrderDetailView?.(); }
+let ordersBootstrapped=false;
+async function load(){
+  // أول تحميل بيجيب أول صفحة + قوايم الفلاتر من السيرفر. بعد أي تعديل أو حذف
+  // بنعيد تحميل نفس الصفحة اللي إحنا فيها بدل ما نرجّع المستخدم لأول صفحة.
+  await loadOrdersPage(ordersBootstrapped?(ordersPage.page||1):1,{withFilters:!ordersFilterOptions});
+  updateActiveOnlyButton();
+  if(ordersBootstrapped) return;
+  ordersBootstrapped=true;
+  const deepLinked=await applyOrderDeepLink();
+  if(!deepLinked && new URLSearchParams(location.search).has('detail')) await ensureOrderRowForDetail();
+}
+// صفحة التفاصيل (?detail=<id>) محتاجة صف الأوردر نفسه؛ لو مش في الصفحة الحالية
+// بنجيبه من السيرفر بالبحث برقمه.
+async function ensureOrderRowForDetail(){
+  const id=Number(new URLSearchParams(location.search).get('detail')||0);
+  if(id && !ordersData.some(o=>Number(o.id)===id)){
+    const params=ordersFilterParams();
+    params.set('q',String(id));
+    await loadOrdersPage(1,{params:params.toString()});
+  }
+  await window.renderOrderDetailView?.();
+}
 const STATUS_FLOW=['أوردر جديد','تحت الإنتاج','مستني الزنكات','في القص','تحت الطباعة','تحت التصنيع','جاهز للشحن','تم الشحن','تم التسليم'];
 function isBackwardFromCut(currentStatus,newStatus){ const cutIndex=STATUS_FLOW.indexOf('في القص'); const cur=STATUS_FLOW.indexOf(currentStatus); const next=STATUS_FLOW.indexOf(newStatus); if(cur===-1||next===-1) return false; return cur>=cutIndex && next < cutIndex; }
 function collectReturnPaymentDecision(order){

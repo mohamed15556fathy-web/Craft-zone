@@ -13,6 +13,16 @@
 button,a.btn{background:#22d3ee;color:#06202a;text-decoration:none;border:none;font-weight:800;cursor:pointer}.secondary{background:transparent!important;color:#67e8f9!important;border:1px solid #67e8f9!important}.red{background:#7f1d1d!important;color:#fee2e2!important}.mini{padding:8px 10px;font-size:13px;width:auto}.toolbar,.actions,.line{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.section{display:none}.section.show{display:block}.muted{color:var(--muted)}
 .table-wrap{overflow:auto} table{width:100%;border-collapse:collapse} th,td{padding:12px;border-bottom:1px solid var(--line);text-align:center;vertical-align:top} th{background:#0b1220;color:#67e8f9}.late{color:#fca5a5;font-weight:800}.ok{color:#86efac;font-weight:800}.sub{font-size:12px;color:#94a3b8}
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.span2{grid-column:1/-1}.hidden{display:none!important}.badge{display:inline-block;padding:5px 10px;border-radius:999px;border:1px solid var(--line)}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 2px 2px}
+.pager .pager-info{color:#64748b;font-size:14px;font-weight:700}.pager .pager-info b{color:#0f2233}
+.pager .pager-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pager .pager-btn{width:auto;min-width:38px;padding:8px 12px;border-radius:10px;border:1px solid #e3ded3;background:#fff;color:#0f2233;font-weight:800;cursor:pointer;font-family:inherit}
+.pager .pager-btn:hover:not(:disabled):not(.active){border-color:#0e7490;color:#0e7490}
+.pager .pager-btn.active{background:#0e7490;color:#fff;border-color:#0e7490}
+.pager .pager-btn:disabled{opacity:.45;cursor:not-allowed}
+.pager .pager-gap{color:#64748b;font-weight:800;padding:0 4px}
+.pager .pager-size{display:flex;align-items:center;gap:8px;color:#64748b;font-size:13px;font-weight:700}
+.pager .pager-size select{width:auto;padding:8px 10px;border-radius:10px;border:1px solid #e3ded3;background:#fff;color:#0f2233;font-weight:800}
 .modal{display:none;position:fixed;inset:0;background:rgba(2,6,23,.8);padding:20px;overflow:auto}.modal .box{max-width:840px;margin:auto;background:#1e293b;border:1px solid var(--line);border-radius:16px;padding:18px}
 </style>
 
@@ -108,7 +118,11 @@ button,a.btn{background:#22d3ee;color:#06202a;text-decoration:none;border:none;f
     <div class="panel">
       <h3 style="margin-top:0">اللي لينا من الأوردرات</h3>
       <div class="muted" style="margin-bottom:10px">دي جاية تلقائيًا من الأوردرات اللي لسه فيها رصيد على العميل.</div>
+      <div class="line" style="margin-bottom:10px">
+        <input id="receivablesSearch" placeholder="🔎 بحث باسم العميل أو التليفون" oninput="filterOrderReceivables()" style="max-width:320px">
+      </div>
       <div class="table-wrap"><table><thead><tr><th>الأوردر</th><th>العميل</th><th>التليفون</th><th>التاريخ</th><th>الحالة</th><th>إجمالي الأوردر</th><th>المدفوع</th><th>المتبقي</th><th>طريقة الدفع</th><th>ملاحظات</th></tr></thead><tbody id="receivablesBody"></tbody></table></div>
+      <div class="pager" id="receivablesPager"></div>
     </div>
   </section>
 </div>
@@ -131,10 +145,47 @@ function showSection(id){document.querySelectorAll('.section').forEach(s=>s.clas
 function setHtml(id, html){document.getElementById(id).innerHTML=html;}
 async function loadPayablesSummary(){ const s=await authFetch('/debts-summary'); s1.innerText=money(s.total_amount); s2.innerText=money(s.paid_amount); s3.innerText=money(s.remaining_amount); }
 async function loadDebts(){ debts=await authFetch('/debts'); setHtml('debtsBody', debts.length?debts.map(r=>`<tr><td>${esc(r.creditor_name||'-')}<br><small>${esc(r.notes||'')}</small></td><td>${esc(r.debt_type||'-')}</td><td>${esc(r.subject||'-')}</td><td>${money(r.total_amount)}</td><td>${money(r.paid_amount)}</td><td>${money(r.remaining_amount)}</td><td>${r.due_date||'-'}</td><td class="${isLate(r)?'late':'ok'}">${Number(r.remaining_amount||0)<=0?'تم السداد':(isLate(r)?'متأخرة':'قائمة')}</td><td><button class="mini" onclick="editDebt(${r.id})">تعديل</button> <button class="mini secondary" onclick="openPayModal('debt',${r.id})">دفعة</button> <button class="mini red" onclick="delDebt(${r.id})">حذف</button></td></tr>`).join(''):'<tr><td colspan="9">لا توجد مديونيات</td></tr>'); }
-async function loadOrderReceivables(){ const [summary,rows]=await Promise.all([authFetch('/receivables-summary'),authFetch('/receivables')]); orderReceivables=rows; window.orderReceivablesSummary=summary||{}; setHtml('receivablesBody', rows.length?rows.map(r=>`<tr><td>#${r.order_display_no||r.id}</td><td>${esc(r.custName||'-')}<br><small>${esc(r.custAddress||'')}</small></td><td>${esc(r.custPhone||'-')}</td><td>${esc(r.orderDate||'-')}</td><td>${esc(r.status||'-')}</td><td>${money(r.total_price)}</td><td>${money(r.paid_amount)}</td><td class="late">${money(r.remaining_amount)}</td><td>${esc(r.paymentType||'-')}</td><td>${esc(r.notes||'-')}</td></tr>`).join(''):'<tr><td colspan="10">لا توجد مستحقات من الأوردرات الآن.</td></tr>'); }
+let receivablesPage={page:1,pageSize:50,total:0,totalPages:1,from:0,to:0};
+let receivablesFetchSeq=0;
+let receivablesFilterTimer=null;
+function receivablesPageSize(){ const saved=Number(localStorage.getItem('cz_receivables_page_size')||0); return [50,100,200].includes(saved)?saved:50; }
+function receivablesPagerNumbers(current,total){ const wanted=new Set([1,total,current-1,current,current+1]); const pages=[...wanted].filter(n=>n>=1&&n<=total).sort((a,b)=>a-b); const out=[]; pages.forEach((n,i)=>{ if(i&&n-pages[i-1]>1) out.push('...'); out.push(n); }); return out; }
+function renderReceivablesPager(){
+  const box=document.getElementById('receivablesPager'); if(!box) return;
+  const {page,totalPages,total,from,to}=receivablesPage;
+  const numbers=receivablesPagerNumbers(page,totalPages);
+  box.innerHTML=`<div class="pager-info">عرض <b>${from||0}</b>–<b>${to||0}</b> من <b>${total||0}</b></div>
+    <div class="pager-controls">
+      <button class="pager-btn" type="button" onclick="goToReceivablesPage(${page-1})" ${page<=1?'disabled':''}>‹ السابق</button>
+      ${numbers.map(n=>n==='...'?'<span class="pager-gap">…</span>':`<button class="pager-btn${n===page?' active':''}" type="button" onclick="goToReceivablesPage(${n})">${n}</button>`).join('')}
+      <button class="pager-btn" type="button" onclick="goToReceivablesPage(${page+1})" ${page>=totalPages?'disabled':''}>التالي ›</button>
+    </div>
+    <div class="pager-size"><span>عدد الصفحة</span><select onchange="changeReceivablesPageSize(this.value)">${[50,100,200].map(size=>`<option value="${size}"${size===receivablesPage.pageSize?' selected':''}>${size}</option>`).join('')}</select></div>`;
+}
+function goToReceivablesPage(page){ const target=Number(page); if(!Number.isFinite(target)||target<1||target>receivablesPage.totalPages||target===receivablesPage.page) return; loadOrderReceivables(target); }
+function changeReceivablesPageSize(size){ const value=Number(size); if(![50,100,200].includes(value)) return; localStorage.setItem('cz_receivables_page_size',String(value)); loadOrderReceivables(1); }
+function filterOrderReceivables(){ clearTimeout(receivablesFilterTimer); receivablesFilterTimer=setTimeout(()=>loadOrderReceivables(1),250); }
+async function loadOrderReceivables(page=receivablesPage.page||1){
+  const seq=++receivablesFetchSeq;
+  const params=new URLSearchParams();
+  params.set('page',String(page));
+  params.set('pageSize',String(receivablesPageSize()));
+  const search=String(document.getElementById('receivablesSearch')?.value||'').trim();
+  if(search) params.set('q',search);
+  const [summary,payload]=await Promise.all([authFetch('/receivables-summary'),authFetch('/receivables?'+params.toString())]);
+  if(seq!==receivablesFetchSeq) return;
+  window.orderReceivablesSummary=summary||{};
+  orderReceivables=payload.rows||[];
+  receivablesPage={page:payload.page||1,pageSize:payload.pageSize||receivablesPageSize(),total:payload.total||0,totalPages:payload.totalPages||1,from:payload.from||0,to:payload.to||0};
+  setHtml('receivablesBody', orderReceivables.length?orderReceivables.map(r=>`<tr><td>#${r.order_display_no||r.id}</td><td>${esc(r.custName||'-')}<br><small>${esc(r.custAddress||'')}</small></td><td>${esc(r.custPhone||'-')}</td><td>${esc(r.orderDate||'-')}</td><td>${esc(r.status||'-')}</td><td>${money(r.total_price)}</td><td>${money(r.paid_amount)}</td><td class="late">${money(r.remaining_amount)}</td><td>${esc(r.paymentType||'-')}</td><td>${esc(r.notes||'-')}</td></tr>`).join(''):'<tr><td colspan="10">لا توجد مستحقات من الأوردرات الآن.</td></tr>');
+  renderReceivablesPager();
+}
 async function loadManualReceivables(){ const [summary, rows]=await Promise.all([authFetch('/manual-receivables-summary'), authFetch('/manual-receivables')]); window.manualReceivablesSummary=summary||{}; manualReceivables=rows; setHtml('manualReceivablesBody', rows.length?rows.map(r=>`<tr><td>${esc(r.debtor_name||'-')}<br><small>${esc(r.notes||'')}</small></td><td>${esc(r.receivable_type||'-')}</td><td>${esc(r.subject||'-')}</td><td>${money(r.total_amount)}</td><td>${money(r.paid_amount)}</td><td>${money(r.remaining_amount)}</td><td>${r.due_date||'-'}</td><td class="${isLate(r)?'late':'ok'}">${Number(r.remaining_amount||0)<=0?'تم التحصيل':(isLate(r)?'متأخرة':'قائمة')}</td><td><button class="mini" onclick="editManualReceivable(${r.id})">تعديل</button> <button class="mini secondary" onclick="openPayModal('manual',${r.id})">تحصيل</button> <button class="mini red" onclick="delManualReceivable(${r.id})">حذف</button></td></tr>`).join(''):'<tr><td colspan="9">لا توجد سجلات إضافية</td></tr>'); }
 function updateReceivablesCards(){ const os=window.orderReceivablesSummary||{}; const ms=window.manualReceivablesSummary||{}; const total=(Number(os.total_amount||0)+Number(ms.total_amount||0)); const paid=(Number(os.paid_amount||0)+Number(ms.paid_amount||0)); const remain=(Number(os.remaining_amount||0)+Number(ms.remaining_amount||0)); const count=(Number(os.orders_count||0)+Number(ms.rows_count||0)); rTotal.innerText=money(total); rPaid.innerText=money(paid); rRemain.innerText=money(remain); rCount.innerText=count; }
 async function reloadAll(){ await Promise.all([loadPayablesSummary(), loadDebts(), loadOrderReceivables(), loadManualReceivables()]); updateReceivablesCards(); }
+window.goToReceivablesPage=goToReceivablesPage;
+window.changeReceivablesPageSize=changeReceivablesPageSize;
+window.filterOrderReceivables=filterOrderReceivables;
 function resetDebtForm(){ debt_id.value=''; creditor_name.value=''; debt_type.value='ورق'; subject.value=''; total_amount.value=''; paid_amount.value='0'; due_date.value=''; notes.value=''; }
 function editDebt(id){ const r=debts.find(x=>x.id===id); if(!r) return; debt_id.value=r.id; creditor_name.value=r.creditor_name||''; debt_type.value=r.debt_type||'ورق'; subject.value=r.subject||''; total_amount.value=r.total_amount||0; paid_amount.value=r.paid_amount||0; due_date.value=r.due_date||''; notes.value=r.notes||''; showSection('payablesSection'); window.scrollTo({top:0,behavior:'smooth'}); }
 async function saveDebt(){ const body={id:debt_id.value||undefined, creditor_name:creditor_name.value, debt_type:debt_type.value, subject:subject.value, total_amount:total_amount.value, paid_amount:paid_amount.value, due_date:due_date.value, notes:notes.value}; await authFetch('/save-debt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); resetDebtForm(); reloadAll(); }
