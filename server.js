@@ -4018,7 +4018,11 @@ async function authRequired(req, res, next) {
       await dropSessionRow(token);
       return res.status(401).json({ error: 'انتهت الجلسة، سجل دخول مرة أخرى' });
     }
-    const idleSeconds = getCachedNumberSetting('idle_timeout_seconds', SESSION_IDLE_DEFAULT_SECONDS, 60, 365 * 24 * 60 * 60);
+    // تطبيق الموبايل بيبعت X-Client: craftzone-app/1.2.0 مع كل طلب، فمهلة الخمول بتاعته أطول (٤٢٠ ثانية) والسيستم زي ما هو
+    const appClient = String(req.headers['x-client'] || '').toLowerCase();
+    const isMobileApp = appClient.includes('craftzone-app');
+    const systemIdleSeconds = getCachedNumberSetting('idle_timeout_seconds', SESSION_IDLE_DEFAULT_SECONDS, 60, 365 * 24 * 60 * 60);
+    const idleSeconds = isMobileApp ? Math.max(systemIdleSeconds, 420) : systemIdleSeconds;
     const lastSeenAt = sessionRow?.session_last_seen_at ? new Date(sessionRow.session_last_seen_at).getTime() : startedAt;
     if (idleSeconds > 0 && lastSeenAt && (now - lastSeenAt) > idleSeconds * 1000) {
       await closeSessionHistory(sessionRow, req, 'idle_timeout');
