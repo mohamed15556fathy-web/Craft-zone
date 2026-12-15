@@ -1,0 +1,76 @@
+/* Craft Zone — purchases page skin (light tokens + dark block). */
+
+body.purchases-page{background:var(--cream);color:var(--ink);padding:0;font-family:Cairo,system-ui,sans-serif;font-size:13.5px;line-height:1.55}
+body.purchases-page .wrap{max-width:none;margin:0}
+body.purchases-page .muted{color:var(--muted)}
+body.purchases-page h3{font-size:14px;font-weight:900;color:var(--ink)}
+body.purchases-page h4{font-size:13px;font-weight:900;color:var(--ink)}
+
+body.purchases-page .panel,
+body.purchases-page .stat,
+body.purchases-page .modal-content{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+body.purchases-page .panel{padding:16px 18px;margin-bottom:16px}
+body.purchases-page .panel.top{padding:16px 18px}
+body.purchases-page .stat{padding:14px 16px}
+body.purchases-page .stat small{color:var(--muted);font-weight:700;font-size:11.5px}
+body.purchases-page .stat b{color:var(--ink);font-size:23px;font-weight:900;margin-top:4px;font-variant-numeric:tabular-nums}
+body.purchases-page .stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+body.purchases-page .layout{grid-template-columns:470px minmax(0,1fr);gap:16px;align-items:start}
+body.purchases-page .layout-suppliers{grid-template-columns:420px minmax(0,1fr);gap:16px;align-items:start}
+body.purchases-page .panel > h3:first-child,
+body.purchases-page .panel > .top:first-child{padding-bottom:10px;border-bottom:1px solid var(--line2);border-inline-start:3px solid var(--gold);padding-inline-start:10px;margin-bottom:12px}
+body.purchases-page .panel > h4:first-child{padding-bottom:8px;border-bottom:1px solid var(--line2);border-inline-start:3px solid var(--gold);padding-inline-start:9px;margin-bottom:10px}
+
+/* buttons: one gold primary */
+body.purchases-page .btn,
+body.purchases-page button{border:none;border-radius:11px;padding:9px 13px;font-weight:800;font-size:12.5px;font-family:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:8px;background:var(--gold);color:#2a1d07;transition:.14s}
+body.purchases-page .btn:hover,
+body.purchases-page button:hover{filter:brightness(.95)}
+body.purchases-page .btn.green{background:var(--gold);color:#2a1d07}
+body.purchases-page .btn.cyan{background:var(--gold);color:#2a1d07}
+body.purchases-page .btn.red{background:var(--redsoft);color:var(--red);border:1px solid rgba(200,67,58,.3)}
+body.purchases-page .btn.dark{background:var(--panel);color:var(--ink2);border:1px solid var(--line)}
+
+/* fields */
+body.purchases-page label{display:block;margin-bottom:5px;color:var(--ink2);font-weight:800;font-size:12px}
+body.purchases-page input,
+body.purchases-page textarea,
+body.purchases-page select{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-family:inherit;font-size:13px}
+body.purchases-page input:focus,
+body.purchases-page textarea:focus,
+body.purchases-page select:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 3px rgba(213,154,56,.16)}
+body.purchases-page .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+
+/* tables */
+body.purchases-page .table-wrap{border:1px solid var(--line);border-radius:12px;overflow:auto}
+body.purchases-page th{background:#faf7f1;color:var(--ink2);font-size:11.5px;font-weight:900;border-bottom:1px solid var(--line);padding:9px 10px;position:sticky;top:0}
+body.purchases-page td{border-bottom:1px solid var(--line2);color:var(--ink);padding:9px 10px}
+body.purchases-page tbody tr:hover td{background:#faf8f3}
+
+/* small blocks */
+body.purchases-page .note{background:var(--goldsoft);border:1px solid rgba(213,154,56,.32);color:#7a5316;border-radius:12px;padding:12px 14px;line-height:1.9}
+body.purchases-page .history{background:#faf8f3;border:1px solid var(--line2);border-radius:12px;color:var(--ink)}
+body.purchases-page .tag{background:var(--cream);border:1px solid var(--line);color:var(--ink2);font-weight:800;font-size:11.5px}
+body.purchases-page .chip{background:var(--cream);border:1px solid var(--line);color:var(--ink2);font-size:12px;font-weight:700}
+body.purchases-page .hint{color:var(--muted)}
+body.purchases-page .modal{background:rgba(8,20,34,.55)}
+body.purchases-page .modal-content{border-radius:14px}
+
+/* ---------- dark ---------- */
+html[data-theme="dark"] body.purchases-page{background:var(--cream);color:var(--ink)}
+html[data-theme="dark"] body.purchases-page .panel,
+html[data-theme="dark"] body.purchases-page .stat,
+html[data-theme="dark"] body.purchases-page .modal-content{background:var(--panel);border-color:var(--line)}
+html[data-theme="dark"] body.purchases-page th{background:#122336;color:#c8d7e5;border-bottom-color:#1b2e42}
+html[data-theme="dark"] body.purchases-page td{border-bottom-color:#1b2e42}
+html[data-theme="dark"] body.purchases-page tbody tr:hover td{background:#152943}
+html[data-theme="dark"] body.purchases-page input,
+html[data-theme="dark"] body.purchases-page textarea,
+html[data-theme="dark"] body.purchases-page select{background:#0d1c2e;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] body.purchases-page .btn.red{background:rgba(226,105,95,.16);color:#f0a9a2;border-color:rgba(226,105,95,.45)}
+html[data-theme="dark"] body.purchases-page .btn.dark{background:#152943;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] body.purchases-page .note{background:rgba(224,169,74,.12);border-color:rgba(224,169,74,.34);color:#f2d7a6}
+html[data-theme="dark"] body.purchases-page .history{background:var(--card);border-color:var(--line)}
+html[data-theme="dark"] body.purchases-page .tag{background:#152943;border-color:var(--line);color:var(--ink2)}
+html[data-theme="dark"] body.purchases-page .chip{background:#152943;border-color:var(--line);color:var(--ink2)}
+html[data-theme="dark"] body.purchases-page .table-wrap{border-color:var(--line)}
