@@ -3508,6 +3508,7 @@ function userSafe(row) {
     phone: row.phone || '',
     email: row.email || '',
     role: row.role,
+    trader_id: row.role === 'trader' ? Number(row.trader_id || 0) : 0,
     is_active: row.is_active,
     theme: row.theme === 'dark' ? 'dark' : 'light',
     ...userPermissionsPayload(row)
@@ -4066,6 +4067,17 @@ async function authRequired(req, res, next) {
 function safeDownloadFilename(name='') {
   return path.basename(String(name || '').trim());
 }
+/* عزل حساب التاجر (v10.16): الدور 'trader' بيشوف صفحته ومسارات /trader بس.
+   أي مسار تاني بيترفض من السيرفر نفسه، مش من الواجهة. */
+const TRADER_ALLOWED_PATHS = new Set(['/auth/me', '/current-user', '/logout', '/set-theme', '/session-refresh', '/health', '/trader/me', '/trader/price']);
+app.use((req, res, next) => {
+  const token = String(req.headers.authorization || req.headers['x-access-token'] || (req.query && req.query.token) || '').replace('Bearer ', '').trim();
+  const sessionRow = token ? sessions.get(token) : null;
+  if (!sessionRow || sessionRow.role !== 'trader') return next();
+  const p = String(req.path || '');
+  if (TRADER_ALLOWED_PATHS.has(p) || p === '/' || p.startsWith('/assets/')) return next();
+  return res.status(403).json({ error: 'forbidden' });
+});
 app.get('/protected-file/:bucket/:name', downloadOrAuthRequired, (req, res) => {
   try {
     const bucket = String(req.params.bucket || '').trim().toLowerCase();
@@ -4101,7 +4113,7 @@ async function runSchemaStatement(sql, label = '') {
 // تريجرات سناب شوت الأسعار). لازم الترحيل الكامل يشتغل مرة واحدة على القواعد
 // القديمة، وإلا مسار Fast Start هيتخطى الجداول الجديدة وتطلع
 // "no such table: material_price_settings".
-const DATABASE_SCHEMA_VERSION = 'craft-zone-v10.2-material-pricing-20260906';
+const DATABASE_SCHEMA_VERSION = 'craft-zone-v10.16-trader-login-20261215';
 async function ensureSchemaMigrationRegistry() {
   await runAsync(`CREATE TABLE IF NOT EXISTS schema_migrations (
     version TEXT PRIMARY KEY,
@@ -4279,6 +4291,8 @@ async function ensureSchema({ force = false } = {}) {
   await addColumnIfMissing('users', 'email', "TEXT DEFAULT ''");
   // الوضع الليلي/النهاري محفوظ لكل مستخدم، فبيتبعه على أي جهاز.
   await addColumnIfMissing('users', 'theme', "TEXT DEFAULT ''");
+  // حساب التاجر: الدور 'trader' مربوط بصف في جدول traders عن طريق trader_id.
+  await addColumnIfMissing('users', 'trader_id', 'INTEGER DEFAULT 0');
 
   for (const name of DETAILED_PERMISSIONS) await addColumnIfMissing('users', name, 'INTEGER');
 
@@ -5032,7 +5046,7 @@ async function ensureSchema({ force = false } = {}) {
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
     created_by TEXT DEFAULT ''
   )`);
-  for (const [name, def] of [['phone', "TEXT DEFAULT ''"], ['alt_phone', "TEXT DEFAULT ''"], ['contact_person', "TEXT DEFAULT ''"], ['address', "TEXT DEFAULT ''"], ['tax_no', "TEXT DEFAULT ''"], ['notes', "TEXT DEFAULT ''"], ['is_active', 'INTEGER DEFAULT 1'], ['created_at', 'TEXT DEFAULT CURRENT_TIMESTAMP'], ['updated_at', 'TEXT DEFAULT CURRENT_TIMESTAMP'], ['created_by', "TEXT DEFAULT ''"]]) await addColumnIfMissing('traders', name, def);
+  for (const [name, def] of [['phone', "TEXT DEFAULT ''"], ['alt_phone', "TEXT DEFAULT ''"], ['contact_person', "TEXT DEFAULT ''"], ['address', "TEXT DEFAULT ''"], ['tax_no', "TEXT DEFAULT ''"], ['notes', "TEXT DEFAULT ''"], ['is_active', 'INTEGER DEFAULT 1'], ['created_at', 'TEXT DEFAULT CURRENT_TIMESTAMP'], ['updated_at', 'TEXT DEFAULT CURRENT_TIMESTAMP'], ['created_by', "TEXT DEFAULT ''"], ['margin_pct', 'REAL DEFAULT 0'], ['credit_limit', 'REAL DEFAULT 0']]) await addColumnIfMissing('traders', name, def);
 
   await runAsync(`CREATE TABLE IF NOT EXISTS trader_batches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -9872,10 +9886,56 @@ app.post('/login', async (req, res) => {
     await ensureSessionStore();
     await saveSessionRow(token, sessionData);
     await recordAudit({ req, user: sessionData, action: 'login', entity_type: 'session', entity_id: loginRow.lastID, details: `تسجيل دخول من ${device.label}` });
-    res.json({ token, user: safe });
+    res.json({ token, user: safe, redirect: safe.role === 'trader' ? 'trader.html' : '' });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // الوضع الليلي/النهاري: محفوظ لكل مستخدم في قاعدة البيانات، وبيتطبّق على طول من غير إعادة تحميل.
+/* ===== مسارات التاجر (v10.16) — كل رد هنا مبني للتاجر لوحده ===== */
+function traderPublicRow(row) {
+  return {
+    id: row.id,
+    name: row.name || '',
+    phone: row.phone || '',
+    margin_pct: num(row.margin_pct),
+    credit_limit: num(row.credit_limit)
+  };
+}
+async function currentTraderRow(req) {
+  const traderId = Number(req.user && req.user.trader_id || 0);
+  if (!traderId) return null;
+  return await getAsync(`SELECT id,name,phone,margin_pct,credit_limit FROM traders WHERE id=? AND COALESCE(is_active,1)=1`, [traderId]);
+}
+app.get('/trader/me', authRequired, async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    res.json({ trader: traderPublicRow(row) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// سعر التاجر: التكلفة من المخزن + هامش التاجر. الرد فيه السعر النهائي بس،
+// ومفيش تكلفة ولا ربح ولا هامش بيطلع للعميل.
+app.post('/trader/price', authRequired, async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    const bagId = Number(req.body && req.body.bag_id || 0);
+    const qty = Number(req.body && req.body.qty || 0);
+    if (!bagId) return res.status(400).json({ error: 'اختار الشنطة الأول' });
+    if (!(qty > 0)) return res.status(400).json({ error: 'الكمية لازم تكون أكبر من صفر' });
+    const bag = await getAsync(`SELECT id,length,width,gusset,color,handle,buy_price,sell_price FROM bags WHERE id=?`, [bagId]);
+    if (!bag) return res.status(404).json({ error: 'الشنطة مش موجودة' });
+    const cost = num(bag.buy_price) > 0 ? num(bag.buy_price) : num(bag.sell_price);
+    const marginPct = num(row.margin_pct);
+    const unitPrice = Math.round(cost * (1 + marginPct / 100) * 100) / 100;
+    const total = Math.round(unitPrice * qty * 100) / 100;
+    res.json({
+      bag: { id: bag.id, size: `${num(bag.length)}×${num(bag.width)}×${num(bag.gusset)}`, color: bag.color || '', handle: bag.handle || '' },
+      qty,
+      unit_price: unitPrice,
+      total
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.post('/set-theme', authRequired, async (req, res) => {
   try {
     const theme = String(req.body && req.body.theme || '').trim() === 'dark' ? 'dark' : 'light';
