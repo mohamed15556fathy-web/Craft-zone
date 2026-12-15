@@ -290,16 +290,16 @@ body.orders-page{background:var(--cream)!important;padding:0!important;font-fami
 </div>
 <style>
 .orders-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 4px 4px}
-.orders-pager .pager-info{color:#64748b;font-size:14px;font-weight:700}
-.orders-pager .pager-info b{color:#0f2233;font-size:15px}
+.orders-pager .pager-info{color:var(--muted);font-size:14px;font-weight:700}
+.orders-pager .pager-info b{color:var(--text);font-size:15px}
 .orders-pager .pager-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.orders-pager .pager-btn{min-width:40px;padding:8px 12px;border-radius:10px;border:1px solid #e3ded3;background:#fff;color:#0f2233;font-weight:800;cursor:pointer;font-family:inherit}
-.orders-pager .pager-btn:hover:not(:disabled):not(.active){border-color:#0e7490;color:#0e7490}
-.orders-pager .pager-btn.active{background:#0e7490;color:#fff;border-color:#0e7490}
+.orders-pager .pager-btn{min-width:40px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-weight:800;cursor:pointer;font-family:inherit}
+.orders-pager .pager-btn:hover:not(:disabled):not(.active){border-color:var(--cyan);color:var(--cyan)}
+.orders-pager .pager-btn.active{background:var(--cyan);color:var(--panel);border-color:var(--cyan)}
 .orders-pager .pager-btn:disabled{opacity:.45;cursor:not-allowed}
-.orders-pager .pager-gap{color:#64748b;font-weight:800;padding:0 4px}
-.orders-pager .pager-size{display:flex;align-items:center;gap:8px;color:#64748b;font-size:13px;font-weight:700}
-.orders-pager .pager-size select{padding:8px 10px;border-radius:10px;border:1px solid #e3ded3;background:#fff;color:#0f2233;font-weight:800;font-family:inherit}
+.orders-pager .pager-gap{color:var(--muted);font-weight:800;padding:0 4px}
+.orders-pager .pager-size{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:700}
+.orders-pager .pager-size select{padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-weight:800;font-family:inherit}
 @media(max-width:640px){.orders-pager{justify-content:center}}
 </style>
 <div class="orders-table-shell"><table>
