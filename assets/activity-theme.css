@@ -1,0 +1,59 @@
+/* Craft Zone — activity logs skin. The page shipped dark-only with hard-coded
+   navy colours; every colour is remapped to the system tokens so light is light
+   and the dark layer flips the same rules. */
+
+body.activity-page{background:var(--cream);color:var(--ink);padding:0;font-family:Cairo,system-ui,sans-serif;font-size:13.5px;line-height:1.55}
+body.activity-page .wrap{max-width:none;margin:0}
+body.activity-page .toolbar{margin-bottom:16px}
+body.activity-page .toolbar h2{font-size:16px;font-weight:900;color:var(--ink);letter-spacing:0}
+
+body.activity-page .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:16px 18px;margin-bottom:16px}
+body.activity-page .section-head{padding-bottom:10px;border-bottom:1px solid var(--line2);border-inline-start:3px solid var(--gold);padding-inline-start:10px;margin-bottom:14px}
+body.activity-page .section-head h3{font-size:14px;font-weight:900;color:var(--ink);margin:0}
+body.activity-page .small{font-size:12px;color:var(--muted);line-height:1.7}
+body.activity-page .muted{color:var(--muted)}
+body.activity-page .count{padding:6px 12px;background:var(--panel);border:1px solid var(--line);border-radius:999px;color:var(--ink2);font-weight:800;font-size:12px;font-variant-numeric:tabular-nums}
+body.activity-page .note{padding:10px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);border-inline-start:3px solid var(--gold);color:var(--muted);margin-top:12px;font-size:12.5px;line-height:1.7}
+body.activity-page .pill{padding:7px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ink2);font-size:12px}
+
+body.activity-page input,
+body.activity-page select,
+body.activity-page textarea{background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:9px 12px;font-family:inherit;font-size:13px}
+body.activity-page input:focus,
+body.activity-page select:focus{outline:none;border-color:var(--gold)}
+
+body.activity-page button,
+body.activity-page a.btn{background:var(--gold);color:#2a1d07;border:none;border-radius:11px;padding:9px 13px;font-weight:800;font-size:12.5px;font-family:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:7px}
+body.activity-page button.dark,
+body.activity-page a.dark,
+body.activity-page a.btn.dark{background:var(--panel);color:var(--ink2);border:1px solid var(--line)}
+body.activity-page button.red{background:var(--redsoft);color:var(--red);border:1px solid rgba(200,67,58,.3)}
+body.activity-page button.warn{background:var(--ambersoft);color:var(--gold2);border:1px solid rgba(201,143,52,.35)}
+body.activity-page button:disabled{opacity:.55;cursor:not-allowed}
+
+body.activity-page table{width:100%;border-collapse:collapse;background:transparent;border:none;border-radius:0;font-variant-numeric:tabular-nums}
+body.activity-page th{background:transparent;color:var(--ink);font-weight:900;font-size:12px;padding:10px 8px;text-align:center;border-bottom:1px solid var(--line2);white-space:nowrap}
+body.activity-page td{padding:10px 8px;text-align:center;vertical-align:top;border-bottom:1px solid var(--line);color:var(--ink2);font-size:12.8px}
+body.activity-page tbody tr:last-child td{border-bottom:none}
+body.activity-page tbody tr:hover td{background:var(--line2)}
+
+body.activity-page .action-pill{display:inline-block;padding:5px 10px;border-radius:999px;background:var(--goldsoft);border:1px solid rgba(201,143,52,.35);color:var(--gold2);font-weight:800;font-size:12px;margin-bottom:4px}
+body.activity-page .entity-main{font-weight:800;color:var(--ink);line-height:1.7;min-width:180px;text-align:right}
+body.activity-page .details-cell{min-width:380px;max-width:600px;text-align:right;white-space:pre-wrap;line-height:1.9}
+body.activity-page .details-text{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;color:var(--ink2);font-size:12.5px}
+body.activity-page .audit-meta{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);color:var(--muted);font-size:12px;line-height:1.7}
+body.activity-page .danger-hint{color:var(--red);font-size:12px;line-height:1.7;margin-top:6px}
+
+body.activity-page .pager{margin-top:14px}
+body.activity-page .pager button{background:var(--panel);color:var(--ink2);border:1px solid var(--line)}
+body.activity-page .pager button.active{background:var(--gold);color:#2a1d07;border:none}
+body.activity-page .actions{gap:8px}
+
+/* scrollbars inside the table wrappers should not read as a white bar */
+body.activity-page ::-webkit-scrollbar{height:10px;width:10px}
+body.activity-page ::-webkit-scrollbar-track{background:var(--line2)}
+body.activity-page ::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+body.activity-page ::-webkit-scrollbar-thumb:hover{background:var(--muted2)}
+
+body.activity-page .pager{background:transparent !important;border:none !important;box-shadow:none !important;padding:0;min-height:0}
+body.activity-page .pager:empty{display:none}
