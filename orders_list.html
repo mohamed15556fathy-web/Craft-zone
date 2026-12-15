@@ -76,7 +76,10 @@ tr:hover td{background:#243146}
 .orders-table-shell td.action-cell{position:sticky;left:0;z-index:4;background:#1e293b;box-shadow:8px 0 18px rgba(2,6,23,.22)}
 .orders-table-shell tr:hover td.action-cell{background:#243146}
 /* معاينات ملفات الأوردر: كارت مصغّر (صورة ~96px) علشان عمود التحكم يفضل مرتب والصف قصير */
-.order-files-control{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;width:100%;margin-top:9px;padding-top:9px;border-top:1px dashed rgba(148,163,184,.28);justify-items:center}
+.row-pdf-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;justify-content:center}
+.row-pdf-chip{width:auto;max-width:100%;padding:4px 8px;border-radius:8px;border:1px solid rgba(96,165,250,.38);background:rgba(15,23,42,.6);color:#93c5fd;cursor:pointer;font-family:inherit;font-size:11px;font-weight:900;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-pdf-chip:hover{background:rgba(96,165,250,.16)}
+.order-files-control{display:grid{grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;width:100%;margin-top:9px;padding-top:9px;border-top:1px dashed rgba(148,163,184,.28);justify-items:center}
 .pdf-preview-card{display:flex;flex-direction:column;gap:5px;width:100%;max-width:120px;min-width:0;padding:5px;border:1px solid rgba(96,165,250,.28);border-radius:11px;background:rgba(15,23,42,.62)}
 .pdf-preview-open{display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;padding:4px!important;border:0;border-radius:8px;background:#f8fafc;color:#0f172a;cursor:pointer;font-family:inherit;overflow:hidden;transition:filter .15s,transform .15s}
 .pdf-preview-open:hover{filter:brightness(1.04);transform:translateY(-1px)}
@@ -970,6 +973,14 @@ function orderFilePreviewHtml(f){
     <button class="pdf-preview-download" type="button" onclick="downloadOrderFile(${id}, ${jsAttrString(fileName)})">⬇ تحميل الملف</button>
   </div>`;
 }
+function orderFilesQuickHtml(o){
+  // ملفات التصميم ظاهرة في الصف نفسه — تتفتح من غير ما تفتح الأوردر ولا تدور في عمود التحكم.
+  const files=(Array.isArray(o?.files)?o.files:[]).filter(f=>Number(f?.id||0));
+  if(!files.length) return '';
+  const shown=files.slice(0,3);
+  const rest=files.length-shown.length;
+  return `<div class="row-pdf-chips">${shown.map(f=>`<button class="row-pdf-chip" type="button" onclick="openOrderFile(${Number(f.id)})" title="فتح ${esc(fileDisplayName(f))}">📄 ${esc(fileDisplayName(f)).slice(0,18)}</button>`).join('')}${rest>0?`<span class="row-pdf-chip" style="cursor:default">+${rest}</span>`:''}</div>`;
+}
 function orderFilesControlHtml(o){
   const files=Array.isArray(o?.files)?o.files:[];
   return files.length ? `<div class="order-files-control">${files.map(orderFilePreviewHtml).join('')}</div>` : '';
@@ -1483,7 +1494,7 @@ function renderSingleOrderRow(o,index,opts={}){
     <td><b style="font-size:16px;color:#fca5a5">${fmtMoney(orderShippingCost(o))}</b><br><small style="color:var(--muted)">${esc(shippingCostCaption(o))}</small></td>
     <td><b style="font-size:16px;color:#a5f3fc">${fmtMoney(totalCosts(o))}</b></td>
     <td>${paymentBadge(o)}</td>
-    <td>${priorityBadge(o)}${reshipBadge(o)}<div style="height:6px"></div>${statusOptions(o)}${bostaInfoHtml(o)}</td>
+    <td>${priorityBadge(o)}${reshipBadge(o)}<div style="height:6px"></div>${statusOptions(o)}${orderFilesQuickHtml(o)}${bostaInfoHtml(o)}</td>
     <td class="action-cell">
       <button class="btn dark action-toggle" onclick="toggleActions(${o.id})">⚙️ التحكم</button>
       <div class="action-menu" id="actions-${o.id}">${orderActionButtonsHtml(o)}</div>
@@ -1508,7 +1519,7 @@ function renderGroupOrderRow(o,index){
     <td><b style="font-size:16px;color:#fca5a5">${fmtMoney(o.shipping_total)}</b><br><small style="color:var(--muted)">إجمالي الشحن الحالي</small></td>
     <td><b style="font-size:16px;color:#a5f3fc">${fmtMoney(o.cost_total)}</b><br><small style="color:var(--muted)">إجمالي التكاليف</small></td>
     <td>${paymentBadge(o)}</td>
-    <td>${priorityBadge(o)}${reshipBadge(o)}<div style="height:6px"></div>${statusHtml}</td>
+    <td>${priorityBadge(o)}${reshipBadge(o)}<div style="height:6px"></div>${statusHtml}${orderFilesQuickHtml(o)}</td>
     <td class="action-cell">
       <button class="btn dark action-toggle" onclick="toggleActions('group-${key}')">⚙️ التحكم</button>
       <div class="action-menu" id="actions-group-${key}">${groupActionButtonsHtml(o)}</div>
