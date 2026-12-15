@@ -1,0 +1,90 @@
+/* Craft Zone — traders page skin (light tokens + dark block). */
+
+body.traders-page{background:var(--cream);color:var(--ink);padding:0;font-family:Cairo,system-ui,sans-serif;font-size:13.5px;line-height:1.55}
+body.traders-page .header{background:transparent;border:0;box-shadow:none;padding:0;margin:0 0 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+body.traders-page .header h1{margin:0;font-size:21px;font-weight:900;color:var(--ink)}
+body.traders-page .muted{color:var(--muted);font-size:12.5px}
+
+/* panels: flat header with a gold rule, body underneath */
+body.traders-page .panel,
+body.traders-page .stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+body.traders-page .panel{padding:0;margin-bottom:16px;overflow:hidden}
+body.traders-page .section-head{padding:14px 18px;border-bottom:1px solid var(--line2);border-inline-start:3px solid var(--gold);background:var(--panel)}
+body.traders-page .section-head h2,
+body.traders-page .section-head h3{margin:0;font-size:14px;font-weight:900;color:var(--ink)}
+body.traders-page .section-body{padding:16px 18px}
+body.traders-page .collapsed .section-head{border-bottom:0}
+body.traders-page .mini-title{font-size:13px;font-weight:900;color:var(--ink);margin:16px 0 6px}
+body.traders-page .stat{padding:14px 16px}
+body.traders-page .stat small{color:var(--muted);font-weight:700;font-size:11.5px}
+body.traders-page .stat b{color:var(--ink);font-size:22px;font-weight:900;margin-top:4px;font-variant-numeric:tabular-nums}
+body.traders-page .grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+
+/* buttons */
+body.traders-page button,
+body.traders-page a.btn{background:var(--panel);border:1px solid var(--line);color:var(--ink2);border-radius:11px;padding:9px 13px;font-weight:800;font-size:12.5px;font-family:inherit;cursor:pointer;transition:.14s}
+body.traders-page button:hover,
+body.traders-page a.btn:hover{border-color:var(--gold);color:var(--ink)}
+body.traders-page button.filled{background:var(--gold);border-color:var(--gold);color:#2a1d07}
+body.traders-page button.filled:hover{filter:brightness(.95)}
+body.traders-page button.danger{background:var(--redsoft);border-color:rgba(200,67,58,.3);color:var(--red)}
+body.traders-page button.ok{background:var(--greensoft);border-color:rgba(31,143,76,.3);color:#177a41}
+body.traders-page button.warn{background:var(--ambersoft);border-color:rgba(183,121,31,.3);color:#96601a}
+
+/* fields */
+body.traders-page label{display:block;margin-bottom:5px;color:var(--ink2);font-weight:800;font-size:12px}
+body.traders-page input,
+body.traders-page select,
+body.traders-page textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:9px 12px;font-family:inherit;font-size:13px}
+body.traders-page input:focus,
+body.traders-page select:focus,
+body.traders-page textarea:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 3px rgba(213,154,56,.16)}
+body.traders-page input[type=file]{padding:7px 10px}
+
+/* tables */
+body.traders-page .table-wrap{border:1px solid var(--line);border-radius:12px;margin-top:12px}
+body.traders-page th{background:#faf7f1;color:var(--ink2);font-size:11.5px;font-weight:900;border-bottom:1px solid var(--line);padding:9px 10px;position:sticky;top:0}
+body.traders-page td{border-bottom:1px solid var(--line2);color:var(--ink);padding:9px 10px}
+body.traders-page tbody tr:hover{background:#faf8f3}
+
+/* cards */
+body.traders-page .cards-grid{grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+body.traders-page .card{background:#faf8f3;border:1px solid var(--line2);border-radius:14px;padding:14px}
+body.traders-page .card h3{margin:0 0 8px;font-size:13.5px;font-weight:900;color:var(--ink)}
+body.traders-page .metric{display:grid;grid-template-columns:1fr auto;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line2)}
+body.traders-page .metric span{color:var(--muted);font-weight:600;font-size:12.5px}
+body.traders-page .metric b{color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums}
+body.traders-page .metric:last-child{border-bottom:0}
+body.traders-page .badge{background:var(--cream);border:1px solid var(--line);color:var(--ink2);font-size:11.5px;font-weight:800;padding:4px 9px}
+body.traders-page .pill{background:var(--goldsoft);border:1px solid rgba(213,154,56,.32);color:#7a5316;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800}
+body.traders-page .positive{color:var(--green)}
+body.traders-page .negative{color:var(--red)}
+
+/* ---------- dark ---------- */
+html[data-theme="dark"] body.traders-page{background:var(--cream);color:var(--ink)}
+html[data-theme="dark"] body.traders-page .panel,
+html[data-theme="dark"] body.traders-page .stat{background:var(--panel);border-color:var(--line)}
+html[data-theme="dark"] body.traders-page .section-head{background:var(--panel);border-bottom-color:var(--line)}
+html[data-theme="dark"] body.traders-page .card{background:var(--card);border-color:var(--line)}
+html[data-theme="dark"] body.traders-page .card h3{color:var(--ink)}
+html[data-theme="dark"] body.traders-page .metric{border-bottom-color:var(--line)}
+html[data-theme="dark"] body.traders-page .metric b{color:var(--ink)}
+html[data-theme="dark"] body.traders-page th{background:#122336;color:#c8d7e5;border-bottom-color:#1b2e42}
+html[data-theme="dark"] body.traders-page td{border-bottom-color:#1b2e42}
+html[data-theme="dark"] body.traders-page tbody tr:hover{background:#152943}
+html[data-theme="dark"] body.traders-page input,
+html[data-theme="dark"] body.traders-page select,
+html[data-theme="dark"] body.traders-page textarea{background:#0d1c2e;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] body.traders-page button,
+html[data-theme="dark"] body.traders-page a.btn{background:#152943;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] body.traders-page button:hover,
+html[data-theme="dark"] body.traders-page a.btn:hover{border-color:var(--gold);color:#fff}
+html[data-theme="dark"] body.traders-page button.filled{background:var(--gold);border-color:var(--gold);color:#2a1d07}
+html[data-theme="dark"] body.traders-page button.danger{background:rgba(226,105,95,.16);border-color:rgba(226,105,95,.45);color:#f0a9a2}
+html[data-theme="dark"] body.traders-page button.ok{background:rgba(79,191,122,.16);border-color:rgba(79,191,122,.42);color:#8fe0ad}
+html[data-theme="dark"] body.traders-page button.warn{background:rgba(224,169,74,.16);border-color:rgba(224,169,74,.45);color:#f0c98a}
+html[data-theme="dark"] body.traders-page .badge{background:#152943;border-color:var(--line);color:var(--ink2)}
+html[data-theme="dark"] body.traders-page .pill{background:rgba(224,169,74,.16);border-color:rgba(224,169,74,.42);color:#f0c98a}
+html[data-theme="dark"] body.traders-page .table-wrap{border-color:var(--line)}
+html[data-theme="dark"] body.traders-page .positive{color:#8fe0ad}
+html[data-theme="dark"] body.traders-page .negative{color:#f0a9a2}

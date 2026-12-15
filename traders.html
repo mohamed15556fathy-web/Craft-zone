@@ -16,8 +16,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=9.9">
 <script src="mobile.js?v=9.9"></script>
-</head>
-<body>
+<link rel="stylesheet" href="sys.css?v=10.15"><script src="assets/theme-boot.js"></script><link rel="stylesheet" href="assets/traders-theme.css?v=1"><link rel="stylesheet" href="assets/dark-theme.css?v=1"></head>
+<body class="traders-page">
+<div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="header"><div><h1>🏪 التجار والطلبيات</h1><div id="welcome" class="muted"></div></div><div class="toolbar"><a class="btn" href="index.html">🏠 الرئيسية</a><a class="btn" href="orders_list.html">📋 الأوردرات</a><a class="btn" href="partners.html">🤝 الشركاء</a><button onclick="logout()">🚪 خروج</button></div></div>
 <div class="note-box">هذه الصفحة مخصصة للتعامل مع التجار: بيانات التاجر، طلبياته، الأوردرات المسلمة له، دفعات التحصيل، المتبقي لنا، ومرفقات التحويلات. ربط طلبية التاجر بتمويل مرابحة يتم من صفحة الشركاء.</div>
 <div class="grid"><div class="stat"><small>عدد التجار</small><b id="sTraders">0</b></div><div class="stat"><small>عدد الطلبيات</small><b id="sBatches">0</b></div><div class="stat"><small>قيمة الطلبيات</small><b id="sSales">0</b></div><div class="stat"><small>المحصل</small><b id="sPaid">0</b></div><div class="stat"><small>المتبقي لنا</small><b id="sRemain">0</b></div><div class="stat"><small>صافي ربح الطلبيات</small><b id="sProfit">0</b></div></div>
@@ -64,5 +65,6 @@ function renderAll(){welcome.textContent=`${user.full_name||user.username} | ${r
 async function loadAll(){data=await authFetch('/traders-dashboard-data'); data.totals=data.totals||{}; renderAll();}
 initSections(); resetBatchForm(); resetPaymentForm(); loadAll().catch(e=>alert(e.message||'حدث خطأ'));
 </script>
+</main></div></div>
 <script src="traders_finance_patch.js?v=9.9"></script>
-<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script></body></html>
+<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script><script src="shell.js?v=10.15"></script></body></html>
