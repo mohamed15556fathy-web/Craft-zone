@@ -501,6 +501,10 @@ async function loadCash() {
   if (canViewCurrentCashTotal && Number(summary.openingCapital || 0) > 0) {
     parts.push(`رأس المال الافتتاحي: <b>${money(summary.openingCapital)}</b>`);
   }
+  // خزنة الورشة بقت جوه نفس السيولة، فبنوضح نصيبها من الرقم.
+  if (canViewCurrentCashTotal && Number(summary.workshopCashNet || 0) !== 0) {
+    parts.push(`منها الورشة: <b>${money(summary.workshopCashNet)}</b>`);
+  }
   if (canViewFinancialTotals) {
     parts.push(`مشتريات مدفوعة: <b>${money(summary.totalPurchases)}</b>`);
     parts.push(`مصاريف عامة: <b>${money(summary.totalExpenses)}</b>`);

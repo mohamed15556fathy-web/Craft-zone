@@ -263,7 +263,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
     <div class="section-actions"><span class="badge" id="cashBadge">0</span><button class="tab" onclick="toggleSec('secCash')">طي / فتح</button></div>
   </div>
   <div class="section-body">
-    <div class="note-box">خزنة الورشة مستقلة تمامًا. رأس المال هو الفلوس اللي بتحطها في الورشة، وكل سلفة أو قبض أو مصروف بينزل منها وتحصيل الإنتاج بيدخلها. <b>الرصيد ممكن يبقى بالسالب عادي</b> — يعني الورشة صرفت أكتر من اللي دخلها، والسيستم هيسجل الحركة عادي ويوريك العجز بالأحمر. مالهاش أي علاقة بسيولة المصنع في صفحة الحسابات.</div>
+    <div class="note-box">خزنة الورشة بقت <b>جزء من سيولة المصنع</b> — مفيش خزنة منفصلة. كل سلفة أو قبض أو مصروف بينزل من السيولة، وتحصيل الإنتاج بيدخلها، والرقم اللي تحت هو نصيب الورشة جوه نفس رقم السيولة اللي في صفحة الحسابات. لو حوّلت فلوس من المصنع للورشة، سجّل التحويل مرة واحدة في المصنع (مصروف أو حركة سيولة) وهو بيدخل هنا كرأس مال — كده الحركة بتتحسب مرة واحدة بس ومحدش بيتحسب مرتين. <b>الرصيد ممكن يبقى بالسالب عادي</b> ويعني إن الورشة صرفت أكتر من اللي دخلها.</div>
     <div id="cashForm" class="hidden">
       <div class="form-grid">
         <div><label>نوع الحركة</label><select id="cKind">
@@ -332,7 +332,7 @@ function statCard(label,value,hint,cls){return `<div class="stat"><small>${label
 function renderStats(){const t=D.totals||{};
   const bal=Number(t.cash_balance)||0;
   $('statsGrid').innerHTML=[
-    statCard('رصيد خزنة الورشة',money(bal)+' ج',bal<0?'عجز — الورشة صرفت أكتر من اللي دخلها':'رأس مال داخل '+money(t.capital_in), bal<0?'negative':'positive'),
+    statCard('رصيد الورشة داخل السيولة',money(bal)+' ج',bal<0?'عجز — الورشة صرفت أكتر من اللي دخلها':'رأس مال داخل '+money(t.capital_in), bal<0?'negative':'positive'),
     statCard('صافي ربح الورشة',money(t.net_profit)+' ج','إيراد '+money(t.revenue)+' − تشغيل '+money(t.operating_cost), Number(t.net_profit)>=0?'positive':'negative'),
     statCard('إنتاج الفترة',money(t.production_qty)+' شنطة',(t.production_jobs||0)+' شغلانة بقيمة '+money(t.revenue)+' ج'),
     statCard('مستحق للصنايعية',money(t.workers_due),'اللي لسه ليهم عندك'),
