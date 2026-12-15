@@ -28,3 +28,7 @@ input:focus,textarea:focus,select:focus{outline:0;border-color:var(--gold);box-s
 .muted{color:var(--muted)}
 .modal{background:rgba(8,20,34,.6)}
 .modal-content{border-color:var(--line)}
+
+.list-table th{background:#faf7f1;color:var(--ink2);font-weight:900;font-size:11.5px;letter-spacing:.2px}
+html[data-theme="dark"] .list-table th{background:#122336;color:#c8d7e5;border-bottom-color:#1b2e42}
+html[data-theme="dark"] .list-table tbody tr:hover td{background:#152943}
