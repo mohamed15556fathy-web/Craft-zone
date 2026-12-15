@@ -3909,6 +3909,54 @@ async function closeSessionHistory(sessionRow, req = null, reason = 'manual') {
 }
 
 const sessions = new Map();
+// v10.12: الجلسات بقت متخزنة في قاعدة البيانات كمان، عشان restart ما يسجّلش الناس خروج.
+// الذاكرة بتفضل كاش للسرعة، والداتابيز هي الأصل.
+const SESSION_IDLE_DEFAULT_SECONDS = 30 * 24 * 60 * 60; // 30 يوم
+async function ensureSessionStore() {
+  await runAsync(`CREATE TABLE IF NOT EXISTS app_sessions (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER DEFAULT 0,
+    session_login_id INTEGER DEFAULT 0,
+    started_at TEXT DEFAULT '',
+    last_seen_at TEXT DEFAULT '',
+    user_json TEXT DEFAULT '{}'
+  )`).catch(() => {});
+  await runAsync(`CREATE INDEX IF NOT EXISTS ix_app_sessions_login ON app_sessions(session_login_id)`).catch(() => {});
+}
+async function saveSessionRow(token, data) {
+  try {
+    await runAsync(`INSERT INTO app_sessions (token,user_id,session_login_id,started_at,last_seen_at,user_json) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(token) DO UPDATE SET last_seen_at=excluded.last_seen_at, user_json=excluded.user_json`,
+      [String(token), num(data?.id), num(data?.session_login_id), String(data?.session_started_at || ''), String(data?.session_last_seen_at || ''), JSON.stringify(data || {})]);
+  } catch (_) {}
+}
+async function dropSessionRow(token) {
+  try { await runAsync(`DELETE FROM app_sessions WHERE token=?`, [String(token)]); } catch (_) {}
+}
+async function loadSessionRow(token) {
+  try {
+    const row = await getAsync(`SELECT * FROM app_sessions WHERE token=? LIMIT 1`, [String(token)]);
+    if (!row) return null;
+    let data = {};
+    try { data = JSON.parse(row.user_json || '{}'); } catch (_) { data = {}; }
+    return { ...data, session_login_id: num(row.session_login_id), session_started_at: row.started_at || data.session_started_at || '', session_last_seen_at: row.last_seen_at || data.session_last_seen_at || '' };
+  } catch (_) { return null; }
+}
+async function restoreSessionsFromDb() {
+  try {
+    await ensureSessionStore();
+    const rows = await allAsync(`SELECT token FROM app_sessions`);
+    let restored = 0;
+    for (const row of rows) {
+      const data = await loadSessionRow(row.token);
+      if (!data) continue;
+      const startedAt = data.session_started_at ? new Date(data.session_started_at).getTime() : 0;
+      if (!startedAt || (Date.now() - startedAt) > SESSION_TTL_MS) { await dropSessionRow(row.token); continue; }
+      sessions.set(row.token, data); restored += 1;
+    }
+    if (restored) console.log(`Sessions restored: ${restored}`);
+  } catch (_) {}
+}
 const downloadTokens = new Map();
 function createProtectedDownloadUrl(bucket = '', name = '', user = null) {
   const token = crypto.randomBytes(18).toString('hex');
@@ -3945,6 +3993,7 @@ async function clearExpiredSessions() {
     if (!startedAt || (now - startedAt) > SESSION_TTL_MS) {
       await closeSessionHistory(sessionRow, null, 'ttl_expired');
       sessions.delete(token);
+      await dropSessionRow(token);
     }
   }
 }
@@ -3954,20 +4003,27 @@ async function authRequired(req, res, next) {
     const headerToken = String(req.headers.authorization || req.headers.Authorization || req.headers['x-access-token'] || '').replace('Bearer ', '').trim();
     const queryToken = String(req.query?.token || '').trim();
     const token = headerToken || queryToken;
-    if (!token || !sessions.has(token)) return res.status(401).json({ error: 'unauthorized' });
+    if (!token) return res.status(401).json({ error: 'unauthorized' });
+    if (!sessions.has(token)) {
+      const restored = await loadSessionRow(token);
+      if (restored) sessions.set(token, restored);
+    }
+    if (!sessions.has(token)) return res.status(401).json({ error: 'unauthorized' });
     const sessionRow = sessions.get(token);
     const now = Date.now();
     const startedAt = sessionRow?.session_started_at ? new Date(sessionRow.session_started_at).getTime() : 0;
     if (!startedAt || (now - startedAt) > SESSION_TTL_MS) {
       await closeSessionHistory(sessionRow, req, 'ttl_expired');
       sessions.delete(token);
+      await dropSessionRow(token);
       return res.status(401).json({ error: 'انتهت الجلسة، سجل دخول مرة أخرى' });
     }
-    const idleSeconds = getCachedNumberSetting('idle_timeout_seconds', 180, 60, 86400);
+    const idleSeconds = getCachedNumberSetting('idle_timeout_seconds', SESSION_IDLE_DEFAULT_SECONDS, 60, 365 * 24 * 60 * 60);
     const lastSeenAt = sessionRow?.session_last_seen_at ? new Date(sessionRow.session_last_seen_at).getTime() : startedAt;
     if (idleSeconds > 0 && lastSeenAt && (now - lastSeenAt) > idleSeconds * 1000) {
       await closeSessionHistory(sessionRow, req, 'idle_timeout');
       sessions.delete(token);
+      await dropSessionRow(token);
       return res.status(401).json({ error: 'تم قفل الحساب بسبب عدم النشاط، سجل دخول مرة أخرى' });
     }
 
@@ -3979,6 +4035,7 @@ async function authRequired(req, res, next) {
     if (!freshRow || num(freshRow.is_active, 1) !== 1) {
       await closeSessionHistory(sessionRow, req, 'user_disabled');
       sessions.delete(token);
+      await dropSessionRow(token);
       return res.status(401).json({ error: 'تم تعطيل الحساب، سجل دخول بحساب آخر' });
     }
 
@@ -3990,6 +4047,7 @@ async function authRequired(req, res, next) {
       session_last_seen_at: new Date().toISOString()
     };
     sessions.set(token, nextSessionRow);
+    saveSessionRow(token, nextSessionRow);
     req.user = nextSessionRow;
     req.token = token;
     next();
@@ -9800,6 +9858,8 @@ app.post('/login', async (req, res) => {
     const loginRow = await runAsync(`INSERT INTO user_sessions_history (username,full_name,login_at,ip_address,user_agent,device_type,device_label,is_active) VALUES (?,?,?,?,?,?,?,1)`, [safe.username || '', safe.full_name || '', loginAt.toISOString(), clientIp(req), ua, device.deviceType, device.label]);
     const sessionData = { ...safe, session_login_id: loginRow.lastID, session_started_at: loginAt.toISOString(), session_last_seen_at: loginAt.toISOString() };
     sessions.set(token, sessionData);
+    await ensureSessionStore();
+    await saveSessionRow(token, sessionData);
     await recordAudit({ req, user: sessionData, action: 'login', entity_type: 'session', entity_id: loginRow.lastID, details: `تسجيل دخول من ${device.label}` });
     res.json({ token, user: safe });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -9810,9 +9870,21 @@ app.post('/logout', authRequired, async (req, res) => {
   const reason = reasonRaw === 'idle-timeout' ? 'idle_timeout' : (reasonRaw || 'manual');
   await closeSessionHistory(sessionRow, req, reason);
   sessions.delete(req.token);
+  await dropSessionRow(req.token);
   res.json({ success: true });
 });
 
+// تجديد الجلسة من التطبيق: بيرجع بيانات المستخدم ويمدّد آخر نشاط من غير ما يسجّل خروج.
+app.post('/session-refresh', authRequired, async (req, res) => {
+  try {
+    res.json({ success: true, token: req.token, user: userSafe(req.user), refreshed_at: new Date().toISOString() });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/session-refresh', authRequired, async (req, res) => {
+  try {
+    res.json({ success: true, token: req.token, user: userSafe(req.user), refreshed_at: new Date().toISOString() });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/current-user', authRequired, async (req, res) => {
   try {
     res.json({
@@ -19061,6 +19133,10 @@ try {
 
 ensureSchema().then(async (schemaState) => {
   await loadTrackedPartners();
+  // v10.12: الجلسات اللي كانت في الذاكرة قبل الـ restart بترجع من قاعدة البيانات،
+  // وقيمة الخمول القديمة (180 ثانية) بتتحدّث مرة واحدة لـ 30 يوم.
+  await restoreSessionsFromDb();
+  await runAsync(`UPDATE app_settings SET setting_value=?, updated_at=?, updated_by='system' WHERE setting_key='idle_timeout_seconds' AND setting_value='180'`, [String(SESSION_IDLE_DEFAULT_SECONDS), new Date().toISOString()]).catch(() => {});
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on http://0.0.0.0:${PORT} | schema=${schemaState?.mode || 'unknown'}`);
     runPostListenStartupMaintenance();
