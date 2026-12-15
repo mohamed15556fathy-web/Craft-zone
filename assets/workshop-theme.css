@@ -61,3 +61,41 @@ body.workshop-page{margin:0;padding:0;background:#f4f1ea;color:#0f1c2b;font-fami
 .workshop-page #workerEditor{border:1px solid #e7e0d2;border-radius:10px;padding:5px 10px}
 .workshop-page #workerEditor summary{cursor:pointer;color:#244b6e;font-weight:850;padding:3px 1px}
 .workshop-page #workerEditor[open] summary{margin-bottom:8px}
+
+
+
+/* ---------- dark layer ---------- */
+html[data-theme="dark"] body.workshop-page{background:#0c1d31;color:#e9eff7}
+html[data-theme="dark"] body.workshop-page .page :is(.panel,.stat,.pnl-box){background:#101f31!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.workshop-page .section-head{border-color:#20364c!important}
+html[data-theme="dark"] body.workshop-page .page #statsGrid .stat:first-child{background:#0a1b2e!important;border-color:#1c3350!important;color:#fff!important}
+html[data-theme="dark"] body.workshop-page .page #statsGrid .stat:first-child :is(small,.muted){color:#eadcc0!important}
+html[data-theme="dark"] body.workshop-page .page #statsGrid .stat:first-child b{color:#fff!important}
+html[data-theme="dark"] body.workshop-page .page :is(button,a.btn){background:#152943!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.workshop-page .page .filled{background:#e0a94a!important;border-color:#e0a94a!important;color:#2a1d07!important}
+html[data-theme="dark"] body.workshop-page .page .danger{background:#2c1a19!important;border-color:#4a2622!important;color:#f0a9a2!important}
+html[data-theme="dark"] body.workshop-page .page .ok{background:#12281b!important;border-color:#1f4a2e!important;color:#9fe0b4!important}
+html[data-theme="dark"] body.workshop-page .page .warn{background:#2a2314!important;border-color:#3d3418!important;color:#e6cf9b!important}
+html[data-theme="dark"] body.workshop-page .page label,html[data-theme="dark"] body.workshop-page .page .muted{color:#94a9be!important}
+html[data-theme="dark"] body.workshop-page .page :is(input,select,textarea):not([type=checkbox]):not([type=radio]){background:#0d1c2e!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.workshop-page .page .note-box{background:#2a2314!important;border-color:#3d3418!important;color:#e6cf9b!important}
+html[data-theme="dark"] body.workshop-page .page :is(.badge,.pill,.chk-line){background:#16283c!important;border-color:#20364c!important;color:#c2d2e1!important}
+html[data-theme="dark"] body.workshop-page .page .pill.daily{background:#132234!important;border-color:#1f3c56!important;color:#9fd6ea!important}
+html[data-theme="dark"] body.workshop-page .page .pill.hourly{background:#241a33!important;border-color:#3c2c55!important;color:#cbb6ea!important}
+html[data-theme="dark"] body.workshop-page .page .table-wrap{border-color:#20364c!important}
+html[data-theme="dark"] body.workshop-page .page .table-wrap :is(th,td){background:transparent!important;color:#e9eff7!important;border-color:#20364c!important}
+html[data-theme="dark"] body.workshop-page .page .table-wrap th{background:#122336!important;color:#c2d2e1!important}
+html[data-theme="dark"] body.workshop-page .page .table-wrap tbody tr:nth-child(even) td{background:#16283c!important}
+html[data-theme="dark"] body.workshop-page .workshop-nav{background:#101f31!important;border-color:#20364c!important}
+html[data-theme="dark"] body.workshop-page .workshop-nav button:first-child{background:#2b2417!important;color:#f0c67e!important}
+html[data-theme="dark"] body.workshop-page .page .bar-track{background:#16283c!important}
+html[data-theme="dark"] body.workshop-page .page .bar-fill{background:#e0a94a!important}
+html[data-theme="dark"] body.workshop-page #workerEditor{border-color:#20364c!important}
+html[data-theme="dark"] body.workshop-page #workerEditor summary{color:#9fd6ea!important}
+html[data-theme="dark"] body.workshop-page .page #workerTable .worker-phone{color:#94a9be!important}
+html[data-theme="dark"] body.workshop-page .page #workerTable .worker-overpaid{color:#e2695f!important}
+html[data-theme="dark"] body.workshop-page .page .positive{color:#4fbf7a!important}
+html[data-theme="dark"] body.workshop-page .page :is(.negative,.low){color:#e2695f!important}
+
+/* tokens re-set on body for dark (the skin defines them there) */
+html[data-theme="dark"] body.workshop-page{--text:#e9eff7;--muted:#94a9be;--panel:#101f31;--card:#16283c;--border:#20364c;--cyan:#67d4e8;--green:#4fbf7a;--red:#e2695f}

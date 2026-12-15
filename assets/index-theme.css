@@ -1,0 +1,11 @@
+/* Craft Zone — dashboard skin. The shortcut tiles were the only light-hardcoded
+   surface on the page; everything else already follows the tokens. */
+
+body.dash-page .qgrid a{background:var(--panel);border:1px solid var(--line);color:var(--ink2)}
+body.dash-page .qgrid a:hover{background:var(--panel-2);border-color:var(--gold);color:var(--ink)}
+
+html[data-theme="dark"] body.dash-page .qgrid a{background:#16283c;border-color:#20364c;color:#c2d2e1}
+html[data-theme="dark"] body.dash-page .qgrid a:hover{background:#1c3047;border-color:#e0a94a;color:#e9eff7}
+html[data-theme="dark"] body.dash-page ::-webkit-scrollbar{height:10px;width:10px}
+html[data-theme="dark"] body.dash-page ::-webkit-scrollbar-track{background:#16283c}
+html[data-theme="dark"] body.dash-page ::-webkit-scrollbar-thumb{background:#20364c;border-radius:8px}

@@ -64,3 +64,32 @@ body.calc-page{margin:0;padding:0;background:#f4f1ea;color:#0f1c2b;font-family:C
 .calc-page .calc-result-link{display:none}
 .calc-page #calcResult{scroll-margin-top:72px}
 @media(max-width:1023px){.calc-page .calc-result-link{display:inline-flex}}
+
+
+
+/* ---------- dark layer ---------- */
+html[data-theme="dark"] body.calc-page{background:#0c1d31;color:#e9eff7}
+html[data-theme="dark"] body.calc-page .card{background:#101f31!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.calc-page :is(.stat,.summary .box){background:#16283c!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.calc-page :is(.stat small,.summary .box small){color:#94a9be!important}
+html[data-theme="dark"] body.calc-page .stage-toggle-card{background:#16283c!important;border-color:#20364c!important}
+html[data-theme="dark"] body.calc-page .stage-toggle-card:has(.stage-toggle-switch input:checked){background:#132a22!important;border-color:#1f4a2e!important}
+html[data-theme="dark"] body.calc-page .stage-toggle-title{color:#e9eff7!important}
+html[data-theme="dark"] body.calc-page :is(.stage-toggle-preview,.stage-toggle-details .field label){color:#94a9be!important}
+html[data-theme="dark"] body.calc-page .field label{color:#c2d2e1!important}
+html[data-theme="dark"] body.calc-page .field :is(input,select,textarea){background:#0d1c2e!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.calc-page .field input[readonly]{color:#94a9be!important}
+html[data-theme="dark"] body.calc-page :is(a.btn,button.btn){background:#152943!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.calc-page button.fill{background:#e0a94a!important;border-color:#e0a94a!important;color:#2a1d07!important}
+html[data-theme="dark"] body.calc-page :is(.cut-mode-btn,.gram-btn){background:#16283c!important;border-color:#20364c!important;color:#c2d2e1!important}
+html[data-theme="dark"] body.calc-page :is(.cut-mode-btn.active,.gram-btn.active){background:#2b2417!important;border-color:#dcc08b!important;color:#f0c67e!important}
+html[data-theme="dark"] body.calc-page .option .meta{color:#94a9be!important}
+html[data-theme="dark"] body.calc-page .calc-output .summary .calc-sale{background:#0a1b2e!important;border-color:#1c3350!important;color:#fff!important}
+html[data-theme="dark"] body.calc-page .calc-output .summary .calc-sale small{color:#e7d9be!important}
+html[data-theme="dark"] body.calc-page #totalProfitBox{color:#4fbf7a!important}
+html[data-theme="dark"] body.calc-page .calc-breakdown div{border-bottom-color:#20364c!important;color:#c2d2e1!important}
+html[data-theme="dark"] body.calc-page .calc-breakdown .calc-cost-total{color:#e9eff7!important}
+html[data-theme="dark"] body.calc-page .calc-breakdown b{color:#e9eff7!important}
+
+/* tokens re-set on body for dark (the skin defines them there) */
+html[data-theme="dark"] body.calc-page{--panel:#101f31;--panel2:#16283c;--text:#e9eff7;--muted:#94a9be;--cyan:#67d4e8;--green:#4fbf7a;--border:#20364c;--yellow:#f0c67e}

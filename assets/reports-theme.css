@@ -36,3 +36,32 @@ body.reports-page{margin:0;padding:0;background:#f4f1ea;color:#0f1c2b;font-famil
 @media(max-width:1150px){.reports-page .wrap .report-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.reports-page .wrap .layout{grid-template-columns:1fr}}
 @media(max-width:1023px){body.reports-page .app > .side,body.reports-page .topbar{display:none!important}.reports-page .page{padding:14px 12px 90px}}
 @media(max-width:620px){.reports-page .wrap .report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.reports-page .month-bar{grid-template-columns:65px minmax(20px,1fr) 61px 58px;gap:5px;font-size:10px}.reports-page .wrap .stat b{font-size:17px}.reports-page .wrap .table-wrap{max-width:100%}}
+
+
+
+/* ---------- dark layer ---------- */
+html[data-theme="dark"] body.reports-page{background:#0c1d31;color:#e9eff7}
+html[data-theme="dark"] body.reports-page :is(.panel,.stat){background:#101f31!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.reports-page .report-heading{background:none!important;border:0!important;box-shadow:none!important}
+html[data-theme="dark"] body.reports-page .stat small{color:#94a9be!important}
+html[data-theme="dark"] body.reports-page .stat .report-substat{color:#8199b0!important}
+html[data-theme="dark"] body.reports-page .report-kpis .report-profit{background:#0a1b2e!important;border-color:#1c3350!important;color:#fff!important}
+html[data-theme="dark"] body.reports-page .report-kpis .report-profit small{color:#ecddbd!important}
+html[data-theme="dark"] body.reports-page .report-note{background:#2a2314!important;border-color:#3d3418!important;color:#e6cf9b!important}
+html[data-theme="dark"] body.reports-page .report-issue{background:#2c1a19!important;border-color:#4a2622!important;color:#f0a9a2!important}
+html[data-theme="dark"] body.reports-page .table-wrap{border-color:#20364c!important}
+html[data-theme="dark"] body.reports-page th{background:#122336!important;color:#c2d2e1!important;border-color:#20364c!important}
+html[data-theme="dark"] body.reports-page td{background:transparent!important;color:#e9eff7!important;border-color:#182b3e!important}
+html[data-theme="dark"] body.reports-page :is(button.btn,a.btn){background:#152943!important;color:#e9eff7!important;border-color:#20364c!important}
+html[data-theme="dark"] body.reports-page .report-heading button.btn{background:#e0a94a!important;color:#2a1d07!important;border-color:#e0a94a!important}
+html[data-theme="dark"] body.reports-page .month-bar{color:#c2d2e1!important}
+html[data-theme="dark"] body.reports-page .month-track{background:#16283c!important}
+html[data-theme="dark"] body.reports-page .month-track .month-sale{background:#3f7fb0!important}
+html[data-theme="dark"] body.reports-page .month-sale .month-profit{background:#e0a94a!important}
+html[data-theme="dark"] body.reports-page .month-key{color:#94a9be!important}
+html[data-theme="dark"] body.reports-page .month-key i{background:#3f7fb0!important}
+html[data-theme="dark"] body.reports-page .month-key i.gain{background:#e0a94a!important}
+html[data-theme="dark"] body.reports-page .late{color:#f0938b!important}
+
+/* tokens re-set on body for dark (the skin defines them there) */
+html[data-theme="dark"] body.reports-page{--text:#e9eff7;--muted:#94a9be;--border:#20364c;--cyan:#67d4e8;--green:#4fbf7a;--red:#e2695f}

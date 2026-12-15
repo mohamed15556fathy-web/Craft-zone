@@ -1,0 +1,30 @@
+/* Craft Zone — accounts skin. The page carries its own inline styles, so its dark
+   layer lives here and is loaded after them. Every rule is scoped to
+   html[data-theme="dark"]; the light page is untouched. */
+
+html[data-theme="dark"] body.accounts-page{background:#0c1d31;color:#e9eff7}
+html[data-theme="dark"] body.accounts-page :is(.panel,.header){background:#101f31!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.accounts-page .page .stat{background:#101f31!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.accounts-page .page .stat[data-card="profit"]{background:#0a1b2e!important;border-color:#1c3350!important;color:#fff!important}
+html[data-theme="dark"] body.accounts-page .page .stat[data-card="cash"]{background:#2b2417!important;border-color:#3d3418!important;color:#f0d9a8!important}
+html[data-theme="dark"] body.accounts-page .page :is(.stat small,.stat .hint){color:#94a9be!important}
+html[data-theme="dark"] body.accounts-page .page .stat[data-card="profit"] :is(small,.hint){color:#e9dec6!important}
+html[data-theme="dark"] body.accounts-page .page .stat[data-card="cash"] :is(small,.hint){color:#d9bd85!important}
+html[data-theme="dark"] body.accounts-page .page :is(.hint,.details-note){color:#94a9be!important}
+html[data-theme="dark"] body.accounts-page .page :is(input,select,textarea){background:#0d1c2e!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.accounts-page .header .btn{background:#152943!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.accounts-page .header .account-filter{background:#e0a94a!important;border-color:#e0a94a!important;color:#2a1d07!important}
+html[data-theme="dark"] body.accounts-page .page .panel button:not(.filled){background:#152943!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.accounts-page .page .panel button.filled{background:#e0a94a!important;border-color:#e0a94a!important;color:#2a1d07!important}
+html[data-theme="dark"] body.accounts-page .page .panel :is(.admin-cash-card,.admin-cash-panel,.admin-cash-pill,.asset-summary-item,.asset-form,.ads-mini-card){background:#16283c!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.accounts-page .page :is(th,td){border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.accounts-page .page th{background:#122336!important;color:#c2d2e1!important}
+html[data-theme="dark"] body.accounts-page .page :is(.badge,.partner-pill){background:#16283c!important;border-color:#20364c!important;color:#c2d2e1!important}
+html[data-theme="dark"] body.accounts-page .page :is(.partner-choice-box,.partner-form-box,.partner-card){background:#16283c!important;border-color:#20364c!important;color:#e9eff7!important}
+html[data-theme="dark"] body.accounts-page .page :is(.partner-choice-btn,.partner-filter-btn){background:#152943!important;border-color:#20364c!important;color:#c2d2e1!important}
+html[data-theme="dark"] body.accounts-page .page :is(.partner-choice-btn.active,.partner-filter-btn.active){background:#2b2417!important;border-color:#e0a94a!important;color:#f0c67e!important}
+html[data-theme="dark"] body.accounts-page .page .asset-danger{color:#e2695f!important}
+html[data-theme="dark"] body.accounts-page .page .partner-metric{background:#16283c!important;border-color:#20364c!important}
+
+/* tokens re-set on body for dark (the page defines them on :root) */
+html[data-theme="dark"] body.accounts-page{--bg:#0c1d31;--panel:#101f31;--text:#e9eff7;--muted:#94a9be;--cyan:#e0a94a;--border:#20364c;--navy:#0b1a2b;--gold:#e0a94a;--line:#20364c;--sh:0 1px 2px rgba(0,0,0,.45),0 10px 26px -16px rgba(0,0,0,.75)}
