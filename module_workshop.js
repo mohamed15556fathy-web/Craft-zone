@@ -892,6 +892,7 @@ function register(ctx) {
       if (!worker) return res.status(400).json({ error: 'اختار صنايعي صحيح' });
       const amount = roundMoney(num(req.body?.amount));
       if (!(amount > 0)) return res.status(400).json({ error: 'اكتب مبلغ السلفة' });
+      if (!Number.isFinite(amount) || amount > 100000000) return res.status(400).json({ error: 'المبلغ أكبر من الحد المسموح' });
       const date = clean(req.body?.advance_date) || today();
       const note = clean(req.body?.note);
       if (id) {

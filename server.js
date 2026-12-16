@@ -18022,6 +18022,7 @@ app.post('/cash-adjustments', authRequired, requirePerm('perm_manage_cash_adjust
     const reason = String(body.reason || '').trim();
     const note = String(body.note || '').trim();
     if (rawAmount <= 0 && mode !== 'set') return res.status(400).json({ error: 'اكتب مبلغ صحيح' });
+    if (moneyTooLarge(rawAmount)) return res.status(400).json({ error: 'المبلغ أكبر من الحد المسموح' });
     const currentSummary = await getCashSummary({});
     const previousBalance = roundMoney(num(currentSummary.currentCash));
     let delta = 0;
