@@ -1032,6 +1032,7 @@ function paperWithPricingVisibility(row, user) {
   r.buy_price_sheet = weight > 0 ? num(r.buy_price_kg) * weight : num(r.buy_price_sheet);
   if (canViewPurchaseTotals(user)) r.total_purchase_price = roundMoney(num(r.total_kg) * num(r.buy_price_kg));
   else delete r.total_purchase_price;
+  r.consumed = isPaperConsumed(r) ? 1 : 0;
   return r;
 }
 function bagWithPricingVisibility(row, user) {
@@ -4314,6 +4315,27 @@ async function ensureUserPermissionColumns() {
   for (const name of DETAILED_PERMISSIONS) await addColumnIfMissing('users', name, 'INTEGER');
   userPermissionColumnsReady = true;
 }
+// v10.23: الورق المستهلك. علامة الخلوص بتتسجل على صنف الورق نفسه (مين علّمه
+// وامتى ورصيده وقتها)، والصنف المعلّم بيخرج من مخزن الورق ويظهر في صفحة
+// «الورق المستهلك» بتاريخه. مفيش أي حذف: الرجوع للمخزن بيمسح العلامة بس.
+// الأعمدة لازم تتعمل على مسار Fast Start كمان، وإلا القاعدة الحية هتضرب
+// "no such column: consumed_at" أول ما الصفحة تقرأ.
+let paperConsumedColumnsReady = false;
+async function ensurePaperConsumedSchema() {
+  if (paperConsumedColumnsReady) return;
+  await addColumnIfMissing('paper', 'consumed_at', "TEXT DEFAULT ''");
+  await addColumnIfMissing('paper', 'consumed_by', "TEXT DEFAULT ''");
+  await addColumnIfMissing('paper', 'consumed_note', "TEXT DEFAULT ''");
+  await addColumnIfMissing('paper', 'consumed_kg', 'REAL DEFAULT 0');
+  await addColumnIfMissing('paper', 'consumed_sheets', 'REAL DEFAULT 0');
+  paperConsumedColumnsReady = true;
+}
+function isPaperConsumed(row) {
+  return String(row?.consumed_at || '').trim() !== '';
+}
+function paperConsumedLabel(row) {
+  return `${row.color || ''} ${num(row.length)}×${num(row.width)} - ${num(row.grammage)} جم${String(row.paper_name || '').trim() ? ' - ' + String(row.paper_name).trim() : ''}`.trim();
+}
 async function ensureSchema({ force = false } = {}) {
   const forceMigration = force || String(process.env.FORCE_SCHEMA_MIGRATION || '').trim() === '1';
   if (!forceMigration && await hasCurrentDatabaseSchemaVersion()) {
@@ -4330,6 +4352,9 @@ async function ensureSchema({ force = false } = {}) {
     catch (e) { console.warn('workshop schema skipped (fast start):', e.message); }
     try { await ensureUserPermissionColumns(); }
     catch (e) { console.warn('permission columns skipped (fast start):', e.message); }
+    // v10.23: أعمدة الورق المستهلك على مسار Fast Start كمان.
+    try { await ensurePaperConsumedSchema(); }
+    catch (e) { console.warn('paper consumed columns skipped (fast start):', e.message); }
     return { mode: 'fast', version: DATABASE_SCHEMA_VERSION };
   }
   await runAsync(`CREATE TABLE IF NOT EXISTS users (
@@ -4644,6 +4669,7 @@ async function ensureSchema({ force = false } = {}) {
     total_kg REAL DEFAULT 0,total_sheets REAL DEFAULT 0,min_kg REAL DEFAULT 0,min_sheets REAL DEFAULT 0
   )`);
   for (const [name, def] of [['paper_name', "TEXT DEFAULT ''"],['paper_type', "TEXT DEFAULT 'كرافت'"],['min_kg', 'REAL DEFAULT 0'],['min_sheets', 'REAL DEFAULT 0'],['buy_price_kg', 'REAL DEFAULT 0'],['buy_price_sheet', 'REAL DEFAULT 0'],['sell_price_kg', 'REAL DEFAULT 0'],['sell_price_sheet', 'REAL DEFAULT 0'],['margin_percent', 'REAL DEFAULT 0'],['price_mode', "TEXT DEFAULT 'type'"]]) await addColumnIfMissing('paper', name, def);
+  await ensurePaperConsumedSchema();
   await runAsync(`UPDATE paper SET paper_type='برستول كوشيه', color='أبيض' WHERE (TRIM(COALESCE(paper_type,''))='' OR COALESCE(paper_type,'كرافت')='كرافت') AND (paper_name LIKE '%برستول%' OR paper_name LIKE '%bristol%')`);
   await runAsync(`UPDATE paper SET paper_type='كوشيه', color='أبيض' WHERE (TRIM(COALESCE(paper_type,''))='' OR COALESCE(paper_type,'كرافت')='كرافت') AND (paper_name LIKE '%كوشيه%' OR paper_name LIKE '%كوشية%' OR paper_name LIKE '%couche%' OR paper_name LIKE '%coated%') AND paper_name NOT LIKE '%برستول%' AND paper_name NOT LIKE '%bristol%'`);
   await runAsync(`UPDATE paper SET paper_type='ورق طبع', color='أبيض' WHERE (paper_name LIKE '%ورق طبع%' OR paper_name LIKE '%ابيض طبع%' OR paper_name LIKE '%أبيض طبع%')`);
@@ -14956,7 +14982,7 @@ app.post('/add-handle', authRequired, requirePerm('perm_manage_handles'), async 
 });
 
 // Paper
-app.get('/get-paper', authRequired, requirePerm('perm_view_inventory'), async (req, res) => { try { await ensureMaterialPricingSchema(); await ensureAllPaperDerivedBalances(); const rows=(await allAsync(`SELECT * FROM paper ORDER BY id DESC`)).map(row => paperWithPricingVisibility(row, req.user)); res.json(rows); } catch (e) { res.status(500).json({ error: e.message }); } });
+app.get('/get-paper', authRequired, requirePerm('perm_view_inventory'), async (req, res) => { try { await ensureMaterialPricingSchema(); await ensurePaperConsumedSchema(); await ensureAllPaperDerivedBalances(); const rows=(await allAsync(`SELECT * FROM paper WHERE TRIM(COALESCE(consumed_at,''))='' ORDER BY id DESC`)).map(row => paperWithPricingVisibility(row, req.user)); res.json(rows); } catch (e) { res.status(500).json({ error: e.message }); } });
 app.post('/add-paper', authRequired, requirePerm('perm_manage_paper'), async (req, res) => {
   try {
     if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' });
@@ -15327,6 +15353,72 @@ app.delete('/delete-paper/:id', authRequired, requirePerm('perm_manage_paper'), 
     await runAsync(`DELETE FROM paper WHERE id=?`, [id]);
     await recordAudit({ req, action: 'delete-paper', entity_type: 'paper', entity_id: id, details: `حذف صنف ورق ${row.color} ${row.length}×${row.width} - ${row.grammage} جم${row.paper_name ? ' - ' + row.paper_name : ''}`, can_undo: 1, undo_type: 'delete-paper', undo_payload: undoPayload, touch_refs: paperTouchRefs([id]) });
     res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// ===================== الورق المستهلك (v10.23) =====================
+// صنف الورق اللي خلص بيتعلّم «خلص»: بيخرج من مخزن الورق وبيظهر في صفحة
+// «الورق المستهلك» بتاريخ الخلوص ومين علّمه. مفيش حذف ولا تغيير في أي رصيد،
+// والرجوع للمخزن بيمسح العلامة بس — فلو محمد علّم صنف بالغلط يرجع في ثانية.
+app.get('/get-consumed-paper', authRequired, requirePerm('perm_view_inventory'), async (req, res) => {
+  try {
+    await ensurePaperConsumedSchema();
+    await ensureAllPaperDerivedBalances();
+    const rows = await allAsync(`SELECT p.*,
+        COALESCE(h.used_kg,0) AS used_kg,
+        COALESCE(h.used_sheets,0) AS used_sheets,
+        h.last_used_at
+      FROM paper p
+      LEFT JOIN (
+        SELECT paper_id, SUM(ABS(COALESCE(kg,0))) AS used_kg, SUM(ABS(COALESCE(sheets,0))) AS used_sheets, MAX(date) AS last_used_at
+        FROM paper_history WHERE type='sub' GROUP BY paper_id
+      ) h ON h.paper_id = p.id
+      WHERE TRIM(COALESCE(p.consumed_at,''))<>''
+      ORDER BY p.consumed_at DESC, p.id DESC`);
+    res.json(rows.map(row => paperWithPricingVisibility(row, req.user)));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/paper-consume/:id', authRequired, requirePerm('perm_manage_paper'), async (req, res) => {
+  try {
+    if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' });
+    await ensurePaperConsumedSchema();
+    const id = num(req.params.id);
+    const paper = await ensurePaperDerivedBalance(id);
+    if (!paper) return res.status(404).json({ error: 'صنف الورق مش موجود' });
+    if (isPaperConsumed(paper)) return res.json({ success: true, already: true, paper: paperWithPricingVisibility(paper, req.user) });
+    const note = String(req.body?.note || '').trim().slice(0, 300);
+    const actor = String(req.user?.username || 'system');
+    const actorName = String(req.user?.full_name || '').trim();
+    const at = new Date().toISOString();
+    await runAsync(`UPDATE paper SET consumed_at=?, consumed_by=?, consumed_note=?, consumed_kg=?, consumed_sheets=? WHERE id=?`, [
+      at, actorName || actor, note, roundMoney(num(paper.total_kg)), roundMoney(num(paper.total_sheets)), id
+    ]);
+    await runAsync(`INSERT INTO paper_history (paper_id,type,kg,sheets,color,length,width,grammage,paper_name,paper_type,note) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [
+      id, 'edit', 0, 0, paper.color, paper.length, paper.width, paper.grammage, paper.paper_name || '', paperTypeFromRow(paper),
+      `خرج من مخزن الورق للورق المستهلك — رصيد وقت الخلوص ${num(paper.total_kg).toFixed(2)} كجم / ${Math.round(num(paper.total_sheets))} فرخ — بواسطة ${actorName || actor}${note ? ' — ' + note : ''}`
+    ]);
+    await recordAudit({ req, action: 'paper-consume', entity_type: 'paper', entity_id: id, details: `نقل للورق المستهلك: ${paperConsumedLabel(paper)} | رصيد وقت الخلوص ${num(paper.total_kg).toFixed(2)} كجم / ${Math.round(num(paper.total_sheets))} فرخ${note ? ' | ' + note : ''}`, touch_refs: paperTouchRefs([id]) });
+    const fresh = await getAsync(`SELECT * FROM paper WHERE id=?`, [id]);
+    res.json({ success: true, paper: paperWithPricingVisibility(fresh, req.user) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/paper-restore/:id', authRequired, requirePerm('perm_manage_paper'), async (req, res) => {
+  try {
+    if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' });
+    await ensurePaperConsumedSchema();
+    const id = num(req.params.id);
+    const paper = await getAsync(`SELECT * FROM paper WHERE id=?`, [id]);
+    if (!paper) return res.status(404).json({ error: 'صنف الورق مش موجود' });
+    if (!isPaperConsumed(paper)) return res.json({ success: true, already: true, paper: paperWithPricingVisibility(paper, req.user) });
+    const actor = String(req.user?.username || 'system');
+    const actorName = String(req.user?.full_name || '').trim();
+    await runAsync(`UPDATE paper SET consumed_at='', consumed_by='', consumed_note='', consumed_kg=0, consumed_sheets=0 WHERE id=?`, [id]);
+    await runAsync(`INSERT INTO paper_history (paper_id,type,kg,sheets,color,length,width,grammage,paper_name,paper_type,note) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [
+      id, 'edit', 0, 0, paper.color, paper.length, paper.width, paper.grammage, paper.paper_name || '', paperTypeFromRow(paper),
+      `رجع من الورق المستهلك لمخزن الورق — بواسطة ${actorName || actor}`
+    ]);
+    await recordAudit({ req, action: 'paper-restore', entity_type: 'paper', entity_id: id, details: `رجوع من الورق المستهلك لمخزن الورق: ${paperConsumedLabel(paper)}`, touch_refs: paperTouchRefs([id]) });
+    const fresh = await getAsync(`SELECT * FROM paper WHERE id=?`, [id]);
+    res.json({ success: true, paper: paperWithPricingVisibility(fresh, req.user) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.get('/get-paper-history', authRequired, requirePerm('perm_paper_history'), async (req, res) => {

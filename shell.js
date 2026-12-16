@@ -42,6 +42,7 @@
     ['orders_list.html', 'الأوردرات', 'box', 'perm_view_orders', 'التشغيل'],
     ['calculator.html', 'الحاسبة', 'calc', 'perm_calculator', 'التشغيل'],
     ['inventory.html', 'المخزن', 'ruler', 'perm_view_inventory', 'التشغيل', ['bags.html', 'handles.html', 'bags_history.html', 'history.html', 'cutting_optimizer.html']],
+    ['paper_consumed.html', 'الورق المستهلك', 'box', 'perm_view_inventory', 'التشغيل'],
     ['workshop.html', 'الورشة', 'users', 'perm_view_workshop', 'التشغيل', ['artisans.html']],
     ['accounts.html', 'الحسابات', 'cash', 'perm_view_accounts', 'المالية', ['debts.html', 'purchases.html', 'suppliers.html', 'traders.html']],
     ['partners.html', 'الشركاء', 'users', 'perm_view_partners', 'المالية'],
