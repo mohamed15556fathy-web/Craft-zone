@@ -1635,7 +1635,7 @@ function renderOrders(data){
     ? data.map((o,i)=>o.is_group ? renderGroupOrderRow(o, i+1) : renderSingleOrderRow(o, i+1)).join('')
     : '<tr><td class="orders-empty-cell" colspan="14"><strong>لا توجد أوردرات مطابقة</strong>غيّر الحالات المختارة أو راجع باقي الفلاتر لإظهار النتائج.</td></tr>';
   document.getElementById('countBox').innerText=`${ordersPage.from||0}–${ordersPage.to||0} من ${ordersPage.total||0}`;
-  document.getElementById('orderListCount').textContent=`${ordersPage.total||0} أوردر · صفحة ${ordersPage.page||1} من ${ordersPage.totalPages||1}`;
+  document.getElementById('orderListCount').textContent=`${ordersPage.total||0} أوردر${ordersPage.rowsTotal&&ordersPage.rowsTotal!==ordersPage.total?` (${ordersPage.rowsTotal} صف)`:''} · صفحة ${ordersPage.page||1} من ${ordersPage.totalPages||1}`;
   queueOrderPdfThumbnails(body);
   if(!printMode){
     document.querySelectorAll('.row-print-check').forEach(ch=>ch.checked=false);
@@ -1755,7 +1755,7 @@ function toggleOrderShippingDetails(id){
   if(!box) return;
   box.style.display = box.style.display==='none' || !box.style.display ? 'block' : 'none';
 }
-let ordersPage={page:1,pageSize:50,total:0,totalPages:1,from:0,to:0,ordersOnPage:0};
+let ordersPage={page:1,pageSize:50,total:0,rowsTotal:0,totalPages:1,from:0,to:0,ordersOnPage:0};
 let ordersFetchSeq=0;
 let ordersFilterTimer=null;
 function ordersPageSize(){
@@ -1791,7 +1791,7 @@ async function loadOrdersPage(page=1,opts={}){
   catch(e){ if(seq===ordersFetchSeq) alert(e.message||'تعذّر تحميل الأوردرات'); return false; }
   if(seq!==ordersFetchSeq) return false;
   ordersData=(data.rows||[]).map(o=>({ ...o, notes:cleanOrderNoteText(o.notes), items:Array.isArray(o.items)?o.items.map(item=>({...item,notes:cleanOrderNoteText(item.notes)})):o.items, custPhone:normalizePhoneDigits(o.custPhone||''), status: normalizedStatusText(o.status) })).sort((a,b)=>Number(b.order_sort_id||b.id||0)-Number(a.order_sort_id||a.id||0));
-  ordersPage={page:data.page||1,pageSize:data.pageSize||ordersPageSize(),total:data.total||0,totalPages:data.totalPages||1,from:data.from||0,to:data.to||0,ordersOnPage:(data.rows||[]).length};
+  ordersPage={page:data.page||1,pageSize:data.pageSize||ordersPageSize(),total:data.total||0,rowsTotal:data.rowsTotal||0,totalPages:data.totalPages||1,from:data.from||0,to:data.to||0,ordersOnPage:(data.rows||[]).length};
   if(data.filters) applyOrderFilterOptions(data.filters);
   filteredOrders=buildDisplayOrders(ordersData);
   renderOrders(filteredOrders);

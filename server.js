@@ -6432,6 +6432,10 @@ async function getOrdersPageData(query = {}) {
     )`;
   const countRow = await getAsync(`${cte} SELECT COUNT(*) AS c FROM matched`, matchedParams);
   const total = num(countRow?.c);
+  // عدد الصفوف الفعلية في الجدول لنفس الفلتر. الأوردر متعدد الأصناف بيبقى أكتر
+  // من صف وبيتعدّ أوردر واحد، فبنعرض الرقمين مع بعض عشان مفيش لبس.
+  const rowsCountRow = await getAsync(`SELECT COUNT(*) AS c FROM orders o WHERE ${itemWhere}`, filter.params);
+  const rowsTotal = num(rowsCountRow?.c);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, totalPages);
   const offset = (page - 1) * pageSize;
@@ -6450,6 +6454,7 @@ async function getOrdersPageData(query = {}) {
     page,
     pageSize,
     total,
+    rowsTotal,
     totalPages,
     ordersOnPage: rows.length,
     from: total ? offset + 1 : 0,
