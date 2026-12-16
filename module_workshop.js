@@ -699,7 +699,10 @@ function register(ctx) {
 
     const given = (v) => !(v === undefined || v === null || clean(v) === '');
     const fraction = payType === 'hourly' ? 0 : Math.max(0, num(row?.day_fraction, 1));
-    const hours = payType === 'hourly' ? Math.max(0, num(row?.hours, num(worker.default_hours, 8))) : 0;
+    // الساعات لازم تكون رقم معقول: اليوم ٢٤ ساعة، وأي رقم برّه المدى بيتقفل.
+    const rawHours = num(row?.hours, num(worker.default_hours, 8));
+    if (payType === 'hourly' && (!Number.isFinite(rawHours) || rawHours < 0 || rawHours > 24)) throw new Error('الساعات لازم تكون بين 0 و 24');
+    const hours = payType === 'hourly' ? Math.max(0, rawHours) : 0;
     const wage = payType === 'hourly' ? 0
       : (given(row?.daily_wage) ? roundMoney(num(row.daily_wage)) : roundMoney(num(worker.daily_wage)));
     const rate = payType === 'hourly'
@@ -757,9 +760,9 @@ function register(ctx) {
       // لو النظام اتغيّر، بناخد القيمة الافتراضية من ملف الصنايعي بدل ما نسيبها صفر.
       const fraction = payType === 'hourly' ? 0
         : Math.max(0, given(b.day_fraction) ? num(b.day_fraction) : (num(row.day_fraction) || 1));
-      const hours = payType === 'hourly'
-        ? Math.max(0, given(b.hours) ? num(b.hours) : (num(row.hours) || num(worker?.default_hours, 8)))
-        : 0;
+      const editHours = num(given(b.hours) ? b.hours : (num(row.hours) || num(worker?.default_hours, 8)));
+      if (payType === 'hourly' && (!Number.isFinite(editHours) || editHours < 0 || editHours > 24)) throw new Error('الساعات لازم تكون بين 0 و 24');
+      const hours = payType === 'hourly' ? Math.max(0, editHours) : 0;
       const wage = payType === 'hourly' ? 0
         : roundMoney(given(b.daily_wage) ? num(b.daily_wage) : (num(row.daily_wage) || num(worker?.daily_wage)));
       const rate = payType === 'hourly'
