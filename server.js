@@ -4352,10 +4352,18 @@ async function sweepZeroBalancePaper({ limit = 300 } = {}) {
   const moved = [];
   try {
     await ensurePaperConsumedSchema();
-    const rows = await allAsync(`SELECT p.* FROM paper p
-      WHERE TRIM(COALESCE(p.consumed_at,''))=''
-        AND EXISTS (SELECT 1 FROM paper_history h WHERE h.paper_id = p.id)
-      ORDER BY p.id ASC LIMIT ?`, [limit]);
+    // أول مرة بعد نشر الخاصية بنكنس كل صنف رصيده صفر حتى لو ملوش سجل (زي الأصناف
+    // القديمة اللي اتسجلت برصيد وبعدها خلصت). بعد كده بنكنس بس الأصناف اللي
+    // اتحركت في السجل، عشان صنف جديد بيتسجل برصيد صفر ما يختفيش من المخزن.
+    const initialMarker = 'paper_zero_sweep_initial_done_v1';
+    const initialRow = await getAsync(`SELECT setting_value FROM app_settings WHERE setting_key=?`, [initialMarker]).catch(() => null);
+    const initialPass = String(initialRow?.setting_value || '').trim() !== 'done';
+    const rows = initialPass
+      ? await allAsync(`SELECT p.* FROM paper p WHERE TRIM(COALESCE(p.consumed_at,''))='' ORDER BY p.id ASC LIMIT ?`, [limit])
+      : await allAsync(`SELECT p.* FROM paper p
+          WHERE TRIM(COALESCE(p.consumed_at,''))=''
+            AND EXISTS (SELECT 1 FROM paper_history h WHERE h.paper_id = p.id)
+          ORDER BY p.id ASC LIMIT ?`, [limit]);
     for (const row of rows) {
       const fresh = await ensurePaperDerivedBalance(row.id);
       if (!fresh) continue;
@@ -4376,6 +4384,10 @@ async function sweepZeroBalancePaper({ limit = 300 } = {}) {
       ]);
       await recordAudit({ action: 'paper-consume-auto', entity_type: 'paper', entity_id: fresh.id, details: `نقل تلقائي للورق المستهلك (رصيد صفر): ${paperConsumedLabel(fresh)}`, touch_refs: paperTouchRefs([fresh.id]) });
       moved.push({ id: fresh.id, label: paperConsumedLabel(fresh) });
+    }
+    if (initialPass) {
+      await runAsync(`INSERT OR REPLACE INTO app_settings (setting_key,setting_value,label,category,updated_at,updated_by) VALUES (?,?,?,?,CURRENT_TIMESTAMP,?)`,
+        [initialMarker, 'done', 'كنس الورق اللي رصيده صفر - الكنسة الأولى', 'ترحيلات النظام', 'system']).catch(() => {});
     }
     if (moved.length) console.log(`[paper] ${moved.length} صنف رصيده صفر اتنقل تلقائي للورق المستهلك`);
   } catch (e) {
