@@ -1318,6 +1318,22 @@ function renderSummary(){
   if(el('totalProfitBox')) el('totalProfitBox').textContent = money(totalProfit);
   el('totalSaleBox').textContent = money(totalSale);
   el('calcBreakdownTotal').textContent = money(total);
+  // آخر تسعيرة من الآلة بتتسجل هنا، وصفحة الأوردر بتقراها عشان السيرفر يفحص
+  // سعر الأوردر المخصص بنفس مكونات التكلفة اللي الآلة حسبتها.
+  try{
+    const costParts = {};
+    ['cost_cut','cost_print','cost_zinc','cost_design','cost_other','cost_hand','cost_hand_fix','cost_make','cost_lamination','cost_breaking','cost_stretch']
+      .forEach(id => { costParts[id] = num(el(id) ? el(id).value : 0); });
+    if (d.qty > 0) {
+      localStorage.setItem('cz_calc_quote', JSON.stringify({
+        l: num(d.l), w: num(d.w), g: num(d.g), qty: num(d.qty),
+        paper_type: String((document.getElementById('paper_type')||{}).value || ''),
+        margin: margin, cost_parts: costParts, cost_total: total,
+        unit_cost: unit, unit_sale: sell, sale_total: totalSale, at: Date.now()
+      }));
+    }
+  }catch(e){}
+
   el('calcSheetSummary').hidden = !o;
   if(o){
     el('calcSheetOutput').textContent = o.outputLabel || o.piecesPerSheet;

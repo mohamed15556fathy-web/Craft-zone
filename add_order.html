@@ -735,6 +735,23 @@ async function checkStock(index) {
   } catch (_) {}
 }
 
+// تسعيرة الآلة (لو المستخدم لسه خارج منها بنفس المقاس والكمية) بتروح مع الصنف
+// عشان السيرفر يفحص السعر المخصص زي أي أوردر. مفيش أي رقم متخزن بيتغير منها.
+function calcQuoteFor(item){
+  try{
+    const raw = localStorage.getItem('cz_calc_quote');
+    if(!raw) return {};
+    const q = JSON.parse(raw);
+    if(!q || !q.cost_parts) return {};
+    const same = Number(q.l)===Number(item.l) && Number(q.w)===Number(item.w) &&
+                 Number(q.g||0)===Number(item.g||0) && Number(q.qty)===Number(item.qty) &&
+                 (!q.paper_type || String(q.paper_type)===String(item.paper_type));
+    if(!same) return {};
+    if(q.at && (Date.now() - Number(q.at)) > 6*60*60*1000) return {};
+    return { calc_cost_parts: q.cost_parts, profit_margin: String(q.margin), calc_quote_at: q.at || 0 };
+  }catch(e){ return {}; }
+}
+
 function collectItems() {
   return itemCardIndices().map((index, visualOrder) => {
     let printType = el(index, 'pt').value;
@@ -778,6 +795,10 @@ function collectItems() {
       paymentType: el(index, 'paymentType').value,
       paid_amount: el(index, 'paid_amount').value,
       paperGrammage: el(index, 'paperGrammage').value,
+      ...calcQuoteFor({
+        l: el(index, 'l').value, w: el(index, 'w').value, g: el(index, 'g').value,
+        qty: el(index, 'qty').value, paper_type: normalizePaperType(el(index, 'paper_type').value)
+      }),
       item_no: visualOrder + 1
     };
   }).filter((item) => Number(item.qty || 0) > 0);

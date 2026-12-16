@@ -490,6 +490,7 @@ async function seedDefaultAppSettings() {
     ['traders_isolated_accounting', getCachedSetting('traders_isolated_accounting', '1'), 'حسابات التجار مستقلة عن حسابات المصنع', 'التجار'],
     ['trader_default_credit_limit', getCachedSetting('trader_default_credit_limit', '0'), 'حد الائتمان الافتراضي للتاجر الجديد', 'التجار'],
     ['partner_share_mode_default', getCachedSetting('partner_share_mode_default', 'auto'), 'طريقة حساب نسبة الشريك الجديد (auto من رأس المال أو manual)', 'الشركاء'],
+    ['partner_share_basis', getCachedSetting('partner_share_basis', 'after_expenses'), 'أساس نصيب الشريك: after_expenses (بعد المصاريف العمومية) أو before_expenses (قبلها)', 'الشركاء'],
     ['auto_backup_enabled', getCachedSetting('auto_backup_enabled', '1'), 'تفعيل نسخة احتياطية تلقائية يوميًا', 'النسخ الاحتياطي'],
     ['auto_backup_keep_count', getCachedSetting('auto_backup_keep_count', '14'), 'عدد نسخ قاعدة البيانات التي يتم الاحتفاظ بها', 'النسخ الاحتياطي'],
     ['last_auto_backup_at', getCachedSetting('last_auto_backup_at', ''), 'آخر نسخة احتياطية تلقائية', 'النسخ الاحتياطي'],
@@ -852,6 +853,11 @@ function num(v, d = 0) {
 }
 function today() {
   return new Date().toISOString().slice(0, 10);
+}
+// أساس نصيب الشريك: الافتراضي بقى بعد المصاريف العمومية بقرار محمد (16 ديسمبر).
+// الرقمين الاتنين بيتعرضوا دايمًا، والمفتاح ده بيحدد اللي بيتحسب عليه الصافي.
+function partnerShareBasis() {
+  return String(getCachedSetting('partner_share_basis', 'after_expenses') || 'after_expenses').trim() === 'before_expenses' ? 'before_expenses' : 'after_expenses';
 }
 function normalizePartnerName(value='') {
   const name = String(value || '').trim().replace(/\s+/g, ' ');
@@ -12071,6 +12077,7 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
       form_id: num(item.has_breaking ?? b.has_breaking) === 1 ? Math.max(0, Math.round(num(item.form_id ?? b.form_id))) : 0,
       has_stretch: (String(item.has_stretch ?? b.has_stretch ?? '') === '1' || num(item.has_stretch ?? b.has_stretch) === 1) ? 1 : 0,
       background_ink: (String(item.background_ink ?? b.background_ink ?? '') === '1' || num(item.background_ink ?? b.background_ink) === 1) ? 1 : 0,
+      calc_cost_parts: (item.calc_cost_parts && typeof item.calc_cost_parts === 'object') ? item.calc_cost_parts : null,
       item_no: idx + 1
     }));
     // تسعير السيرفر (v10.7): بنعيد حساب سعر كل صنف بنفس قواعد الشاشة.
@@ -12096,6 +12103,15 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
           });
           source = 'ready_stock';
         }
+      } else if (item.calc_cost_parts && num(item.qty) > 0) {
+        // أوردر جاي من الآلة: التكلفة معروفة من الحاسبة، فالسعر المخصص بيتفحص زي
+        // أي أوردر. الفحص هنا للتسجيل بس: سعر المستخدم ما بيتغيّرش.
+        expected = ORDER_PRICING.customPricing({
+          costParts: item.calc_cost_parts,
+          marginPct: num(item.profit_margin ?? b.profit_margin, 35) || 35,
+          qty: num(item.qty)
+        }).totalPrice;
+        source = 'calculator';
       } else if (String(item.profit_margin ?? b.profit_margin ?? '').trim() !== '' && num(item.qty) > 0) {
         expected = ORDER_PRICING.customPricing({
           costParts: item,
@@ -12106,8 +12122,9 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
       }
       if (expected === null) continue;
       if (!ORDER_PRICING.differs(submitted, expected)) continue;
-      priceMismatches.push({ item_no: num(item.item_no), submitted, expected, source, manual });
-      if (!manual) item.total_price = expected;
+      const keepPrice = manual || source === 'calculator';
+      priceMismatches.push({ item_no: num(item.item_no), submitted, expected, source, manual: keepPrice });
+      if (!keepPrice) item.total_price = expected;
     }
     if (priceMismatches.length) {
       const details = priceMismatches.map((m) => `صنف ${m.item_no}: ${m.submitted.toFixed(2)} → ${m.expected.toFixed(2)} (${m.source === 'ready_stock' ? 'مخزن جاهز' : 'مخصص'}${m.manual ? ' - سعر مكتوب بإيد المستخدم ولم يتغير' : ''})`).join(' | ');
@@ -15991,7 +16008,8 @@ app.get('/partners-dashboard-data', authRequired, requireAnyPerm('perm_view_part
       // للقراءة فقط، والافتراضي لسه القديم لحد ما يتقرر غير كده.
       const profitShare = partnerType === 'murabaha' ? roundMoney(capitalBalance * profitRatePercent / 100) : roundMoney(totalProfit * sharePercent / 100);
       const profitShareAfterExpenses = partnerType === 'murabaha' ? profitShare : roundMoney(profitAfterExpenses * sharePercent / 100);
-      const finalAmount = roundMoney(profitShare - withdrawalsTotal);
+      const shareBasis = partnerShareBasis();
+      const finalAmount = roundMoney((shareBasis === 'before_expenses' ? profitShare : profitShareAfterExpenses) - withdrawalsTotal);
       const finalAmountAfterExpenses = roundMoney(profitShareAfterExpenses - withdrawalsTotal);
       const lastCandidates = [
         ...pWithdrawals.map(r => ({ date: r.withdrawal_date, type: 'سحب شريك', amount: -num(r.amount) })),
@@ -16000,7 +16018,7 @@ app.get('/partners-dashboard-data', authRequired, requireAnyPerm('perm_view_part
         ...pCapitalRows.map(r => ({ date: r.entry_date, type: r.entry_kind === 'sub' ? 'استرداد رأس مال' : 'إضافة رأس مال', amount: num(r.delta) })),
         ...pSettlements.map(r => ({ date: r.period_to || r.period_from, type: 'تسوية شراكة', amount: num(r.final_amount) }))
       ].filter(r => String(r.date || '').trim()).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))[0] || null;
-      return { name, partner_type: partnerType, share_percent: sharePercent, profit_rate_percent: profitRatePercent, profit_share: profitShare, final_amount: finalAmount, profit_share_after_expenses: profitShareAfterExpenses, final_amount_after_expenses: finalAmountAfterExpenses, withdrawals_total: withdrawalsTotal, fund_received: received, fund_spent: spent, fund_balance: balance, custody_expenses_total: expensesTotal, capital_added: capitalAdded, capital_withdrawn: capitalWithdrawn, capital_balance: capitalBalance, movements_count: pWithdrawals.length + pFundRows.length + pExpenses.length + pCapitalRows.length + pSettlements.length, last_activity: lastCandidates };
+      return { name, partner_type: partnerType, share_percent: sharePercent, profit_rate_percent: profitRatePercent, share_basis: shareBasis, profit_share: profitShare, final_amount: finalAmount, profit_share_after_expenses: profitShareAfterExpenses, final_amount_after_expenses: finalAmountAfterExpenses, withdrawals_total: withdrawalsTotal, fund_received: received, fund_spent: spent, fund_balance: balance, custody_expenses_total: expensesTotal, capital_added: capitalAdded, capital_withdrawn: capitalWithdrawn, capital_balance: capitalBalance, movements_count: pWithdrawals.length + pFundRows.length + pExpenses.length + pCapitalRows.length + pSettlements.length, last_activity: lastCandidates };
     });
     const totals = {
       total_sale: roundMoney(num(salesTotals?.total_sale)),
@@ -16121,6 +16139,11 @@ app.post('/close-partner-settlement', authRequired, requireAnyPerm('perm_manage_
       allAsync(`SELECT partner_name, COALESCE(SUM(delta),0) capital_balance FROM partner_capital_ledger${capitalBalanceSql} GROUP BY partner_name`, capitalBalanceParams)
     ]);
     const totalProfit = roundMoney(num(salesTotals?.net_profit));
+    // نفس تعريف لوحة التحكم للمصاريف العمومية، علشان التسوية واللوحة يطلعوا نفس الرقم.
+    const generalExpensesRow = await getAsync(`SELECT COALESCE(SUM(amount),0) total FROM expenses WHERE linked_to_order=0 AND COALESCE(source_type,'')<>'production_order'` + (expenseFilter.sql ? expenseFilter.sql : ''), expenseFilter.params);
+    const generalExpensesForSettlement = roundMoney(num(generalExpensesRow?.total));
+    const profitAfterExpensesForSettlement = roundMoney(totalProfit - generalExpensesForSettlement);
+    const settlementShareBasis = partnerShareBasis();
     const capitalBalanceByName = Object.fromEntries((capitalBalanceRows || []).map(r => [partnerNameKey(r.partner_name), roundMoney(num(r.capital_balance))]));
     await runAsync(`DELETE FROM partner_settlements WHERE period_from=? AND period_to=?`, [from, to]);
     let inserted = 0;
@@ -16135,7 +16158,8 @@ app.post('/close-partner-settlement', authRequired, requireAnyPerm('perm_manage_
       const fundBalance = roundMoney(fundRows.filter(r => partnerNameKey(r.partner_name) === key).reduce((a,r)=>a+num(r.delta),0));
       const capitalBalance = roundMoney(capitalBalanceByName[key] || 0);
       const profitShare = partnerType === 'murabaha' ? roundMoney(capitalBalance * profitRatePercent / 100) : roundMoney(totalProfit * sharePercent / 100);
-      const finalAmount = roundMoney(profitShare - withdrawalsTotal);
+      const profitShareAfterExpensesForRow = partnerType === 'murabaha' ? profitShare : roundMoney(profitAfterExpensesForSettlement * sharePercent / 100);
+      const finalAmount = roundMoney((settlementShareBasis === 'before_expenses' ? profitShare : profitShareAfterExpensesForRow) - withdrawalsTotal);
       await runAsync(`INSERT INTO partner_settlements (period_from,period_to,partner_name,share_percent,partner_type,profit_rate_percent,total_profit,profit_share,withdrawals_total,custody_expenses_total,fund_balance,capital_balance,final_amount,note,status,created_at,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [from, to, name, sharePercent, partnerType, profitRatePercent, totalProfit, profitShare, withdrawalsTotal, custodyExpensesTotal, fundBalance, capitalBalance, finalAmount, note, 'closed', new Date().toISOString(), req.user.full_name || req.user.username]);
       inserted++;
     }
