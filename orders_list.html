@@ -324,6 +324,10 @@ const token=localStorage.getItem('token');
 const user=JSON.parse(localStorage.getItem('user')||'null');
 if(!token||!user) location.href='login.html';
 if(user.username!=='admin'&&user.role!=='super_admin' && !Number(user.perm_view_orders||0)) location.href='index.html';
+// v10.21: صلاحية الطباعة — اللي مش معاه perm_print_orders ميشوفش أزرار الطباعة خالص
+(function(){const canPrint=user.username==='admin'||user.role==='super_admin'||Number(user.perm_print_orders||0);
+function apply(){ if(canPrint) return; document.querySelectorAll('button,a').forEach(el=>{const h=(el.getAttribute('onclick')||'').toLowerCase(); if(h.includes('print')||h.includes('handleprintorders')||h.includes('printselectedas')) el.style.display='none';}); }
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',apply); else apply(); setTimeout(apply,900); setTimeout(apply,2200);})();
 let ordersData=[], filteredOrders=[], currentOrderId=null, printMode=false, pendingStatusOrderId=null, activeOnlyFilter=false;
 let orderStageOptions={forms:[],settings:{}};
 const groupChildrenOpen={};

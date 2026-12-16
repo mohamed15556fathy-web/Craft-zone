@@ -3179,18 +3179,26 @@ function permissionDefaults() {
 // المصدر الوحيد لقائمة الصلاحيات هو lib/permissions_catalog.js — أي صلاحية
 // جديدة بتتضاف هناك وبتظهر أوتوماتيك في صفحة المستخدمين والأبليكيشن.
 const DETAILED_PERMISSIONS = PERMISSION_CATALOG.KEYS.slice();
-function catalogFallbackValue(row, key) {
+function catalogFallbackValue(row, key, seen = new Set()) {
   // سلسلة البدائل من الكتالوج: الصلاحية الجديدة بترجع للصلاحية القديمة اللي
   // اتقسمت منها، فمستخدم اتسجل قبل التقسيم بيحتفظ بنفس وصوله بالظبط.
+  // بنمشي السلسلة لآخرها، ولو مفيش عمود في الصف بنوصل للأعمدة القديمة
+  // (perm_orders / perm_accounts ...) عن طريق legacyPermFallback.
+  if (!row || seen.has(key)) return null;
+  seen.add(key);
+  const own = row[key];
+  if (own !== null && own !== undefined && String(own) !== '') return num(own, 0);
   for (const fallbackKey of PERMISSION_CATALOG.fallbackChain(key)) {
-    const raw = row?.[fallbackKey];
-    if (raw !== null && raw !== undefined && String(raw) !== '') return num(raw, 0);
+    const v = catalogFallbackValue(row, fallbackKey, seen);
+    if (v !== null) return v;
   }
-  return null;
+  return legacyPermFallback(row, key);
 }
 function detailedPermissionFallback(row, key) {
-  const fromCatalog = catalogFallbackValue(row, key);
-  if (fromCatalog !== null) return fromCatalog;
+  const resolved = catalogFallbackValue(row, key);
+  return resolved === null ? 0 : resolved;
+}
+function legacyPermFallback(row, key) {
   switch (key) {
     case 'perm_view_orders': return num(row?.perm_orders, 0);
     case 'perm_add_order': return num(row?.perm_add_order, 0);
@@ -3259,7 +3267,7 @@ function detailedPermissionFallback(row, key) {
     case 'perm_backup_restore': return row?.username === 'admin' ? 1 : 0;
     case 'perm_system_config': return row?.username === 'admin' ? 1 : 0;
     case 'perm_act_as_other_admin': return row?.username === 'admin' ? 1 : 0;
-    default: return num(row?.[key], 0);
+    default: return null;
   }
 }
 function getEffectivePerm(row, key) {
@@ -11861,7 +11869,7 @@ app.get('/order-finance/:id', authRequired, requireAnyPerm('perm_view_orders','p
     res.json(summary);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.get('/professional-health', authRequired, requireAnyPerm('perm_system_config','perm_view_accounts','perm_manage_inventory'), async (req, res) => {
+app.get('/professional-health', authRequired, requireAnyPerm('perm_view_health','perm_view_accounts'), async (req, res) => {
   try {
     const checks = await runProfessionalHealthSnapshot({ createdBy: req.user.full_name || req.user.username || 'system' });
     res.json({ success: true, checks });
@@ -12280,6 +12288,7 @@ app.post('/update-status', authRequired, requirePerm('perm_change_status'), asyn
       return res.status(409).json({ error: 'ممنوع تسليم أول صنف/قائد المجموعة بسعر صفر. صحّح إجمالي سعر الأوردر أولًا.', code: 'DELIVERED_ZERO_PRICE' });
     }
     const isNewReturn = status === 'مرتجع' && normalizeOrderStatus(before.status) !== 'مرتجع';
+    if (isNewReturn && !hasPerm(req.user, 'perm_order_refunds')) return res.status(403).json({ error: 'غير مصرح بتسجيل مرتجع على أوردر' });
     const returnAction = String(req.body.return_payment_action || req.body.returnPaymentAction || '').trim().toLowerCase();
     const requestedRefundAmount = roundMoney(Math.max(0, num(req.body.refund_amount ?? req.body.refundAmount)));
     if (isNewReturn && isFinancialLeader && num(financialLeader?.paid_amount) > 0) {
@@ -13885,7 +13894,7 @@ app.get('/customers-list', authRequired, async (req, res) => {
     res.json(rows.map(r => ({ id:r.id, custName:r.name, custPhone:r.phone, custAddress:r.address, governorate:r.governorate, zone:r.zone, email:r.email, notes:r.notes, is_vip:num(r.is_vip) })));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/save-customer', authRequired, requirePerm('perm_customers'), async (req, res) => {
+app.post('/save-customer', authRequired, requirePerm('perm_manage_customers'), async (req, res) => {
   try {
     const b = req.body || {};
     let current = null;
@@ -15302,7 +15311,7 @@ app.get('/get-paper-history', authRequired, requirePerm('perm_paper_history'), a
 });
 
 
-app.get('/get-expenses', authRequired, requirePerm('perm_view_accounts'), async (req, res) => {
+app.get('/get-expenses', authRequired, requirePerm('perm_view_expenses'), async (req, res) => {
   try {
     const from = String(req.query.from || '').trim();
     const to = String(req.query.to || '').trim();
@@ -15452,7 +15461,7 @@ app.post('/save-expense', authRequired, requirePerm('perm_manage_expenses'), asy
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/update-expense/:id', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.post('/update-expense/:id', authRequired, requirePerm('perm_edit_expense_records'), async (req, res) => {
   try {
     if (!canEditExpenseRecords(req.user)) return res.status(403).json({ error: 'غير مصرح لك بتعديل المصاريف' });
     const id = num(req.params.id);
@@ -15601,7 +15610,7 @@ app.post('/update-expense/:id', authRequired, requirePerm('perm_manage_expenses'
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.delete('/delete-expense/:id', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.delete('/delete-expense/:id', authRequired, requirePerm('perm_delete_expense_records'), async (req, res) => {
   try {
     if (!canDeleteExpenseRecords(req.user)) return res.status(403).json({ error: 'غير مصرح لك بحذف المصاريف' });
     const row = await getAsync(`SELECT * FROM expenses WHERE id=?`, [num(req.params.id)]);
@@ -16295,12 +16304,12 @@ async function buildAdsSummary({ from='', to='' } = {}) {
   return { base_total: roundMoney(num(row?.base_total)), tax_total: roundMoney(num(row?.tax_total)), total: roundMoney(num(row?.total)), count: num(row?.count) };
 }
 
-app.get('/ads-expenses-summary', authRequired, requirePerm('perm_view_accounts'), async (req, res) => {
+app.get('/ads-expenses-summary', authRequired, requirePerm('perm_view_ads_expenses'), async (req, res) => {
   try { res.json(await buildAdsSummary({ from: req.query.from, to: req.query.to })); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/ads-expenses', authRequired, requirePerm('perm_view_accounts'), async (req, res) => {
+app.get('/ads-expenses', authRequired, requirePerm('perm_view_ads_expenses'), async (req, res) => {
   try {
     const from = String(req.query.from || '').trim();
     const to = String(req.query.to || '').trim();
@@ -16310,7 +16319,7 @@ app.get('/ads-expenses', authRequired, requirePerm('perm_view_accounts'), async 
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/save-ad-expense', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.post('/save-ad-expense', authRequired, requirePerm('perm_manage_ads_expenses'), async (req, res) => {
   try {
     if (!canEditExpenseRecords(req.user)) return res.status(403).json({ error: 'غير مصرح لك بإضافة مصروفات الإعلانات' });
     const b = req.body || {};
@@ -16335,7 +16344,7 @@ app.post('/save-ad-expense', authRequired, requirePerm('perm_manage_expenses'), 
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/update-ad-expense/:id', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.post('/update-ad-expense/:id', authRequired, requirePerm('perm_manage_ads_expenses'), async (req, res) => {
   try {
     if (!canEditExpenseRecords(req.user)) return res.status(403).json({ error: 'غير مصرح لك بتعديل مصروفات الإعلانات' });
     const id = num(req.params.id);
@@ -16493,7 +16502,7 @@ app.get('/accounts-summary', authRequired, requirePerm('perm_view_accounts'), as
     res.json(payload);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.get('/production-jobs-summary', authRequired, requirePerm('perm_view_artisans'), async (req, res) => {
+app.get('/production-jobs-summary', authRequired, requirePerm('perm_view_production'), async (req, res) => {
   try {
     const rows = await allAsync(`SELECT po.*, p.color AS paper_color, p.length AS paper_length, p.width AS paper_width, p.grammage AS paper_grammage, p.paper_name AS paper_name,
         cb.batch_code AS cutting_batch_code,cb.created_at AS cutting_batch_created_at,cb.paper_label AS cutting_batch_paper_label,
@@ -17326,7 +17335,7 @@ app.delete('/forms/:id', authRequired, requirePerm('perm_manage_fixed_assets'), 
   } catch(e){ res.status(500).json({error:e.message}); }
 });
 
-app.post('/assign-inflow-custody', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.post('/assign-inflow-custody', authRequired, requirePerm('perm_manage_admin_cash'), async (req, res) => {
   try {
     const b = req.body || {};
     const rows = Array.isArray(b.rows) ? b.rows : [];
@@ -17472,7 +17481,7 @@ app.get('/outflow-items', authRequired, requirePerm('perm_view_accounts'), async
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/assign-outflow-custody', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.post('/assign-outflow-custody', authRequired, requirePerm('perm_manage_admin_cash'), async (req, res) => {
   try {
     if (!canUseAdminCashOnExpense(req.user)) return res.status(403).json({ error: 'غير مصرح لك بالخصم من عهدة الشغل' });
     const b = req.body || {};
@@ -17540,7 +17549,7 @@ app.post('/assign-outflow-custody', authRequired, requirePerm('perm_manage_expen
 // بيرجّع: سيولة المصنع لوحده، صافي الورشة، الرقم المجمع، وكل حركة رأس مال في
 // الورشة مع هل ليها حركة خارجة مقابلة في المصنع ولا لأ، وأي مصروف ورشة متسجل
 // كمان في مصاريف المصنع (احتمال عد مزدوج).
-app.get('/workshop-cash-reconciliation', authRequired, requirePerm('perm_view_accounts'), async (req, res) => {
+app.get('/workshop-cash-reconciliation', authRequired, requirePerm('perm_view_cash_reconciliation'), async (req, res) => {
   try {
     const from = String(req.query.from || '').trim();
     const to = String(req.query.to || '').trim();
@@ -17609,14 +17618,14 @@ app.get('/active-users-lite', authRequired, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/admin-cash-log', authRequired, requirePerm('perm_view_accounts'), async (req, res) => {
+app.get('/admin-cash-log', authRequired, requirePerm('perm_view_admin_cash'), async (req, res) => {
   try {
     if (!canViewFinancialTotals(req.user)) return res.json({ users: await getTrackedAdminUsersLite(), rows: [], summary: [] });
     res.json(await getAdminCashSummaryPayload({ from: req.query.from, to: req.query.to }));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/save-admin-cash-entry', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.post('/save-admin-cash-entry', authRequired, requirePerm('perm_manage_admin_cash'), async (req, res) => {
   try {
     if (!canEditAdminCashRecords(req.user)) return res.status(403).json({ error: 'غير مصرح لك بإدارة عهدة الشغل' });
     const body = req.body || {};
@@ -17636,7 +17645,7 @@ app.post('/save-admin-cash-entry', authRequired, requirePerm('perm_manage_expens
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/update-admin-cash-entry/:id', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.post('/update-admin-cash-entry/:id', authRequired, requirePerm('perm_edit_admin_cash_records'), async (req, res) => {
   try {
     if (!canEditAdminCashRecords(req.user)) return res.status(403).json({ error: 'غير مصرح لك بتعديل عهدة الشغل' });
     const id = num(req.params.id);
@@ -17669,7 +17678,7 @@ app.post('/update-admin-cash-entry/:id', authRequired, requirePerm('perm_manage_
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.delete('/delete-admin-cash-entry/:id', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.delete('/delete-admin-cash-entry/:id', authRequired, requirePerm('perm_delete_admin_cash_records'), async (req, res) => {
   try {
     if (!canDeleteAdminCashRecords(req.user)) return res.status(403).json({ error: 'غير مصرح لك بحذف عهدة الشغل' });
     const id = num(req.params.id);
@@ -17684,7 +17693,7 @@ app.delete('/delete-admin-cash-entry/:id', authRequired, requirePerm('perm_manag
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/transfer-admin-cash', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.post('/transfer-admin-cash', authRequired, requirePerm('perm_manage_admin_cash'), async (req, res) => {
   try {
     const body = req.body || {};
     const fromRaw = normalizeActorUsername(body.from_admin_username);
@@ -17722,7 +17731,7 @@ app.get('/cash-adjustments', authRequired, requirePerm('perm_view_accounts'), as
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/cash-adjustments', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.post('/cash-adjustments', authRequired, requirePerm('perm_manage_cash_adjustments'), async (req, res) => {
   try {
     if (!canManageCurrentCash(req.user) || !canEditCashRecords(req.user)) return res.status(403).json({ error: 'غير مصرح لك بتعديل السيولة الحالية' });
     const body = req.body || {};
@@ -17748,7 +17757,7 @@ app.post('/cash-adjustments', authRequired, requirePerm('perm_manage_expenses'),
     res.json({ success: true, id: result.lastID, previous_balance: previousBalance, new_balance: newBalance, delta, mode });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/cash-adjustments/:id', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.post('/cash-adjustments/:id', authRequired, requirePerm('perm_manage_cash_adjustments'), async (req, res) => {
   try {
     if (!canManageCurrentCash(req.user) || !canEditCashRecords(req.user)) return res.status(403).json({ error: 'غير مصرح لك بتعديل السيولة الحالية' });
     const id = num(req.params.id);
@@ -17776,7 +17785,7 @@ app.post('/cash-adjustments/:id', authRequired, requirePerm('perm_manage_expense
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.delete('/cash-adjustments/:id', authRequired, requirePerm('perm_view_accounts'), async (req, res) => {
+app.delete('/cash-adjustments/:id', authRequired, requirePerm('perm_manage_cash_adjustments'), async (req, res) => {
   try {
     if (!canManageCurrentCash(req.user) || !canDeleteCashRecords(req.user)) return res.status(403).json({ error: 'غير مصرح لك بتعديل السيولة الحالية' });
     const id = num(req.params.id);
@@ -17790,13 +17799,13 @@ app.delete('/cash-adjustments/:id', authRequired, requirePerm('perm_view_account
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/capital-settings', authRequired, requirePerm('perm_view_accounts'), async (req, res) => {
+app.get('/capital-settings', authRequired, requirePerm('perm_view_capital'), async (req, res) => {
   try {
     const row = await getAsync(`SELECT opening_capital, updated_at, updated_by FROM capital_settings WHERE id=1`);
     res.json({ opening_capital: num(row?.opening_capital), updated_at: row?.updated_at || '', updated_by: row?.updated_by || '' });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/capital-settings', authRequired, requirePerm('perm_manage_expenses'), async (req, res) => {
+app.post('/capital-settings', authRequired, requirePerm('perm_manage_capital_settings'), async (req, res) => {
   try {
     const openingCapital = roundMoney(Math.max(0, num(req.body?.opening_capital)));
     await runAsync(`INSERT INTO capital_settings (id, opening_capital, updated_at, updated_by) VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET opening_capital=excluded.opening_capital, updated_at=excluded.updated_at, updated_by=excluded.updated_by`, [openingCapital, new Date().toISOString(), req.user.full_name || req.user.username]);
@@ -17804,7 +17813,7 @@ app.post('/capital-settings', authRequired, requirePerm('perm_manage_expenses'),
     res.json({ success: true, opening_capital: openingCapital });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.get('/capital-summary', authRequired, requirePerm('perm_view_accounts'), async (req, res) => {
+app.get('/capital-summary', authRequired, requirePerm('perm_view_capital'), async (req, res) => {
   try {
     const summary = await getCapitalSummary({ from: req.query.from, to: req.query.to });
     res.json(sanitizeCashSummaryForAccountCards(summary, req.user));
@@ -17993,7 +18002,7 @@ app.get('/next-purchase-invoice-no', authRequired, requirePerm('perm_purchases')
     res.json({ invoice_group_no: await getNextPurchaseInvoiceNo() });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/save-purchase', authRequired, requirePerm('perm_purchases'), async (req, res) => {
+app.post('/save-purchase', authRequired, requirePerm('perm_manage_purchases'), async (req, res) => {
   try {
     const b = req.body || {};
     const id = num(b.id);
@@ -18103,7 +18112,7 @@ app.post('/save-purchase', authRequired, requirePerm('perm_purchases'), async (r
     res.json({ success: true, id: purchase.id, stock_ref_id: stockRefId, stock_applied: stockApplied });
   } catch (e) { res.status(num(e?.statusCode, 500)).json({ error: e.message, code: e.code || '' }); }
 });
-app.delete('/delete-purchase/:id', authRequired, requirePerm('perm_purchases'), async (req, res) => {
+app.delete('/delete-purchase/:id', authRequired, requirePerm('perm_delete_purchases'), async (req, res) => {
   try {
     const id = num(req.params.id);
     const purchase = await getAsync(`SELECT * FROM purchases WHERE id=?`, [id]);
@@ -18278,7 +18287,7 @@ app.put('/update-purchase-group/:groupKey', authRequired, requirePerm('perm_edit
     res.status(500).json({ error: e.message });
   }
 });
-app.delete('/delete-purchase-group/:groupKey', authRequired, requirePerm('perm_purchases'), async (req, res) => {
+app.delete('/delete-purchase-group/:groupKey', authRequired, requirePerm('perm_delete_purchases'), async (req, res) => {
   try {
     const groupKey = decodeURIComponent(String(req.params.groupKey || ''));
     const rows = await getPurchaseGroupRowsByKey(groupKey);
@@ -18291,7 +18300,7 @@ app.get('/purchase-payments/:id', authRequired, requirePerm('perm_purchases'), a
   try { res.json(await allAsync(`SELECT * FROM purchase_payments WHERE purchase_id=? ORDER BY payment_date DESC, id DESC`, [num(req.params.id)])); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/add-purchase-group-payment/:groupKey', authRequired, requirePerm('perm_purchases'), async (req, res) => {
+app.post('/add-purchase-group-payment/:groupKey', authRequired, requirePerm('perm_manage_purchase_payments'), async (req, res) => {
   try {
     const groupKey = decodeURIComponent(String(req.params.groupKey || ''));
     const amount = roundMoney(num(req.body?.amount));
@@ -18306,7 +18315,7 @@ app.post('/add-purchase-group-payment/:groupKey', authRequired, requirePerm('per
     res.json({ success: true, ...result });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/add-purchase-payment/:id', authRequired, requirePerm('perm_purchases'), async (req, res) => {
+app.post('/add-purchase-payment/:id', authRequired, requirePerm('perm_manage_purchase_payments'), async (req, res) => {
   try {
     const purchaseId = num(req.params.id);
     const purchase = await getAsync(`SELECT * FROM purchases WHERE id=?`, [purchaseId]);
@@ -18321,7 +18330,7 @@ app.post('/add-purchase-payment/:id', authRequired, requirePerm('perm_purchases'
     res.json({ success: true, purchase: refreshed });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.delete('/purchase-payment/:id', authRequired, requirePerm('perm_purchases'), async (req, res) => {
+app.delete('/purchase-payment/:id', authRequired, requirePerm('perm_manage_purchase_payments'), async (req, res) => {
   try {
     const payment = await getAsync(`SELECT * FROM purchase_payments WHERE id=?`, [num(req.params.id)]);
     if (!payment) return res.status(404).json({ error: 'الدفعة غير موجودة' });
@@ -18382,7 +18391,7 @@ app.get('/execution-partners', authRequired, requirePerm('perm_view_artisans'), 
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/save-execution-partner', authRequired, requirePerm('perm_view_artisans'), requirePerm('perm_edit_order'), async (req, res) => {
+app.post('/save-execution-partner', authRequired, requirePerm('perm_manage_execution_partners'), requirePerm('perm_view_artisans'), async (req, res) => {
   try {
     const b = req.body || {};
     const name = String(b.name || '').trim();
@@ -18399,7 +18408,7 @@ app.post('/save-execution-partner', authRequired, requirePerm('perm_view_artisan
     res.json({ success: true, id: ins.lastID });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.delete('/delete-execution-partner/:id', authRequired, requirePerm('perm_view_artisans'), requirePerm('perm_edit_order'), async (req, res) => {
+app.delete('/delete-execution-partner/:id', authRequired, requirePerm('perm_manage_execution_partners'), requirePerm('perm_view_artisans'), async (req, res) => {
   try {
     const id = num(req.params.id);
     const row = await getAsync(`SELECT * FROM execution_partners WHERE id=?`, [id]);

@@ -10,7 +10,33 @@
 .perm-count{font-size:11.5px;font-weight:900;color:#243d56;background:#f2ecdf;border:1px solid #e7e0d2;border-radius:999px;padding:3px 9px}
 .perm-mini{font:800 11px Cairo,system-ui,sans-serif;background:#fff;border:1px solid #d9cfba;color:#243d56;border-radius:8px;padding:4px 8px;cursor:pointer}
 .perm-mini:hover{background:#f6f1e6}
-.perm-sec-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:2px 16px;padding:8px 14px 12px}
+.perm-sec-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:2px 16px;padding:8px 14px 12px}
+@media (max-width:640px){
+  .perm-sec-head{padding:10px}
+  .perm-sec-body{padding:6px 10px 10px;gap:0}
+  .perm-sec-body .perm-item{gap:10px}
+  .perm-sec-body .perm-item .switch{flex:0 0 46px;width:46px;height:26px}
+  .perm-sec-actions .perm-mini{padding:5px 9px;font-size:11.5px}
+}
+.panel.perm-panel-wide{grid-column:1/-1}
+.perm-sec-body .perm-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:8px 0;background:transparent;border-radius:0}
+.perm-sec-body .perm-item>div{flex:1 1 auto;min-width:0}
+.perm-sec-body .perm-item b{font-size:13px;color:#0f1c2b}
+.perm-sec-body .perm-item small{display:block;margin-top:2px;font-size:11.5px;color:#5b6b7d;line-height:1.5}
+.perm-sec-body .perm-item .switch{display:inline-block;flex:0 0 52px;width:52px;height:30px}
+.perm-sec-body .perm-item .slider{background:#cbd5e1;border:1px solid #b6c2d1}
+.perm-sec-body .perm-item .slider:before{background:#fff}
+.perm-sec-body .perm-item input:checked + .slider{background:#1f8f4c;border-color:#1f8f4c}
+.perm-sec-body .perm-item input:checked + .slider:before{background:#eafff1}
+html[data-theme="dark"] .perm-sec-body .perm-item{background:transparent;border-color:#20364c}
+html[data-theme="dark"] .perm-sec-body .perm-item b{color:#e9eff7}
+html[data-theme="dark"] .perm-sec-body .perm-item small{color:#94a9be}
+html[data-theme="dark"] .perm-sec-body .perm-item .slider{background:#2a3d52;border-color:#3f5a78}
+html[data-theme="dark"] .perm-sec-body .perm-item .slider:before{background:#8fa6bd}
+html[data-theme="dark"] .perm-sec-body .perm-item input:checked + .slider{background:#1f8f4c;border-color:#25a659}
+html[data-theme="dark"] .perm-sec-body .perm-item input:checked + .slider:before{background:#eafff1}
+.permissions.perm-wide{max-width:none}
+.perm-sec-title p{max-width:900px}
 .perm-sec-body .perm-item{padding:7px 0;border-bottom:1px dashed #efe9dc}
 .perm-sec-body .perm-item:last-child{border-bottom:0}
 html[data-theme="dark"] .perm-sec{background:#101f31;border-color:#20364c}
@@ -154,7 +180,6 @@ const permMeta={
   perm_edit_order:{title:'تعديل أوردر',desc:'تعديل بيانات الأوردر وأصنافه ومقاساته.',group:'orders'},
   perm_delete_order:{title:'حذف أوردر',desc:'حذف أوردر نهائي من النظام.',group:'orders'},
   perm_change_status:{title:'تغيير حالة أوردر',desc:'نقل الأوردر بين مراحل التنفيذ (تحت الإنتاج، القص، الشحن...).',group:'orders'},
-  perm_approve_order:{title:'اعتماد أوردر',desc:'اعتماد الأوردر قبل ما يدخل التنفيذ.',group:'orders'},
   perm_print_orders:{title:'طباعة وتصدير أوردر',desc:'طباعة الأوردر أو تصديره PDF.',group:'orders'},
   perm_order_payments:{title:'تسجيل دفعات الأوردر',desc:'إضافة أو حذف دفعة مدفوعة على أوردر.',group:'orders'},
   perm_order_refunds:{title:'مرتجعات الأوردر',desc:'تسجيل مرتجع على أوردر.',group:'orders'},
@@ -165,7 +190,6 @@ const permMeta={
   perm_manage_execution_partners:{title:'إدارة شركاء التنفيذ',desc:'إضافة وتعديل شركاء التنفيذ وتسجيل دفعاتهم.',group:'orders'},
   perm_customers:{title:'صفحة العملاء',desc:'فتح صفحة العملاء وكشف حساب أي عميل.',group:'customers'},
   perm_manage_customers:{title:'إضافة وتعديل عميل',desc:'إضافة عميل جديد أو تعديل بياناته.',group:'customers'},
-  perm_delete_customers:{title:'حذف عميل',desc:'حذف عميل من النظام.',group:'customers'},
   perm_calculator:{title:'صفحة احسب أوردر',desc:'فتح حاسبة تكلفة وسعر الأوردر.',group:'calculator'},
   perm_cutting_optimizer:{title:'مخطط القص الذكي',desc:'فتح مخطط القص وتوزيع القطع على الفرخ.',group:'calculator'},
   perm_view_inventory:{title:'عرض مخزن الورق',desc:'شوف أرصدة الورق وأسعاره.',group:'paper'},
@@ -377,6 +401,11 @@ function renderPermissions(){
         </section>`;
       }).join('');
     permissionsGrid.innerHTML=sections;
+    // v10.21: صفحة الصلاحيات بقت أقسام كبيرة، فبنخلي البانل ياخد عرض الصفحة
+    // بدل العمود الضيق (420px) اللي كان بيعرض أسماء الصلاحيات مقصوصة.
+    const permPanel=document.querySelector('.permissions')?.closest('.panel');
+    if(permPanel) permPanel.classList.add('perm-panel-wide');
+    document.querySelector('.permissions')?.classList.add('perm-wide');
   }
   const names=currentAccessNames(currentPerms);
   quickAccess.innerHTML=names.length?names.map(x=>`<span class="chip">${x}</span>`).join(''):'<span class="chip off">بدون صلاحيات</span>';
