@@ -4297,6 +4297,11 @@ async function ensureSchema({ force = false } = {}) {
     // جداول الموديولات الجديدة لازم تتعمل في مسار Fast Start كمان، وإلا قاعدة
     // قديمة (اتعمل لها ترحيل قبل الموديول) هتطلع "no such table".
     try { await ensureTraderPortalSchema(); } catch (e) { console.warn('trader portal schema skipped (fast start):', e.message); }
+    // ورشة v10.20 كمان: الأعمدة والجداول الجديدة (الخصومات والاعتماد) وقائمة
+    // الصنايعية الحقيقية لازم تتعمل على مسار Fast Start، وإلا القاعدة الحية
+    // هتفضل على السكيمة القديمة ومحمد مش هيشوف صنايعيته في البيك اب.
+    try { if (CZ_MODULES.workshop?.ensureWorkshopSchema) await CZ_MODULES.workshop.ensureWorkshopSchema(); }
+    catch (e) { console.warn('workshop schema skipped (fast start):', e.message); }
     return { mode: 'fast', version: DATABASE_SCHEMA_VERSION };
   }
   await runAsync(`CREATE TABLE IF NOT EXISTS users (
