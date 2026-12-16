@@ -12007,6 +12007,35 @@ app.post('/system-health-repair-job', authRequired, requirePerm('perm_repair_hea
   })();
 });
 app.get('/system-health-repair-job', authRequired, requirePerm('perm_repair_health'), (req, res) => res.json(HEALTH_REPAIR_JOB));
+/* dry-run للإصلاح الجماعي (v10.22.9): بيقول إيه اللي هيتغير وكام صف، من غير أي كتابة.
+   أي إصلاح جماعي على الإنتاج لازم يعدي من هنا والموافقة الأول. */
+app.post('/system-health-repair-dry-run', authRequired, requirePerm('perm_repair_health'), async (req, res) => {
+  try {
+    const health = await runSystemHealthCheck();
+    const issues = health.issues || [];
+    const groups = new Map();
+    for (const i of issues) {
+      const key = String(i?.data?.repair_key || 'manual');
+      const mode = String(i?.data?.repair_mode || 'manual');
+      const g = groups.get(key) || { repair_key: key, repair_mode: mode, severity: i?.severity || '', titles: new Set(), affected_count: 0, order_ids: [] };
+      g.titles.add(String(i?.title || ''));
+      g.affected_count += num(i?.data?.affected_count, 1) || 1;
+      if (num(i?.data?.order_id)) g.order_ids.push(num(i.data.order_id));
+      groups.set(key, g);
+    }
+    const rows = [...groups.values()].map(g => ({
+      repair_key: g.repair_key,
+      repair_mode: g.repair_mode,
+      severity: g.severity,
+      titles: [...g.titles].slice(0, 3),
+      affected_count: g.affected_count,
+      order_ids: g.order_ids.slice(0, 50),
+      will_touch_legacy_orders: g.repair_key === 'legacy_order'
+    }));
+    res.json({ dry_run: true, totals: health.totals || {}, rows, legacy_frozen: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.post('/system-health-repair', authRequired, requirePerm('perm_repair_health'), async (req, res) => {
   try {
     const actor = req.user.full_name || req.user.username || 'system-health-repair';
