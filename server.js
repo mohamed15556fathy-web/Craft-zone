@@ -12,6 +12,7 @@ const ACCOUNTING_RULES = require('./lib/accounting_rules');
 const FORM_RULES = require('./lib/form_rules');
 const ORDER_PRICING = require('./lib/order_pricing');
 const WORKSHOP_CASH = require('./lib/workshop_cash');
+const PERMISSION_CATALOG = require('./lib/permissions_catalog');
 
 function stripWrappingQuotes(value = '') {
   const text = String(value || '').trim();
@@ -3175,19 +3176,21 @@ function permissionDefaults() {
     perm_accounts: 1,
   };
 }
-const DETAILED_PERMISSIONS = [
-  'perm_view_orders','perm_add_order','perm_edit_order','perm_delete_order','perm_change_status','perm_customers','perm_calculator','perm_cutting_optimizer','perm_view_artisans',
-  'perm_view_inventory','perm_manage_paper','perm_cut_paper','perm_paper_history',
-  'perm_view_bags','perm_manage_bags','perm_bags_history',
-  'perm_view_handles','perm_manage_handles','perm_handles_history',
-  'perm_view_accounts','perm_view_financial_totals','perm_view_current_cash_total','perm_view_inventory_total_value','perm_view_assets_total','perm_view_fixed_assets','perm_manage_fixed_assets','perm_view_cash_flow_totals','perm_view_purchase_totals','perm_view_selling_totals','perm_manage_expenses','perm_view_cost_logs','perm_view_sales_logs',
-  'perm_view_partners','perm_manage_partner_transactions','perm_manage_murabaha_financing','perm_view_traders','perm_manage_traders','perm_manage_trader_payments','perm_manage_current_cash','perm_use_admin_cash_on_expense','perm_assign_any_work_custody','perm_withdraw_cashbox','perm_manage_financial_partners','perm_edit_expense_records','perm_delete_expense_records','perm_edit_cash_records','perm_delete_cash_records','perm_edit_admin_cash_records','perm_delete_admin_cash_records',
-  'perm_view_debts','perm_manage_debts','perm_view_reports','perm_suppliers','perm_purchases','perm_edit_purchases',
-  'perm_view_workshop','perm_manage_workshop','perm_manage_workshop_payouts','perm_manage_workshop_capital','perm_view_workshop_totals',
-  'perm_workshop_deductions','perm_workshop_advances','perm_workshop_approve',
-  'perm_users','perm_activity_logs','perm_edit_activity_records','perm_delete_activity_records','perm_backup_restore','perm_system_config','perm_act_as_other_admin'
-];
+// المصدر الوحيد لقائمة الصلاحيات هو lib/permissions_catalog.js — أي صلاحية
+// جديدة بتتضاف هناك وبتظهر أوتوماتيك في صفحة المستخدمين والأبليكيشن.
+const DETAILED_PERMISSIONS = PERMISSION_CATALOG.KEYS.slice();
+function catalogFallbackValue(row, key) {
+  // سلسلة البدائل من الكتالوج: الصلاحية الجديدة بترجع للصلاحية القديمة اللي
+  // اتقسمت منها، فمستخدم اتسجل قبل التقسيم بيحتفظ بنفس وصوله بالظبط.
+  for (const fallbackKey of PERMISSION_CATALOG.fallbackChain(key)) {
+    const raw = row?.[fallbackKey];
+    if (raw !== null && raw !== undefined && String(raw) !== '') return num(raw, 0);
+  }
+  return null;
+}
 function detailedPermissionFallback(row, key) {
+  const fromCatalog = catalogFallbackValue(row, key);
+  if (fromCatalog !== null) return fromCatalog;
   switch (key) {
     case 'perm_view_orders': return num(row?.perm_orders, 0);
     case 'perm_add_order': return num(row?.perm_add_order, 0);
@@ -10737,7 +10740,7 @@ app.get('/trader-statement/:id', authRequired, requireAnyPerm('perm_view_traders
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // تغيير نسبة الربح لكل التجار مرة واحدة.
-app.post('/apply-trader-margin-all', authRequired, requireAnyPerm('perm_manage_traders', 'perm_customers'), async (req, res) => {
+app.post('/apply-trader-margin-all', authRequired, requirePerm('perm_trader_margin'), async (req, res) => {
   try {
     const marginPct = Math.max(0, Math.min(1000, traderPortalNumber(req.body && req.body.margin_pct)));
     const result = await runAsync(`UPDATE traders SET margin_pct=?, updated_at=?`, [marginPct, new Date().toISOString()]);
@@ -10830,7 +10833,7 @@ app.get('/trader-order-requests', authRequired, requireAnyPerm('perm_view_trader
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // موافقة المصنع: بيعدّل السعر لو عايز، والطلب بيدخل شغل كأوردر تاجر.
-app.post('/approve-trader-order-request', authRequired, requireAnyPerm('perm_manage_traders', 'perm_manage_orders', 'perm_add_order', 'perm_customers'), async (req, res) => {
+app.post('/approve-trader-order-request', authRequired, requirePerm('perm_trader_order_requests'), async (req, res) => {
   try {
     const body = req.body || {};
     const request = await getAsync(`SELECT * FROM trader_order_requests WHERE id=?`, [num(body.id)]);
@@ -10882,7 +10885,7 @@ app.post('/approve-trader-order-request', authRequired, requireAnyPerm('perm_man
     res.json({ success: true, order_id: orderIns.lastID, batch_id: batchIns.lastID, unit_price: unitPrice, total });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/reject-trader-order-request', authRequired, requireAnyPerm('perm_manage_traders', 'perm_customers'), async (req, res) => {
+app.post('/reject-trader-order-request', authRequired, requirePerm('perm_trader_order_requests'), async (req, res) => {
   try {
     const body = req.body || {};
     const request = await getAsync(`SELECT * FROM trader_order_requests WHERE id=?`, [num(body.id)]);
@@ -10922,6 +10925,20 @@ app.post('/session-refresh', authRequired, async (req, res) => {
 app.get('/session-refresh', authRequired, async (req, res) => {
   try {
     res.json({ success: true, token: req.token, user: userSafe(req.user), refreshed_at: new Date().toISOString() });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+/* كتالوج الصلاحيات: نفس القائمة اللي في صفحة المستخدمين — التطبيق بيقرأ منها
+   عشان يبقى عنده نفس المفاتيح والأقسام من غير ما يكررها في الكود. */
+app.get('/permissions-catalog', authRequired, async (req, res) => {
+  try {
+    const canSee = hasPerm(req.user, 'perm_users') || hasPerm(req.user, 'perm_manage_users') || String(req.user?.username || '') === 'admin';
+    if (!canSee) return res.status(403).json({ error: 'مالكش صلاحية على إدارة المستخدمين' });
+    res.json({
+      version: 1,
+      groups: PERMISSION_CATALOG.GROUPS,
+      permissions: PERMISSION_CATALOG.ITEMS,
+      keys: PERMISSION_CATALOG.KEYS,
+    });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.get('/current-user', authRequired, async (req, res) => {
@@ -11798,13 +11815,13 @@ app.post('/system-health-paper-repair/:id', authRequired, requirePerm('perm_syst
 
 /* الفحص دلوقتي بيمر على محرّك v9.9 اللي بيضيف فحوصات الحسابات والمخازن
    والشركاء والتجار والورشة، وبيدي لكل مشكلة مفتاح ثابت تقدر تصلحها بيه لوحدها. */
-app.get('/system-health-check', authRequired, requirePerm('perm_system_config'), async (req, res) => {
+app.get('/system-health-check', authRequired, requirePerm('perm_view_health'), async (req, res) => {
   try {
     if (CZ_MODULES.health?.runFullHealthCheck) return res.json(await CZ_MODULES.health.runFullHealthCheck());
     res.json(await runSystemHealthCheck());
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/system-health-repair', authRequired, requirePerm('perm_system_config'), async (req, res) => {
+app.post('/system-health-repair', authRequired, requirePerm('perm_repair_health'), async (req, res) => {
   try {
     const actor = req.user.full_name || req.user.username || 'system-health-repair';
     if (CZ_MODULES.health?.runRepair) {
@@ -11952,16 +11969,16 @@ async function sendOrderPdfFile(req, res, disposition='attachment') {
   res.setHeader('Content-Length', String(stats.size || 0));
   return fs.createReadStream(file.filepath).pipe(res);
 }
-app.get('/order-file/:id/download', authRequired, requirePerm('perm_view_orders'), async (req, res) => {
+app.get('/order-file/:id/download', authRequired, requireAnyPerm('perm_order_files', 'perm_view_orders'), async (req, res) => {
   try { return await sendOrderPdfFile(req, res, 'attachment'); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.get('/order-file/:id/open', authRequired, requirePerm('perm_view_orders'), async (req, res) => {
+app.get('/order-file/:id/open', authRequired, requireAnyPerm('perm_order_files', 'perm_view_orders'), async (req, res) => {
   try { return await sendOrderPdfFile(req, res, 'inline'); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.delete('/order-file/:id/delete', authRequired, requirePerm('perm_edit_order'), async (req, res) => {
+app.delete('/order-file/:id/delete', authRequired, requirePerm('perm_order_files'), async (req, res) => {
   try {
     const id = num(req.params.id);
     const file = await getAsync(`SELECT * FROM order_files WHERE id=?`, [id]);
@@ -12952,7 +12969,7 @@ app.post('/bosta-estimate', authRequired, requirePerm('perm_view_orders'), async
   }
 });
 
-app.post('/reship-order/:id', authRequired, requirePerm('perm_edit_order'), async (req, res) => {
+app.post('/reship-order/:id', authRequired, requirePerm('perm_order_shipping'), async (req, res) => {
   let transactionOpen = false;
   try {
     const id = num(req.params.id);
@@ -13019,7 +13036,7 @@ app.post('/reship-order/:id', authRequired, requirePerm('perm_edit_order'), asyn
   }
 });
 
-app.post('/reship-order-group/:groupCode', authRequired, requirePerm('perm_edit_order'), async (req, res) => {
+app.post('/reship-order-group/:groupCode', authRequired, requirePerm('perm_order_shipping'), async (req, res) => {
   let transactionOpen = false;
   try {
     const groupCode = String(req.params.groupCode || '').trim();
@@ -13107,7 +13124,7 @@ app.post('/reship-order-group/:groupCode', authRequired, requirePerm('perm_edit_
   }
 });
 
-app.post('/send-to-bosta/:id', authRequired, requirePerm('perm_edit_order'), async (req, res) => {
+app.post('/send-to-bosta/:id', authRequired, requirePerm('perm_order_shipping'), async (req, res) => {
   let transactionOpen = false;
   try {
     ensureBostaConfigured();
@@ -13317,7 +13334,7 @@ app.post('/send-to-bosta/:id', authRequired, requirePerm('perm_edit_order'), asy
   }
 });
 
-app.post('/send-to-bosta-group/:groupCode', authRequired, requirePerm('perm_edit_order'), async (req, res) => {
+app.post('/send-to-bosta-group/:groupCode', authRequired, requirePerm('perm_order_shipping'), async (req, res) => {
   let transactionOpen = false;
   try {
     ensureBostaConfigured();
@@ -14083,7 +14100,7 @@ app.post('/order-paper-plan/:id/custom-split', authRequired, requireAnyPerm('per
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/production-plan', authRequired, requirePerm('perm_manage_bags'), async (req, res) => {
+app.post('/production-plan', authRequired, requirePerm('perm_manage_production'), async (req, res) => {
   try {
     const b = req.body || {};
     const safeQty = Math.max(1, num(b.qty));
@@ -14096,7 +14113,7 @@ app.post('/production-plan', authRequired, requirePerm('perm_manage_bags'), asyn
 });
 
 
-app.post('/create-handle-install-production-order', authRequired, requirePerm('perm_manage_bags'), async (req, res) => {
+app.post('/create-handle-install-production-order', authRequired, requirePerm('perm_manage_production'), async (req, res) => {
   try {
     if (!canManageBags(req.user)) return res.status(403).json({ error: 'غير مصرح' });
     const b = req.body || {};
@@ -14169,7 +14186,7 @@ app.post('/create-handle-install-production-order', authRequired, requirePerm('p
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/create-production-order', authRequired, requirePerm('perm_manage_bags'), async (req, res) => {
+app.post('/create-production-order', authRequired, requirePerm('perm_manage_production'), async (req, res) => {
   try {
     const b = req.body || {};
     const qty = Math.max(1, num(b.qty));
@@ -16506,7 +16523,7 @@ app.get('/cutting-batches/:id', authRequired, requirePerm('perm_view_artisans'),
     res.json({ ...batch, items:Array.isArray(items)?items:[], plan:plan && typeof plan==='object'?plan:{}, jobs });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/complete-production-job/:id', authRequired, requirePerm('perm_edit_order'), async (req, res) => {
+app.post('/complete-production-job/:id', authRequired, requirePerm('perm_manage_production'), async (req, res) => {
   const jobId = num(req.params.id);
   const completionOpts = { finalQty: req.body?.final_qty, wasteQty: req.body?.waste_qty, updatePriceOnComplete: req.body?.update_price_on_complete };
   try {
@@ -18431,7 +18448,7 @@ app.get('/order-operations/:id', authRequired, requireAnyPerm('perm_view_artisan
     res.json({ order: refreshedOrder, steps, partners });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/save-order-operation', authRequired, requirePerm('perm_view_artisans'), requirePerm('perm_edit_order'), async (req, res) => {
+app.post('/save-order-operation', authRequired, requirePerm('perm_order_operations'), async (req, res) => {
   try {
     const b = req.body || {};
     const orderId = num(b.order_id);
@@ -18500,7 +18517,7 @@ app.post('/save-order-operation', authRequired, requirePerm('perm_view_artisans'
     res.json({ success: true, id: ins.lastID, auto_amount: amount, payment_recorded: paymentRequested ? 1 : 0 });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.delete('/delete-order-operation/:id', authRequired, requirePerm('perm_view_artisans'), requirePerm('perm_edit_order'), async (req, res) => {
+app.delete('/delete-order-operation/:id', authRequired, requirePerm('perm_order_operations'), async (req, res) => {
   try {
     const id = num(req.params.id);
     const row = await getAsync(`SELECT * FROM order_operations WHERE id=?`, [id]);
@@ -18576,7 +18593,7 @@ app.post('/save-partner-payment', authRequired, requirePerm('perm_view_artisans'
     res.json({ success: true, id: ins.lastID, cash_deducted: false });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/pay-order-operations', authRequired, requirePerm('perm_view_artisans'), requirePerm('perm_edit_order'), async (req, res) => {
+app.post('/pay-order-operations', authRequired, requirePerm('perm_order_operations'), async (req, res) => {
   try {
     const b = req.body || {};
     const ids = uniqueList((Array.isArray(b.operation_ids) ? b.operation_ids : []).map(v => num(v)).filter(Boolean));
@@ -18638,7 +18655,7 @@ app.get('/order-payments/:id', authRequired, requirePerm('perm_view_orders'), as
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/add-order-payment/:id', authRequired, requirePerm('perm_edit_order'), async (req, res) => {
+app.post('/add-order-payment/:id', authRequired, requirePerm('perm_order_payments'), async (req, res) => {
   try {
     const selectedOrder = await getAsync(`SELECT * FROM orders WHERE id=?`, [num(req.params.id)]);
     if (!selectedOrder) return res.status(404).json({ error: 'الأوردر غير موجود' });
@@ -18657,7 +18674,7 @@ app.post('/add-order-payment/:id', authRequired, requirePerm('perm_edit_order'),
     res.json({ success: true, order: refreshed });
   } catch (e) { res.status(num(e?.statusCode, 500)).json({ error: e.message, code: e.code || '' }); }
 });
-app.delete('/order-payment/:id', authRequired, requirePerm('perm_edit_order'), async (req, res) => {
+app.delete('/order-payment/:id', authRequired, requirePerm('perm_order_payments'), async (req, res) => {
   try {
     const row = await getAsync(`SELECT * FROM order_payments WHERE id=?`, [num(req.params.id)]);
     if (!row) return res.status(404).json({ error: 'الدفعة غير موجودة' });
@@ -18671,13 +18688,13 @@ app.delete('/order-payment/:id', authRequired, requirePerm('perm_edit_order'), a
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/users', authRequired, async (req, res) => {
+app.get('/users', authRequired, requirePerm('perm_users'), async (req, res) => {
   try {
     if (!hasPerm(req.user, 'perm_users')) return res.status(403).json({ error: 'غير مصرح' });
     res.json((await allAsync(`SELECT * FROM users ORDER BY id DESC`)).map(userSafe));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/save-user', authRequired, async (req, res) => {
+app.post('/save-user', authRequired, requireAnyPerm('perm_manage_users', 'perm_reset_passwords'), async (req, res) => {
   try {
     if (!hasPerm(req.user, 'perm_users')) return res.status(403).json({ error: 'غير مصرح' });
     const b = req.body || {};
@@ -18730,7 +18747,7 @@ app.post('/save-user', authRequired, async (req, res) => {
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.delete('/delete-user/:id', authRequired, async (req, res) => {
+app.delete('/delete-user/:id', authRequired, requirePerm('perm_delete_users'), async (req, res) => {
   try {
     if (!hasPerm(req.user, 'perm_users')) return res.status(403).json({ error: 'غير مصرح' });
     const id = num(req.params.id);
@@ -20092,7 +20109,7 @@ app.get('/app-download', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // حفظ إعدادات لينك التطبيق (للمدير فقط).
-app.post('/app-download-settings', authRequired, requireAdmin, async (req, res) => {
+app.post('/app-download-settings', authRequired, requirePerm('perm_app_settings'), async (req, res) => {
   try {
     const rawUrl = String(req.body?.url || '').trim();
     if (rawUrl && !directDownloadUrl(rawUrl)) return res.status(400).json({ error: 'اللينك لازم يبدأ بـ http:// أو https://' });
@@ -20132,7 +20149,7 @@ app.get('/store-sync-status', authRequired, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/store-sync-now', authRequired, requirePerm('perm_view_orders'), async (req, res) => {
+app.post('/store-sync-now', authRequired, requirePerm('perm_store_settings'), async (req, res) => {
   try {
     const cfg = storeConfig();
     if (!cfg.configured) return res.status(400).json({ error: 'الربط غير مكتمل. يكفي وضع CZ_INTEGRATION_KEY على الموقع والسيستم، ورابط الموقع الافتراضي مضبوط تلقائيًا.' });
@@ -20143,7 +20160,7 @@ app.post('/store-sync-now', authRequired, requirePerm('perm_view_orders'), async
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/store-payment-link/:id', authRequired, requirePerm('perm_edit_order'), async (req, res) => {
+app.post('/store-payment-link/:id', authRequired, requirePerm('perm_store_settings'), async (req, res) => {
   try {
     const result = await pushOrderToStore(num(req.params.id), {
       requestOnlinePayment: num(req.body?.request_payment, 1) !== 0,
@@ -20155,7 +20172,7 @@ app.post('/store-payment-link/:id', authRequired, requirePerm('perm_edit_order')
 });
 
 // ترقيم كل الأوردرات القديمة دفعة واحدة + ترحيلها للموقع علشان العميل يقدر يتابعها.
-app.post('/store-backfill-refs', authRequired, requirePerm('perm_edit_order'), async (req, res) => {
+app.post('/store-backfill-refs', authRequired, requirePerm('perm_store_settings'), async (req, res) => {
   try {
     const backfilled = await backfillStoreRefs(num(req.body?.limit, 5000));
     let published = 0;
@@ -20166,7 +20183,7 @@ app.post('/store-backfill-refs', authRequired, requirePerm('perm_edit_order'), a
 });
 
 // حفظ إعدادات الربط من نفس صفحة الأوردرات من غير ما ندخل صفحة الإعدادات.
-app.post('/store-sync-settings', authRequired, requireAdmin, async (req, res) => {
+app.post('/store-sync-settings', authRequired, requirePerm('perm_store_settings'), async (req, res) => {
   try {
     const updates = {
       store_base_url: String(req.body?.base_url ?? '').trim().replace(/\/+$/, ''),

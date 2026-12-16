@@ -1,6 +1,26 @@
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
-<head><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
+<head><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}
+/* ---------- v10.21: قائمة صلاحيات مقسّمة بأقسام الموديولات ---------- */
+.perm-sec{border:1px solid #e7e0d2;border-radius:14px;background:#fff;margin-bottom:12px;overflow:hidden}
+.perm-sec-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 14px;background:#faf7f1;border-bottom:1px solid #efe9dc;flex-wrap:wrap}
+.perm-sec-title h4{margin:0;font-size:14px;font-weight:900;color:#0f1c2b}
+.perm-sec-title p{margin:3px 0 0;font-size:11.5px;color:#526377;font-weight:700;max-width:640px;line-height:1.5}
+.perm-sec-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.perm-count{font-size:11.5px;font-weight:900;color:#243d56;background:#f2ecdf;border:1px solid #e7e0d2;border-radius:999px;padding:3px 9px}
+.perm-mini{font:800 11px Cairo,system-ui,sans-serif;background:#fff;border:1px solid #d9cfba;color:#243d56;border-radius:8px;padding:4px 8px;cursor:pointer}
+.perm-mini:hover{background:#f6f1e6}
+.perm-sec-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:2px 16px;padding:8px 14px 12px}
+.perm-sec-body .perm-item{padding:7px 0;border-bottom:1px dashed #efe9dc}
+.perm-sec-body .perm-item:last-child{border-bottom:0}
+html[data-theme="dark"] .perm-sec{background:#101f31;border-color:#20364c}
+html[data-theme="dark"] .perm-sec-head{background:#122336;border-color:#20364c}
+html[data-theme="dark"] .perm-sec-title h4{color:#e9eff7}
+html[data-theme="dark"] .perm-sec-title p{color:#94a9be}
+html[data-theme="dark"] .perm-count{background:#16283c;border-color:#20364c;color:#c2d2e1}
+html[data-theme="dark"] .perm-mini{background:#152943;border-color:#20364c;color:#e9eff7}
+html[data-theme="dark"] .perm-sec-body .perm-item{border-color:#20364c}
+</style>
 <meta charset="UTF-8">
 
 <title>إدارة المستخدمين</title>
@@ -127,86 +147,134 @@ const user=JSON.parse(localStorage.getItem('user')||'null');
 if(!token||!user) location.href='login.html';
 if(user.username!=='admin' && !Number(user.perm_users||0)) location.href='index.html';
 
+/* PERM-CATALOG-START — بيتولد من lib/permissions_catalog.js بسكربت scripts/build_permissions.js. متعدلوش بإيدك. */
 const permMeta={
-  perm_view_orders:{title:'عرض الأوردرات',desc:'فتح صفحة متابعة الأوردرات فقط'},
-  perm_add_order:{title:'إضافة أوردر',desc:'إنشاء أوردر جديد'},
-  perm_edit_order:{title:'تعديل أوردر',desc:'فتح تعديل الأوردر وتعديل بياناته'},
-  perm_delete_order:{title:'حذف أوردر',desc:'حذف الأوردرات من النظام'},
-  perm_change_status:{title:'تغيير حالة أوردر',desc:'تحريك الأوردر بين الحالات'},
-  perm_customers:{title:'صفحة العملاء',desc:'فتح صفحة العملاء وسجل تعاملهم'},
-  perm_calculator:{title:'صفحة احسب أوردر',desc:'تشغيل الحاسبة واقتراح الأفرخ'},
-  perm_cutting_optimizer:{title:'مخطط القص الذكي',desc:'تخطيط قص مقاسات متعددة من المخزن أو فرخ مقترح أو افتراضي'},
-  perm_view_artisans:{title:'صفحة الصنايعية والتنفيذ الخارجي',desc:'فتح صفحة الصنايعية والمطابع وتركيب اليد ومتابعة أوامر التنفيذ الخارجي'},
-
-  perm_view_inventory:{title:'عرض مخزن الورق',desc:'فتح صفحة مخزن الورق فقط'},
-  perm_manage_paper:{title:'إضافة/تعديل الورق',desc:'إضافة أصناف الورق وتعديلها وحذفها وحدودها'},
-  perm_cut_paper:{title:'قص الورق',desc:'تنفيذ القص وربطه بالأوردرات'},
-  perm_paper_history:{title:'سجل الورق',desc:'عرض تاريخ حركات الورق'},
-
-  perm_view_bags:{title:'عرض مخزن الشنط',desc:'فتح صفحة مخزن الشنط الجاهزة'},
-  perm_manage_bags:{title:'إدارة الشنط',desc:'إضافة/تعديل/حذف الشنط وأوامر التشغيل'},
-  perm_bags_history:{title:'سجل الشنط',desc:'عرض تاريخ حركات الشنط'},
-
-  perm_view_handles:{title:'عرض مخزن اليد',desc:'فتح صفحة مخزن اليد'},
-  perm_manage_handles:{title:'إدارة اليد',desc:'إضافة/تعديل رصيد اليد'},
-  perm_handles_history:{title:'سجل اليد',desc:'عرض تاريخ حركات اليد'},
-
-  perm_view_accounts:{title:'عرض الحسابات',desc:'فتح صفحة الحسابات والملخصات'},
-  perm_view_financial_totals:{title:'عرض الإجماليات المالية العامة',desc:'رؤية إجمالي المبيعات والتكاليف والمصاريف وصافي الربح والمتبقي'},
-  perm_view_current_cash_total:{title:'كارت السيولة الحالية',desc:'رؤية كارت السيولة الحالية وتفاصيل سجلها في الحسابات'},
-  perm_view_inventory_total_value:{title:'كارت إجمالي قيمة المخزون',desc:'رؤية إجمالي قيمة مخزون الورق واليد والشنط الجاهزة وتفاصيله'},
-  perm_view_assets_total:{title:'كارت إجمالي الموجودات',desc:'رؤية الموجودات بالتفصيل والالتزامات وصافي الموجودات'},
-  perm_view_fixed_assets:{title:'كارت الأصول الثابتة',desc:'عرض قيمة وسجل المكن والمعدات وأصول المكان'},
-  perm_manage_fixed_assets:{title:'شراء وتعديل الأصول',desc:'إضافة وتعديل وحذف الأصول مع الخصم من السيولة الحالية فقط'},
-  perm_view_cash_flow_totals:{title:'كروت الداخل والخارج',desc:'رؤية إجمالي الداخل وإجمالي الخارج في صفحة الحسابات'},
-  perm_view_purchase_totals:{title:'إجمالي سعر الشراء',desc:'رؤية إجمالي قيم الشراء في الورق واليد والشنط الجاهزة'},
-  perm_view_selling_totals:{title:'إجمالي سعر البيع',desc:'رؤية إجمالي قيم البيع في الشنط الجاهزة'},
-  perm_manage_expenses:{title:'إدارة المصاريف',desc:'إضافة وتعديل وحذف المصاريف'},
-  perm_manage_current_cash:{title:'إدارة السيولة الحالية',desc:'فتح وتعديل سجل السيولة الحالية'},
-  perm_use_admin_cash_on_expense:{title:'الخصم من عهدة الشغل',desc:'اختيار مستخدم نشط للخصم من عهدة الشغل عند تسجيل مصروف'},
-  perm_assign_any_work_custody:{title:'إسناد العهدة لأي مستخدم',desc:'لو مقفولة يظهر للمستخدم اسمه فقط في خانات عهدة الشغل، ولو مفتوحة يقدر يختار أي مستخدم نشط'},
-  perm_withdraw_cashbox:{title:'إخراج من الخزنة',desc:'يسمح للمستخدم بتسجيل مصروف أو تحويل صادر من خزنة الشركة. التوريد للخزنة متاح بدون هذه الصلاحية.'},
-
-  perm_view_partners:{title:'عرض صفحة الشركاء',desc:'فتح كارت الشركاء ورؤية كشف الشركاء والعهد والسحوبات'},
-  perm_manage_partner_transactions:{title:'إدارة حركات الشركاء',desc:'إضافة وتعديل وحذف سحوبات الشركاء وحركات عهدة الشغل'},
-  perm_manage_financial_partners:{title:'إدارة أسماء الشركاء',desc:'إضافة/تعديل/حذف الشركاء من النظام'},
-  perm_manage_murabaha_financing:{title:'إدارة تمويلات المرابحة',desc:'إضافة وتعديل تمويلات المرابحة وصرف دفعات للممولين'},
-  perm_view_workshop:{title:'عرض صفحة الورشة',desc:'فتح صفحة الورشة وشوف الصنايعية واليوميات والسلف'},
-  perm_manage_workshop:{title:'إدارة الورشة',desc:'إضافة وتعديل الصنايعية واليوميات وخامات ومصاريف الورشة'},
-  perm_manage_workshop_payouts:{title:'سلف وقبض الورشة',desc:'تسجيل سلف الصنايعية والقبض الأسبوعي'},
-  perm_manage_workshop_capital:{title:'رأس مال وخزنة الورشة',desc:'إضافة أو سحب رأس مال الورشة وتسويات خزنتها'},
-  perm_view_workshop_totals:{title:'إجماليات الورشة المالية',desc:'شوف أرقام خزنة الورشة وتكلفة التشغيل والمستحقات'},
-  perm_workshop_deductions:{title:'تسجيل خصومات الصنايعية',desc:'إضافة وتعديل وحذف خصم صنايعي بالساعات أو بالفلوس مع سبب الخصم'},
-  perm_workshop_advances:{title:'تسجيل سلف الصنايعية',desc:'تسجيل سلفة لصنايعي وحذفها من صفحة الورشة'},
-  perm_workshop_approve:{title:'اعتماد كشف الأسبوع وقبض الصنايعية',desc:'اعتماد كشف حساب الصنايعي الأسبوعي وتسجيل القبض باسمه'},
-  perm_view_traders:{title:'عرض صفحة التجار',desc:'فتح صفحة التجار والطلبيات والتحصيلات'},
-  perm_manage_traders:{title:'إدارة التجار والطلبيات',desc:'إضافة وتعديل بيانات التجار وطلبياتهم وربط الأوردرات'},
-  perm_manage_trader_payments:{title:'إدارة دفعات التجار',desc:'تسجيل وحذف دفعات التجار وإرفاق إيصالات التحويل'},
-
-  perm_edit_expense_records:{title:'تعديل سجلات المصاريف',desc:'تعديل المصاريف والتكاليف المرتبطة من السجلات'},
-  perm_delete_expense_records:{title:'حذف سجلات المصاريف',desc:'حذف المصاريف والتكاليف المرتبطة من السجلات'},
-  perm_edit_cash_records:{title:'تعديل سجل السيولة',desc:'تعديل حركات السيولة الحالية'},
-  perm_delete_cash_records:{title:'حذف سجل السيولة',desc:'حذف حركات السيولة الحالية'},
-  perm_edit_admin_cash_records:{title:'تعديل عهدة الشغل',desc:'تعديل حركات عهدة الشغل والتحويل بين المستخدمين'},
-  perm_delete_admin_cash_records:{title:'حذف عهدة الشغل',desc:'حذف حركات عهدة الشغل اليدوية'},
-  perm_view_cost_logs:{title:'سجل التكاليف',desc:'عرض سجل التكاليف على الأوردرات'},
-  perm_view_sales_logs:{title:'سجل المبيعات',desc:'عرض سجل المبيعات والأرباح'},
-
-  perm_view_debts:{title:'عرض المديونيات',desc:'فتح صفحة المديونيات وكشفها'},
-  perm_manage_debts:{title:'إدارة المديونيات',desc:'إضافة المديونيات وسدادها وحذفها'},
-  perm_view_reports:{title:'صفحة التقارير',desc:'عرض تقارير الإدارة والربحية والنواقص'},
-  perm_suppliers:{title:'صفحة الموردين',desc:'إدارة الموردين وكشف حساب كل مورد'},
-  perm_purchases:{title:'صفحة المشتريات',desc:'تسجيل فواتير الشراء وسدادها وربطها بالمخزون'},
-  perm_edit_purchases:{title:'تعديل فواتير المشتريات',desc:'تعديل أصناف وكميات وأسعار فواتير الشراء المسجلة مع تسوية المخزون'},
-
-  perm_users:{title:'إدارة المستخدمين',desc:'فتح صفحة المستخدمين وتغيير الصلاحيات'},
-  perm_activity_logs:{title:'سجل الأدمن',desc:'عرض سجل النشاط والجلسات'},
-  perm_edit_activity_records:{title:'تعديل عمليات السيستم',desc:'تعديل وصف العملية داخل سجل الأدمن'},
-  perm_delete_activity_records:{title:'حذف عمليات السيستم',desc:'حذف العملية من السجل ومن قلب السيستم لو كانت مدعومة'},
-  perm_backup_restore:{title:'النسخ الاحتياطي',desc:'تصدير واستيراد النسخ الاحتياطية'},
-  perm_system_config:{title:'إعدادات السيستم',desc:'فتح صفحة قاعدة بيانات إعدادات السيستم وتعديل القوائم العامة والتايم أوت'},
-  perm_act_as_other_admin:{title:'العمل باسم أدمن آخر',desc:'صلاحية قديمة عامة؛ يفضل استخدام صلاحية إسناد العهدة لأي مستخدم للعهد'},
+  perm_view_orders:{title:'عرض الأوردرات',desc:'فتح صفحة الأوردرات وشوف تفاصيل أي أوردر.',group:'orders'},
+  perm_add_order:{title:'إضافة أوردر',desc:'إنشاء أوردر جديد من الصفر.',group:'orders'},
+  perm_edit_order:{title:'تعديل أوردر',desc:'تعديل بيانات الأوردر وأصنافه ومقاساته.',group:'orders'},
+  perm_delete_order:{title:'حذف أوردر',desc:'حذف أوردر نهائي من النظام.',group:'orders'},
+  perm_change_status:{title:'تغيير حالة أوردر',desc:'نقل الأوردر بين مراحل التنفيذ (تحت الإنتاج، القص، الشحن...).',group:'orders'},
+  perm_approve_order:{title:'اعتماد أوردر',desc:'اعتماد الأوردر قبل ما يدخل التنفيذ.',group:'orders'},
+  perm_print_orders:{title:'طباعة وتصدير أوردر',desc:'طباعة الأوردر أو تصديره PDF.',group:'orders'},
+  perm_order_payments:{title:'تسجيل دفعات الأوردر',desc:'إضافة أو حذف دفعة مدفوعة على أوردر.',group:'orders'},
+  perm_order_refunds:{title:'مرتجعات الأوردر',desc:'تسجيل مرتجع على أوردر.',group:'orders'},
+  perm_order_shipping:{title:'الشحن وبوابة بوسطا',desc:'إنشاء شحنة ومتابعة حالة الشحن.',group:'orders'},
+  perm_order_operations:{title:'خطوات التنفيذ والعهد',desc:'تسجيل خطوات تنفيذ الأوردر والصرف للصنايعية وشركاء التنفيذ.',group:'orders'},
+  perm_order_files:{title:'ملفات الأوردر',desc:'رفع وفتح وحذف ملفات الأوردر (تصميمات ومرفقات).',group:'orders'},
+  perm_view_artisans:{title:'صفحة الصنايعية والتنفيذ الخارجي',desc:'فتح صفحة الصنايعية والتنفيذ الخارجي.',group:'orders'},
+  perm_manage_execution_partners:{title:'إدارة شركاء التنفيذ',desc:'إضافة وتعديل شركاء التنفيذ وتسجيل دفعاتهم.',group:'orders'},
+  perm_customers:{title:'صفحة العملاء',desc:'فتح صفحة العملاء وكشف حساب أي عميل.',group:'customers'},
+  perm_manage_customers:{title:'إضافة وتعديل عميل',desc:'إضافة عميل جديد أو تعديل بياناته.',group:'customers'},
+  perm_delete_customers:{title:'حذف عميل',desc:'حذف عميل من النظام.',group:'customers'},
+  perm_calculator:{title:'صفحة احسب أوردر',desc:'فتح حاسبة تكلفة وسعر الأوردر.',group:'calculator'},
+  perm_cutting_optimizer:{title:'مخطط القص الذكي',desc:'فتح مخطط القص وتوزيع القطع على الفرخ.',group:'calculator'},
+  perm_view_inventory:{title:'عرض مخزن الورق',desc:'شوف أرصدة الورق وأسعاره.',group:'paper'},
+  perm_manage_paper:{title:'إضافة وتعديل الورق',desc:'إضافة صنف ورق أو تعديل رصيده وسعره.',group:'paper'},
+  perm_cut_paper:{title:'قص الورق',desc:'تسجيل قص ورق وتنزيله من المخزن.',group:'paper'},
+  perm_paper_history:{title:'سجل الورق',desc:'شوف كل حركات الورق.',group:'paper'},
+  perm_view_bags:{title:'عرض مخزن الشنط',desc:'شوف أرصدة الشنط الجاهزة.',group:'bags'},
+  perm_manage_bags:{title:'إدارة الشنط',desc:'إضافة وتعديل رصيد الشنط.',group:'bags'},
+  perm_bags_history:{title:'سجل الشنط',desc:'شوف كل حركات الشنط.',group:'bags'},
+  perm_view_handles:{title:'عرض مخزن اليد',desc:'شوف أرصدة اليد.',group:'handles'},
+  perm_manage_handles:{title:'إدارة اليد',desc:'إضافة وتعديل رصيد اليد.',group:'handles'},
+  perm_handles_history:{title:'سجل اليد',desc:'شوف كل حركات اليد.',group:'handles'},
+  perm_view_production:{title:'عرض أوامر الإنتاج',desc:'شوف أوامر التشغيل وحالتها.',group:'production'},
+  perm_manage_production:{title:'إدارة أوامر الإنتاج',desc:'إنشاء أمر إنتاج أو تسليمه وتعديله.',group:'production'},
+  perm_view_workshop:{title:'عرض صفحة الورشة',desc:'فتح صفحة الورشة وشوف الصنايعية والسلف.',group:'workshop'},
+  perm_manage_workshop:{title:'إدارة الورشة',desc:'إضافة وتعديل الصنايعية وأجورهم والشغل والمصروفات.',group:'workshop'},
+  perm_workshop_deductions:{title:'تسجيل خصومات الصنايعية',desc:'إضافة وحذف خصم بالساعات أو بالفلوس مع سببه.',group:'workshop'},
+  perm_workshop_advances:{title:'تسجيل سلف الصنايعية',desc:'تسجيل سلفة لصنايعي وحذفها.',group:'workshop'},
+  perm_workshop_approve:{title:'اعتماد كشف الأسبوع وقبض الصنايعية',desc:'اعتماد كشف حساب الصنايعي وتسجيل القبض باسمه.',group:'workshop'},
+  perm_manage_workshop_payouts:{title:'سلف وقبض الورشة',desc:'كل حركات السلف والقبض الأسبوعي.',group:'workshop'},
+  perm_manage_workshop_capital:{title:'رأس مال وخزنة الورشة',desc:'إضافة أو سحب رأس مال الورشة وتسويات خزنتها.',group:'workshop'},
+  perm_view_workshop_totals:{title:'إجماليات الورشة المالية',desc:'شوف أرقام خزنة الورشة وتكلفة التشغيل والمستحقات.',group:'workshop'},
+  perm_view_accounts:{title:'عرض الحسابات',desc:'فتح صفحة الحسابات والملخصات.',group:'accounts'},
+  perm_view_financial_totals:{title:'عرض الإجماليات المالية',desc:'شوف إجمالي المبيعات والتكاليف والمصاريف وصافي الربح.',group:'accounts'},
+  perm_view_current_cash_total:{title:'كارت السيولة الحالية',desc:'شوف كارت السيولة الحالية وتفاصيل سجلها.',group:'accounts'},
+  perm_view_cash_flow_totals:{title:'كروت الداخل والخارج',desc:'شوف إجمالي الداخل وإجمالي الخارج.',group:'accounts'},
+  perm_view_inventory_total_value:{title:'كارت إجمالي قيمة المخزون',desc:'شوف قيمة مخزون الورق واليد والشنط.',group:'accounts'},
+  perm_view_assets_total:{title:'كارت إجمالي الموجودات',desc:'شوف الموجودات والالتزامات وصافي الموجودات.',group:'accounts'},
+  perm_view_fixed_assets:{title:'كارت الأصول الثابتة',desc:'شوف قيمة وسجل المكن والمعدات.',group:'accounts'},
+  perm_manage_fixed_assets:{title:'شراء وتعديل الأصول',desc:'إضافة وتعديل وحذف أصل مع الخصم من السيولة.',group:'accounts'},
+  perm_view_purchase_totals:{title:'إجمالي سعر الشراء',desc:'شوف إجمالي قيم الشراء.',group:'accounts'},
+  perm_view_selling_totals:{title:'إجمالي سعر البيع',desc:'شوف إجمالي قيم البيع.',group:'accounts'},
+  perm_manage_current_cash:{title:'إدارة السيولة الحالية',desc:'فتح وتعديل سجل السيولة الحالية.',group:'accounts'},
+  perm_withdraw_cashbox:{title:'إخراج من الخزنة',desc:'تسجيل صرف أو تحويل خارج من خزنة الشركة.',group:'accounts'},
+  perm_use_admin_cash_on_expense:{title:'الخصم من عهدة الشغل',desc:'اختيار مستخدم للخصم من عهدته عند تسجيل مصروف.',group:'accounts'},
+  perm_assign_any_work_custody:{title:'إسناد العهدة لأي مستخدم',desc:'إسناد العهدة لأي مستخدم نشط، مش لنفسه بس.',group:'accounts'},
+  perm_view_admin_cash:{title:'عرض عهدة الشغل',desc:'شوف سجل عهدة الشغل لكل مستخدم.',group:'accounts'},
+  perm_manage_admin_cash:{title:'إسناد وتحويل عهدة الشغل',desc:'إسناد عهدة أو تحويل بين المستخدمين.',group:'accounts'},
+  perm_edit_admin_cash_records:{title:'تعديل عهدة الشغل',desc:'تعديل حركات عهدة الشغل.',group:'accounts'},
+  perm_delete_admin_cash_records:{title:'حذف عهدة الشغل',desc:'حذف حركات عهدة الشغل اليدوية.',group:'accounts'},
+  perm_edit_cash_records:{title:'تعديل سجل السيولة',desc:'تعديل حركات السيولة الحالية.',group:'accounts'},
+  perm_delete_cash_records:{title:'حذف سجل السيولة',desc:'حذف حركات السيولة الحالية.',group:'accounts'},
+  perm_manage_cash_adjustments:{title:'تسويات السيولة',desc:'إضافة تسوية بالزيادة أو النقص على السيولة.',group:'accounts'},
+  perm_view_capital:{title:'عرض رأس المال',desc:'شوف إعدادات وملخص رأس المال.',group:'accounts'},
+  perm_manage_capital_settings:{title:'إعدادات رأس المال',desc:'تعديل رقم رأس المال الافتتاحي وإعداداته.',group:'accounts'},
+  perm_view_cash_reconciliation:{title:'مطابقة خزنة الورشة',desc:'شوف مطابقة خزنة الورشة مع سيولة المصنع.',group:'accounts'},
+  perm_view_expenses:{title:'عرض سجل المصاريف',desc:'شوف المصاريف المسجلة.',group:'expenses'},
+  perm_manage_expenses:{title:'إدارة المصاريف',desc:'إضافة مصروف جديد.',group:'expenses'},
+  perm_edit_expense_records:{title:'تعديل المصاريف',desc:'تعديل مصروف مسجل.',group:'expenses'},
+  perm_delete_expense_records:{title:'حذف المصاريف',desc:'حذف مصروف مسجل.',group:'expenses'},
+  perm_view_ads_expenses:{title:'عرض مصاريف الإعلانات',desc:'شوف مصاريف الإعلانات وملخصها.',group:'expenses'},
+  perm_manage_ads_expenses:{title:'إدارة مصاريف الإعلانات',desc:'إضافة وتعديل مصاريف الإعلانات.',group:'expenses'},
+  perm_suppliers:{title:'صفحة الموردين',desc:'إدارة الموردين وكشف حساب كل مورد.',group:'purchases'},
+  perm_purchases:{title:'صفحة المشتريات',desc:'فتح صفحة المشتريات وشوف الفواتير.',group:'purchases'},
+  perm_manage_purchases:{title:'إضافة فاتورة شراء',desc:'تسجيل فاتورة شراء جديدة.',group:'purchases'},
+  perm_edit_purchases:{title:'تعديل فاتورة شراء',desc:'تعديل أصناف وكميات وأسعار فاتورة مسجلة.',group:'purchases'},
+  perm_delete_purchases:{title:'حذف فاتورة شراء',desc:'حذف فاتورة شراء أو مجموعة فواتير.',group:'purchases'},
+  perm_manage_purchase_payments:{title:'دفعات الموردين',desc:'تسجيل وحذف دفعة لمورد على فاتورة.',group:'purchases'},
+  perm_view_debts:{title:'عرض المديونيات',desc:'فتح صفحة المديونيات وكشوفها.',group:'debts'},
+  perm_manage_debts:{title:'إدارة المديونيات',desc:'إضافة مديونية وسدادها وحذفها.',group:'debts'},
+  perm_view_partners:{title:'عرض صفحة الشركاء',desc:'فتح صفحة الشركاء وكشوفهم.',group:'partners'},
+  perm_manage_partner_transactions:{title:'إدارة حركات الشركاء',desc:'سحوبات وعهد وحركات الشركاء.',group:'partners'},
+  perm_manage_financial_partners:{title:'إدارة أسماء الشركاء',desc:'إضافة وتعديل وحذف الشركاء.',group:'partners'},
+  perm_manage_murabaha_financing:{title:'إدارة تمويلات المرابحة',desc:'تمويلات المرابحة وصرف دفعات للممولين.',group:'partners'},
+  perm_view_traders:{title:'عرض صفحة التجار',desc:'فتح صفحة التجار وكشوفهم.',group:'traders'},
+  perm_manage_traders:{title:'إدارة التجار',desc:'إضافة وتعديل تاجر وأوردراته.',group:'traders'},
+  perm_trader_margin:{title:'تعديل نسبة ربح التاجر',desc:'تغيير هامش الربح لتاجر أو لكل التجار.',group:'traders'},
+  perm_trader_order_requests:{title:'اعتماد طلبات التجار',desc:'قبول أو رفض طلب تاجر من الحاسبة.',group:'traders'},
+  perm_manage_trader_payments:{title:'دفعات التجار',desc:'تسجيل وحذف دفعات التجار وإرفاق الإيصالات.',group:'traders'},
+  perm_view_reports:{title:'صفحة التقارير',desc:'فتح صفحة التقارير.',group:'reports'},
+  perm_export_reports:{title:'تصدير وطباعة التقارير',desc:'تصدير أي تقرير PDF أو Excel.',group:'reports'},
+  perm_view_cost_logs:{title:'سجل التكاليف',desc:'شوف سجل التكاليف على الأوردرات.',group:'logs'},
+  perm_view_sales_logs:{title:'سجل المبيعات',desc:'شوف سجل المبيعات والأرباح.',group:'logs'},
+  perm_activity_logs:{title:'سجل الأدمن',desc:'فتح سجل النشاط والجلسات.',group:'logs'},
+  perm_edit_activity_records:{title:'تعديل عمليات السيستم',desc:'تعديل وصف عملية داخل السجل.',group:'logs'},
+  perm_delete_activity_records:{title:'حذف عمليات السيستم',desc:'حذف عملية من السجل.',group:'logs'},
+  perm_users:{title:'صفحة المستخدمين',desc:'فتح صفحة المستخدمين وشوف الصلاحيات.',group:'users'},
+  perm_manage_users:{title:'إضافة وتعديل مستخدم',desc:'إنشاء مستخدم جديد أو تعديل بياناته وصلاحياته.',group:'users'},
+  perm_delete_users:{title:'حذف مستخدم',desc:'حذف مستخدم من النظام.',group:'users'},
+  perm_reset_passwords:{title:'تغيير كلمات السر',desc:'تغيير كلمة سر أي مستخدم.',group:'users'},
+  perm_system_config:{title:'إعدادات السيستم',desc:'فتح إعدادات السيستم وتعديل القوائم العامة.',group:'system'},
+  perm_view_health:{title:'فحص النظام',desc:'فتح صفحة فحص صحة النظام.',group:'system'},
+  perm_repair_health:{title:'إصلاح مشاكل النظام',desc:'تشغيل الإصلاح التلقائي للمشاكل المكتشفة.',group:'system'},
+  perm_store_settings:{title:'إعدادات المتجر والربط',desc:'إعدادات الربط مع موقع البيع والمزامنة.',group:'system'},
+  perm_app_settings:{title:'إعدادات الأبليكيشن',desc:'رابط تحميل الأبليكيشن وإعداداته العامة.',group:'system'},
+  perm_backup_restore:{title:'النسخ الاحتياطي',desc:'تصدير واستيراد نسخة احتياطية.',group:'system'},
+  perm_act_as_other_admin:{title:'العمل باسم أدمن آخر',desc:'صلاحية قديمة عامة للعمل باسم مستخدم آخر.',group:'system'},
 };
+const permGroups=[
+  {id:'orders',title:'الأوردرات',icon:'📦',desc:'كل حاجة في الأوردر: إنشاؤه، تعديله، اعتماده، حالته، دفعاته، شحنه، وملفاته.'},
+  {id:'customers',title:'العملاء',icon:'🧑‍💼',desc:'بيانات العملاء وكشوف حسابهم.'},
+  {id:'calculator',title:'الحاسبة ومخطط القص',icon:'🧮',desc:'أدوات حساب السعر وتخطيط القص.'},
+  {id:'paper',title:'الورق والمخزن',icon:'📄',desc:'مخزون الورق وحركاته وقصّه.'},
+  {id:'bags',title:'الشنط الجاهزة',icon:'🛍️',desc:'مخزون الشنط الجاهزة وحركاته.'},
+  {id:'handles',title:'اليد',icon:'🖐️',desc:'مخزون اليد وحركاته.'},
+  {id:'production',title:'الإنتاج وأوامر التشغيل',icon:'🏭',desc:'أوامر الإنتاج وتسليم الشغلانة.'},
+  {id:'workshop',title:'الورشة',icon:'👷',desc:'الصنايعية وساعاتهم والمقاولة والسلف والخصومات وكشف الأسبوع.'},
+  {id:'accounts',title:'الحسابات والسيولة',icon:'💰',desc:'الحسابات والسيولة والعهد والأصول ورأس المال.'},
+  {id:'expenses',title:'المصاريف',icon:'🧾',desc:'تسجيل المصاريف والإعلانات وتعديلها.'},
+  {id:'purchases',title:'المشتريات والموردين',icon:'🚚',desc:'فواتير الشراء والموردين ودفعاتهم.'},
+  {id:'debts',title:'المديونيات',icon:'📉',desc:'المديونيات وسدادها.'},
+  {id:'partners',title:'الشركاء',icon:'🤝',desc:'الشركاء وحركاتهم والمرابحة.'},
+  {id:'traders',title:'التجار',icon:'🏪',desc:'حسابات التجار وهوامشهم وطلباتهم ودفعاتهم.'},
+  {id:'reports',title:'التقارير',icon:'📊',desc:'تقارير الإدارة والربحية.'},
+  {id:'logs',title:'السجلات',icon:'🧾',desc:'سجلات التكاليف والمبيعات وسجل الأدمن.'},
+  {id:'users',title:'المستخدمين والصلاحيات',icon:'🔐',desc:'إنشاء المستخدمين وتعديل صلاحياتهم.'},
+  {id:'system',title:'النظام والإعدادات',icon:'⚙️',desc:'إعدادات السيستم والمتجر وفحص النظام والنسخ الاحتياطي.'},
+];
+/* PERM-CATALOG-END */
 const permKeys=Object.keys(permMeta);
 function makePerms(onKeys=[]){ const obj=Object.fromEntries(permKeys.map(k=>[k,0])); onKeys.forEach(k=>{ if(k in obj) obj[k]=1; }); return obj; }
 const allPerms=()=>Object.fromEntries(permKeys.map(k=>[k,1]));
@@ -245,18 +313,16 @@ function accessCell(u){const list=currentAccessNames(u);const total=accessTotal(
 function isPresetMatch(role, perms){const preset=roles[role]?.perms||{};return permKeys.every(k=>Number(perms[k]||0)===Number(preset[k]||0));}
 function clonePreset(role){return JSON.parse(JSON.stringify(roles[role].perms));}
 function permGroupLabel(key){
-  if(key.includes('workshop')) return 'الورشة';
-  if(key.includes('order') || key==='perm_customers' || key==='perm_calculator' || key==='perm_cutting_optimizer') return 'الأوردرات';
-  if(key.includes('paper') || key.includes('inventory')) return 'الورق';
-  if(key.includes('bag')) return 'الشنط';
-  if(key.includes('handle')) return 'اليد';
-  if(key.includes('account') || key.includes('financial') || key.includes('partner') || key.includes('purchase_totals') || key.includes('selling_totals') || key.includes('inventory_total') || key.includes('assets_total') || key.includes('cash_flow') || key.includes('cost') || key.includes('sales') || key.includes('report') || key.includes('expense') || key.includes('cash') || key.includes('custody')) return 'الحسابات والتقارير';
-  if(key.includes('debt')) return 'المديونيات';
-  if(key.includes('supplier') || key.includes('purchase')) return 'الموردين والمشتريات';
-  if(key.includes('user')) return 'المستخدمين';
-  if(key.includes('activity') || key.includes('backup') || key.includes('system_config')) return 'الإدارة';
-  return 'عام';
+  const g=permMeta[key]&&permMeta[key].group;
+  const found=permGroups.find(x=>x.id===g);
+  return found?found.title:'عام';
 }
+function setGroupPerms(groupId, value){
+  if(!manualMode) return;
+  permKeys.filter(k=>(permMeta[k].group||'')===groupId).forEach(k=>{ currentPerms[k]=value?1:0; });
+  renderPermissions();
+}
+
 
 function filteredPermKeys(){
   const g=String(permGroupFilter?.value||'');
@@ -283,7 +349,35 @@ function setFilteredPerms(value){
 function renderPermissions(){
   fillPermGroups();
   const keys=filteredPermKeys();
-  permissionsGrid.innerHTML=keys.length?keys.map(key=>`<label class="perm-item"><div><b>${permMeta[key].title}</b><small>${permGroupLabel(key)} - ${permMeta[key].desc}</small></div><span class="switch"><input type="checkbox" ${Number(currentPerms[key]||0)?'checked':''} ${manualMode?'':'disabled'} onchange="togglePerm('${key}',this.checked)"><span class="slider"></span></span></label>`).join(''):'<div class="hint">لا توجد صلاحيات مطابقة للبحث.</div>';
+  if(!keys.length){
+    permissionsGrid.innerHTML='<div class="hint">لا توجد صلاحيات مطابقة للبحث.</div>';
+  } else {
+    const order=permGroups.map(g=>g.id);
+    const byGroup=new Map();
+    keys.forEach(k=>{
+      const gid=permMeta[k].group||'other';
+      if(!byGroup.has(gid)) byGroup.set(gid,[]);
+      byGroup.get(gid).push(k);
+    });
+    const sections=[...byGroup.entries()]
+      .sort((a,b)=>{const ia=order.indexOf(a[0]),ib=order.indexOf(b[0]);return (ia<0?99:ia)-(ib<0?99:ib);})
+      .map(([gid,list])=>{
+        const g=permGroups.find(x=>x.id===gid)||{title:'عام',icon:'',desc:''};
+        const on=list.filter(k=>Number(currentPerms[k]||0)===1).length;
+        const items=list.map(key=>`<label class="perm-item"><div><b>${permMeta[key].title}</b><small>${permMeta[key].desc}</small></div><span class="switch"><input type="checkbox" ${Number(currentPerms[key]||0)?'checked':''} ${manualMode?'':'disabled'} onchange="togglePerm('${key}',this.checked)"><span class="slider"></span></span></label>`).join('');
+        return `<section class="perm-sec">
+          <header class="perm-sec-head">
+            <div class="perm-sec-title"><h4>${g.icon||''} ${g.title}</h4><p>${g.desc||''}</p></div>
+            <div class="perm-sec-actions">
+              <span class="perm-count">${on} / ${list.length}</span>
+              ${manualMode?`<button type="button" class="perm-mini" onclick="setGroupPerms('${gid}',1)">تحديد الكل</button><button type="button" class="perm-mini" onclick="setGroupPerms('${gid}',0)">مسح الكل</button>`:''}
+            </div>
+          </header>
+          <div class="perm-sec-body">${items}</div>
+        </section>`;
+      }).join('');
+    permissionsGrid.innerHTML=sections;
+  }
   const names=currentAccessNames(currentPerms);
   quickAccess.innerHTML=names.length?names.map(x=>`<span class="chip">${x}</span>`).join(''):'<span class="chip off">بدون صلاحيات</span>';
   const presetMatch=isPresetMatch(selectedRole,currentPerms);
@@ -291,6 +385,7 @@ function renderPermissions(){
   presetBtn.classList.toggle('hidden',!manualMode);
   manualBtn.textContent=manualMode?'✅ إنهاء تعديل الصلاحيات':'🎛️ تعديل الصلاحيات بالتفصيل';
 }
+
 function renderRoles(){
   rolesBox.innerHTML=Object.entries(roles).map(([key,meta])=>`<div class="role ${selectedRole===key?'active':''}" onclick="pickRole('${key}')"><h4>${meta.title}</h4><p>${meta.desc}</p><ul>${currentAccessNames(meta.perms).map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('');
   renderPermissions();

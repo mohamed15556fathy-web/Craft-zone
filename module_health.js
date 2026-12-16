@@ -741,13 +741,16 @@ function register(ctx) {
 
   /* ===================== 5) المسارات ===================== */
   const canConfig = requirePerm('perm_system_config');
+  // v10.21: فحص النظام وإصلاحه بقوا صلاحيتين منفصلتين (مع رجوع للصلاحية القديمة)
+  const canViewHealth = requireAnyPerm('perm_view_health', 'perm_system_config');
+  const canRepairHealth = requireAnyPerm('perm_repair_health', 'perm_system_config');
 
-  app.get('/system-health-full', authRequired, canConfig, async (req, res) => {
+  app.get('/system-health-full', authRequired, canViewHealth, async (req, res) => {
     try { res.json(await runFullHealthCheck()); }
     catch (e) { res.status(500).json({ error: e.message }); }
   });
 
-  app.post('/system-health-fix-all', authRequired, canConfig, async (req, res) => {
+  app.post('/system-health-fix-all', authRequired, canRepairHealth, async (req, res) => {
     try {
       const actor = String(req.user?.full_name || req.user?.username || 'system');
       const result = await runRepair({ actor, maxPasses: num(req.body?.max_passes, 3) });
@@ -756,7 +759,7 @@ function register(ctx) {
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
-  app.post('/system-health-fix-one', authRequired, canConfig, async (req, res) => {
+  app.post('/system-health-fix-one', authRequired, canRepairHealth, async (req, res) => {
     try {
       const actor = String(req.user?.full_name || req.user?.username || 'system');
       const result = await runRepair({
