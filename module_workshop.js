@@ -1000,6 +1000,7 @@ function register(ctx) {
     let total = roundMoney(num(body?.total_amount ?? body?.amount));
     if (!total) total = roundMoney(qty * unitPrice);
     if (!(total > 0)) throw new Error('اكتب المبلغ أو الكمية والسعر');
+    if (!Number.isFinite(total) || total > 100000000) throw new Error('المبلغ أكبر من الحد المسموح');
     const date = clean(body?.cost_date) || clean(body?.purchase_date) || clean(body?.expense_date) || today();
     const vals = [date, costType, itemName, qty, clean(body?.unit), unitPrice, total, clean(body?.supplier_name), clean(body?.note)];
     const label = `${costType}${itemName && itemName !== costType ? ' — ' + itemName : ''}`;

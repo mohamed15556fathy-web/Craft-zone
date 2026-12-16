@@ -17915,6 +17915,7 @@ app.post('/save-admin-cash-entry', authRequired, requirePerm('perm_manage_admin_
     const mode = ['add','sub','set'].includes(String(body.entry_mode || '').trim()) ? String(body.entry_mode || '').trim() : 'add';
     const amount = roundMoney(Math.max(0, num(body.amount)));
     if (amount <= 0) return res.status(400).json({ error: 'اكتب مبلغ صحيح' });
+    if (moneyTooLarge(amount)) return res.status(400).json({ error: 'المبلغ أكبر من الحد المسموح' });
     let delta = amount;
     if (mode === 'sub') delta = -amount;
     if (mode === 'set') delta = roundMoney(amount - await getAdminCashBalance(actor.username));
@@ -18604,6 +18605,7 @@ app.post('/add-purchase-payment/:id', authRequired, requirePerm('perm_manage_pur
     if (!purchase) return res.status(404).json({ error: 'المشتريات غير موجودة' });
     const amount = roundMoney(num(req.body?.amount));
     if (amount <= 0) return res.status(400).json({ error: 'المبلغ غير صحيح' });
+    if (moneyTooLarge(amount)) return res.status(400).json({ error: 'المبلغ أكبر من الحد المسموح' });
     const undoPayload = await buildUndoPayloadFromDefs(purchaseSnapshotDefs([purchaseId]));
     const payment = await runAsync(`INSERT INTO purchase_payments (purchase_id,supplier_id,amount,payment_date,note,created_by) VALUES (?,?,?,?,?,?)`, [purchaseId, num(purchase.supplier_id), amount, String(req.body?.payment_date || today()).trim() || today(), String(req.body?.note || '').trim(), req.user.full_name || req.user.username]);
     await syncPurchasePaymentAdminCash(payment.lastID, req.user.full_name || req.user.username);
