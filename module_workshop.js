@@ -740,7 +740,11 @@ function register(ctx) {
       }
       await recordAudit({ req, action: 'save-workshop-attendance', entity_type: 'workshop_attendance', entity_id: 0, details: `تسجيل يومية لـ ${out.length} صنايعي` });
       res.json({ success: true, saved: out.length, rows: out });
-    } catch (e) { res.status(500).json({ error: e.message }); }
+    } catch (e) {
+      // أخطاء المدخلات (ساعات غلط، صنايعي غلط) بترجع 400 مش 500: دي مش أعطال سيرفر.
+      const msg = String(e && e.message || 'تعذر حفظ اليومية');
+      res.status(400).json({ error: msg });
+    }
   });
 
   // تعديل سطر يومية واحد بالـ id (مش بالـ worker+date زي الحفظ الجماعي)،
