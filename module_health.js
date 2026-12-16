@@ -717,7 +717,9 @@ function register(ctx) {
         else if (k) keys.add(k);
       }
       for (const k of keys) await runOne(k, 0);
-      for (const oid of orderIds) await runOne('legacy_order', oid);
+      // الأوردرات القديمة متجمّدة بقرار محمد: الإصلاح الشامل ما بيلمسهاش.
+      // أي إصلاح لأوردر قديم بيبقى بطلب صريح لأوردر واحد بس.
+      if (orderIds.size) skipped.push({ key: 'legacy_order', reason: `اتخطى ${orderIds.size} أوردر قديم — التاريخ متجمّد بقرار محمد.` });
 
       health = await runFullHealthCheck();
       const signature = health.issues.map(i => i.issue_key).sort().join('|');
