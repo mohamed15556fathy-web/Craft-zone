@@ -239,3 +239,71 @@ html[data-theme="dark"] .orders-page .status-filter-action:hover{background:#1d3
 html[data-theme="dark"] .orders-page .status-filter-option:hover{background:#1d3550!important}
 html[data-theme="dark"] .orders-page .status-filter-count{color:#9fe6f2!important}
 html[data-theme="dark"] .orders-page .status-filter-chevron{color:#93a8bd!important}
+
+
+/* ============================================================================
+   Shared components that page skins still paint light (v10.19.3)
+   ----------------------------------------------------------------------------
+   The page skins (sys.css + the *-theme.css files + inline page styles) carry
+   hard-coded cream/white surfaces for light mode. Everything below maps those
+   surfaces to the dark tokens in one place, so a page does not need its own
+   dark patch. Rules stay scoped to html[data-theme="dark"] — light is untouched.
+   Paper previews (.draw, .pdf-preview-*) stay white on purpose: they show paper.
+   ========================================================================== */
+
+/* tabs + list pager (sys.css paints both cream) */
+html[data-theme="dark"] .tabs{background:#122336;border-bottom-color:var(--line)}
+html[data-theme="dark"] .tabs .tab,
+html[data-theme="dark"] .tabs .tg{color:var(--ink2)}
+html[data-theme="dark"] .tabs .tab.on,
+html[data-theme="dark"] .tabs .tg.on{background:#1d3550;color:#eaf2fb;border-color:var(--line)}
+html[data-theme="dark"] .pager{background:#122336;border-top-color:var(--line);color:var(--muted)}
+html[data-theme="dark"] .pager .pg{background:#16283c;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .pager .pg.on{background:#1d3550;border-color:#2c4a68;color:#fff}
+
+/* scroll boxes, log panes and modal bodies */
+html[data-theme="dark"] .history{background:#0d1c2c;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .bosta-preview{background:#0d1c2c;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .edit-files-list{background:#0d1c2c;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .edit-stage-card{background:#12233a;border-color:var(--line)}
+html[data-theme="dark"] .edit-stage-card .edit-stage-note{color:var(--muted)}
+html[data-theme="dark"] .blank{background:#0d1c2c;border-color:var(--line);color:var(--muted)}
+html[data-theme="dark"] .invoice-card{background:#12233a;border-color:var(--line)}
+html[data-theme="dark"] .direction-step{background:#12233a;border-color:var(--line)}
+
+/* cards / panels / small surfaces used by the inner pages */
+html[data-theme="dark"] .box{background:var(--panel);border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .container{background:var(--panel);border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .block{background:#12233a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .empty-state{background:#12233a;border-color:var(--line);color:var(--muted)}
+html[data-theme="dark"] .empty{background:#12233a;border-color:var(--line);color:var(--muted)}
+html[data-theme="dark"] .kv div{background:#14263a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .plan-meta div{background:#14263a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .modal-summary>div{background:#14263a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .cut-plan-summary>div{background:#14263a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .fchip{background:#16283c;border-color:var(--line);color:var(--ink2)}
+html[data-theme="dark"] .catrow b{background:#16283c;color:var(--ink)}
+html[data-theme="dark"] .dhead .acts .btn{background:#16283c;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .tl .ev:before{background:#1d3550;border-color:var(--line)}
+html[data-theme="dark"] .sum,
+html[data-theme="dark"] .tin{background:#14263a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .tbar .ib{background:#14263a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .cut-plan-drawing,
+html[data-theme="dark"] .drawing{background:#0d1c2c;border-color:var(--line)}
+html[data-theme="dark"] .preview-frame iframe{background:#0d1c2c}
+html[data-theme="dark"] .qgrid a:hover{background:#16283c}
+
+/* native file inputs are painted white by the browser/UA defaults */
+html[data-theme="dark"] input[type="file"]{background:#14263a;border:1px solid var(--line);color:var(--ink);border-radius:10px}
+html[data-theme="dark"] input[type="file"]::file-selector-button{background:#1d3550;color:var(--ink);border:1px solid #2c4a68;border-radius:8px;margin-inline-end:8px;padding:6px 10px;font-family:inherit;font-weight:800}
+
+/* form fields inside any modal or card (pages that never got a dark field rule) */
+html[data-theme="dark"] .modal-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html[data-theme="dark"] .modal-content select,
+html[data-theme="dark"] .modal-content textarea,
+html[data-theme="dark"] .modal .box input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html[data-theme="dark"] .modal .box select,
+html[data-theme="dark"] .modal .box textarea{background:#14263a;color:var(--ink);border-color:var(--line)}
+
+/* add-order stage icon sits on a gold card once the stage is on */
+html[data-theme="dark"] .add-order-page .stage-toggle-card:has(.stage-toggle-switch input:checked) .stage-toggle-icon{background:#2b2417;border-color:rgba(224,169,74,.45);color:#e6b464}
