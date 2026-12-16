@@ -500,7 +500,7 @@ function renderWorkers(){
   const box=$('wSearch'); const q=box?String(box.value||'').trim().toLowerCase():'';
   const all=D.summary||[];
   const list=q?all.filter(w=>String(w.name||'').toLowerCase().includes(q)):all;
-  const active=all.filter(w=>Number(w.is_active||1)===1);
+  const active=all.filter(w=>Number(w.is_active??1)===1);
   const crafts=active.filter(w=>w.worker_kind!=='handle_mounter').length;
   const mounters=active.filter(w=>w.worker_kind==='handle_mounter').length;
   const due=all.reduce((a,w)=>a+Math.max(0,Number(w.balance)||0),0);
@@ -511,7 +511,7 @@ function renderWorkers(){
     const period=w.worker_kind==='handle_mounter'
       ? money(w.period_handles)+' يد'
       : money(w.period_hours)+' ساعة · '+money(w.period_days)+' يوم'+(Number(w.period_pieces)?' · '+money(w.period_pieces)+' شنطة مقاولة':'');
-    return `<tr><td><b>${esc(w.name)}</b>${w.phone?`<small class="worker-phone"><bdi>${esc(w.phone)}</bdi></small>`:''}${Number(w.is_active||1)?'':' <span class="pill">موقوف</span>'}</td>
+    return `<tr><td><b>${esc(w.name)}</b>${w.phone?`<small class="worker-phone"><bdi>${esc(w.phone)}</bdi></small>`:''}${Number(w.is_active??1)?'':' <span class="pill">موقوف</span>'}</td>
       <td>${kindPill(w.worker_kind)}</td><td>${esc(w.job_title||'—')}</td><td>${rateText(w)}</td>
       <td>${period}</td><td><b>${money(w.period_earned)}</b></td>
       <td class="negative">${Number(w.period_deductions)?money(w.period_deductions):'—'}</td>
@@ -520,16 +520,21 @@ function renderWorkers(){
       ${D.can.manage?`<td class="actions"><button onclick="editWorker(${Number(w.id)})">تعديل</button><button class="danger" onclick="delWorker(${Number(w.id)})">حذف</button></td>`:''}</tr>`;
   }).join('');
   $('workerCards').innerHTML=list.length?`<div class="table-wrap"><table id="workerTable"><thead><tr><th>الصنايعي</th><th>النوع</th><th>الشغلانة</th><th>الأجر</th><th>شغل الفترة</th><th>مستحق</th><th>خصم</th><th>سلف</th><th>مقبوض</th><th>الرصيد</th>${D.can.manage?'<th>تحكم</th>':''}</tr></thead><tbody>${lines}</tbody></table></div>`:'<div class="muted">مفيش صنايعية مطابقين للبحث.</div>';
-  const workers=(D.workers||[]).filter(w=>Number(w.is_active||1)===1);
-  const opts=workers.map(w=>`<option value="${w.id}">${esc(w.name)}${w.worker_kind==='handle_mounter'?' — يد':''}</option>`).join('');
-  ['aWorker','pWorker','sWorker','ddWorker','pcWorker'].forEach(id=>{const el=$(id);if(!el)return;const cur=el.value;el.innerHTML=opts;if(cur)el.value=cur;});
+  const activeWorkers=(D.workers||[]).filter(w=>Number(w.is_active??1)===1);
+  const allWorkers=(D.workers||[]).slice().sort((a,b)=>Number(b.is_active??1)-Number(a.is_active??1));
+  const optFor=w=>`<option value="${w.id}">${esc(w.name)}${w.worker_kind==='handle_mounter'?' — يد':''}${Number(w.is_active??1)?'':' — موقوف'}</option>`;
+  const opts=activeWorkers.map(optFor).join('');
+  const allOpts=allWorkers.map(optFor).join('');
+  ['aWorker','pWorker','ddWorker','pcWorker'].forEach(id=>{const el=$(id);if(!el)return;const cur=el.value;el.innerHTML=opts;if(cur)el.value=cur;});
+  // v10.21.3: كشف الحساب بيفضل متاح لأي صنايعي حتى لو موقوف، عشان تاريخه مايضيعش
+  const sEl=$('sWorker'); if(sEl){const cur=sEl.value; sEl.innerHTML=allOpts; if(cur)sEl.value=cur;}
 }
 
 /* ===================== شيت الشغل ===================== */
 function renderAttendanceSheet(){
   const d=$('attDate').value||today();
   const done={}; (D.attendance||[]).filter(a=>a.work_date===d).forEach(a=>done[a.worker_id]=a);
-  $('attSheetBody').innerHTML=(D.workers||[]).filter(w=>Number(w.is_active||1)===1&&w.worker_kind!=='handle_mounter').map(w=>{
+  $('attSheetBody').innerHTML=(D.workers||[]).filter(w=>Number(w.is_active??1)===1&&w.worker_kind!=='handle_mounter').map(w=>{
     const a=done[w.id];
     const pt=(a&&a.pay_type)?a.pay_type:(w.pay_type==='hourly'?'hourly':'daily');
     const hourly=pt==='hourly';
@@ -718,7 +723,7 @@ function editWorker(id){const w=(D.workers||[]).find(x=>x.id===id);if(!w)return;
   $('wPayType').value=(w.pay_type==='hourly')?'hourly':'daily'; togglePayFields();
   $('wHandleRate').value=w.handle_rate||0;$('wPieceRate').value=w.piece_rate||0;
   $('wWage').value=w.daily_wage||0;$('wRate').value=w.hourly_rate||0;$('wHours').value=w.default_hours||8;
-  $('wPhone').value=w.phone||'';$('wStart').value=w.start_date||today();$('wActive').value=String(Number(w.is_active||1));$('wNotes').value=w.notes||'';
+  $('wPhone').value=w.phone||'';$('wStart').value=w.start_date||today();$('wActive').value=String(Number(w.is_active??1));$('wNotes').value=w.notes||'';
   $('workerEditor').open=true;$('workerForm').scrollIntoView({block:'center',behavior:'smooth'});}
 async function saveWorker(){ try{
   await jpost('/save-workshop-worker',{id:Number($('wId').value)||0,name:$('wName').value,job_title:$('wJob').value,
@@ -887,7 +892,7 @@ function onPieceKindChange(){
   $('pcQtyLabel').textContent=kind==='handle'?'عدد اليد *':'عدد الشنط *';
   $('pcRateLabel').textContent=kind==='handle'?'سعر الألف يد (جنيه) *':'سعر الشنطة (جنيه) *';
   const sel=$('pcWorker'); const cur=sel.value;
-  const workers=(D.workers||[]).filter(w=>Number(w.is_active||1)===1);
+  const workers=(D.workers||[]).filter(w=>Number(w.is_active??1)===1);
   const preferred=workers.filter(w=>kind==='handle'?w.worker_kind==='handle_mounter':w.worker_kind!=='handle_mounter');
   sel.innerHTML=(preferred.length?preferred:workers).map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
   if(cur&&[...sel.options].some(o=>o.value===cur)) sel.value=cur;
