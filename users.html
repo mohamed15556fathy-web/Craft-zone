@@ -317,7 +317,8 @@ const roles={
   operation:{title:'أوبريشن',desc:'متابعة تشغيل وحالات الأوردرات مع جزء من الحسابات والشركاء.',perms:makePerms(['perm_view_orders','perm_edit_order','perm_change_status','perm_customers','perm_calculator','perm_view_artisans','perm_view_accounts','perm_manage_expenses','perm_view_cost_logs','perm_view_sales_logs','perm_view_partners','perm_manage_partner_transactions','perm_manage_murabaha_financing','perm_view_traders','perm_manage_traders','perm_manage_trader_payments','perm_view_workshop','perm_manage_workshop','perm_manage_workshop_payouts','perm_workshop_deductions','perm_workshop_advances','perm_workshop_approve','perm_view_workshop_totals','perm_view_debts','perm_view_reports'])},
   production:{title:'إنتاج',desc:'مخازن + قص + تشغيل + أوردرات بدون حسابات.',perms:makePerms(['perm_view_orders','perm_add_order','perm_edit_order','perm_change_status','perm_customers','perm_calculator','perm_cutting_optimizer','perm_view_artisans','perm_view_inventory','perm_manage_paper','perm_cut_paper','perm_paper_history','perm_view_bags','perm_manage_bags','perm_bags_history','perm_view_handles','perm_manage_handles','perm_handles_history'])},
   store:{title:'مخزن',desc:'المخازن فقط بالتفصيل.',perms:makePerms(['perm_view_inventory','perm_manage_paper','perm_cut_paper','perm_paper_history','perm_view_bags','perm_manage_bags','perm_bags_history','perm_view_handles','perm_manage_handles','perm_handles_history'])},
-  accountant:{title:'محاسب',desc:'حسابات ومديونيات وسجلات مالية وموردين ومشتريات.',perms:makePerms(['perm_view_orders','perm_customers','perm_view_inventory','perm_paper_history','perm_view_bags','perm_bags_history','perm_view_handles','perm_handles_history','perm_view_accounts','perm_view_financial_totals','perm_view_current_cash_total','perm_view_inventory_total_value','perm_view_assets_total','perm_view_fixed_assets','perm_manage_fixed_assets','perm_view_cash_flow_totals','perm_view_purchase_totals','perm_view_selling_totals','perm_manage_expenses','perm_view_cost_logs','perm_view_sales_logs','perm_view_partners','perm_manage_partner_transactions','perm_manage_murabaha_financing','perm_view_traders','perm_manage_traders','perm_manage_trader_payments','perm_view_debts','perm_manage_debts','perm_view_reports','perm_suppliers','perm_purchases','perm_edit_purchases'])}
+  accountant:{title:'محاسب',desc:'حسابات ومديونيات وسجلات مالية وموردين ومشتريات.',perms:makePerms(['perm_view_orders','perm_customers','perm_view_inventory','perm_paper_history','perm_view_bags','perm_bags_history','perm_view_handles','perm_handles_history','perm_view_accounts','perm_view_financial_totals','perm_view_current_cash_total','perm_view_inventory_total_value','perm_view_assets_total','perm_view_fixed_assets','perm_manage_fixed_assets','perm_view_cash_flow_totals','perm_view_purchase_totals','perm_view_selling_totals','perm_manage_expenses','perm_view_cost_logs','perm_view_sales_logs','perm_view_partners','perm_manage_partner_transactions','perm_manage_murabaha_financing','perm_view_traders','perm_manage_traders','perm_manage_trader_payments','perm_view_debts','perm_manage_debts','perm_view_reports','perm_suppliers','perm_purchases','perm_edit_purchases'])},
+  trader:{title:'تاجر',desc:'حساب تاجر: بيدخل بوابة التجار ويشوف أوردراته وحسابه بس، من غير أي صلاحية جوه المصنع. لو الحساب ليه صلاحيات محفوظة، الصفحة بتفتحها كما هي.',perms:{}},
 };
 let usersData=[];
 let selectedRole='moderator';
@@ -410,7 +411,8 @@ function renderPermissions(){
   const names=currentAccessNames(currentPerms);
   quickAccess.innerHTML=names.length?names.map(x=>`<span class="chip">${x}</span>`).join(''):'<span class="chip off">بدون صلاحيات</span>';
   const presetMatch=isPresetMatch(selectedRole,currentPerms);
-  roleHint.innerHTML=`<b>الدور المختار:</b> ${roles[selectedRole].title}<br>${roles[selectedRole].desc}<br><span class="muted">${manualMode?(presetMatch?'أنت تعدل يدويًا ولكنها مساوية لصلاحيات الدور':'أنت تعدل الصلاحيات يدويًا حاليًا بالتفصيل'):'حاليًا الصلاحيات ماشية على صلاحيات الدور المختار'}</span>`;
+  const roleMeta=roles[selectedRole]||{title:'دور مخصص',desc:'الدور ده مش من أدوار الصفحة؛ الصلاحيات بتتحفظ زي ما هي من غير تغيير.'};
+  roleHint.innerHTML=`<b>الدور المختار:</b> ${roleMeta.title}<br>${roleMeta.desc}<br><span class="muted">${manualMode?(presetMatch?'أنت تعدل يدويًا ولكنها مساوية لصلاحيات الدور':'أنت تعدل الصلاحيات يدويًا حاليًا بالتفصيل'):'حاليًا الصلاحيات ماشية على صلاحيات الدور المختار'}</span>`;
   presetBtn.classList.toggle('hidden',!manualMode);
   manualBtn.textContent=manualMode?'✅ إنهاء تعديل الصلاحيات':'🎛️ تعديل الصلاحيات بالتفصيل';
 }
@@ -435,9 +437,10 @@ async function saveUser(){
 }
 function editUser(u){
   u_id.value=u.id; u_username.value=u.username||''; u_password.value=''; u_name.value=u.full_name||''; u_phone.value=u.phone||''; u_email.value=u.email||''; u_active.value=Number(u.is_active)?'1':'0';
-  selectedRole=roles[u.role]?u.role:'moderator';
+  // v10.21.2: لو الدور مش موجود في خريطة الصفحة (زي trader) منغيّروش بصمت
+  selectedRole=roles[u.role]?u.role:(u.role||'moderator');
   currentPerms={}; permKeys.forEach(k=>currentPerms[k]=Number(u[k]||0));
-  manualMode=!isPresetMatch(selectedRole,currentPerms);
+  manualMode=!roles[selectedRole]||!isPresetMatch(selectedRole,currentPerms);
   renderRoles();
   window.scrollTo({top:0,behavior:'smooth'});
 }
