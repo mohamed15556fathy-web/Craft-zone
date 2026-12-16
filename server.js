@@ -10347,19 +10347,18 @@ app.post('/login', async (req, res) => {
     // ممكن يكون اسم مستخدم أو رقم تليفون أو بريد إلكتروني.
     const identifier = String(req.body.username || req.body.identifier || req.body.email || req.body.phone || '').trim();
     const password = String(req.body.password || '');
+    // الباسورد الصح بيعدّي دايمًا: التبطيء على المحاولات الغلط بس، عشان نت
+    // متقطع أو غلطة كتابة ما تقفلش صاحب الحساب بره.
     const attemptKey = loginAttemptKey(req, identifier);
-    const guard = loginState(attemptKey);
-    if (guard.blockedUntil && guard.blockedUntil > Date.now()) {
-      const minutes = Math.max(1, Math.ceil((guard.blockedUntil - Date.now()) / 60000));
-      await recordAudit({ req, action: 'login-throttled', entity_type: 'session', entity_id: null, details: `محاولة دخول أثناء التبطيء: ${identifier}` }).catch(() => {});
-      return res.status(429).json({ error: `محاولات دخول كتير على الحساب ده. جرّب تاني بعد ${minutes} دقيقة.` });
-    }
     const row = await findUserForLogin(identifier);
-    if (!row || !verifyPassword(password, row.password)) {
+    const passwordOk = !!row && verifyPassword(password, row.password);
+    if (!passwordOk) {
       const info = noteLoginFailure(attemptKey);
-      await recordAudit({ req, action: 'login-failed', entity_type: 'session', entity_id: null, details: `محاولة دخول فاشلة: ${identifier} (${info.failures} في ١٥ دقيقة)` }).catch(() => {});
-      if (info.failures >= LOGIN_MAX_FAILURES) {
-        return res.status(429).json({ error: 'محاولات دخول كتير على الحساب ده. جرّب تاني بعد ٥ دقايق.' });
+      const throttled = info.failures >= LOGIN_MAX_FAILURES;
+      await recordAudit({ req, action: throttled ? 'login-throttled' : 'login-failed', entity_type: 'session', entity_id: null, details: `محاولة دخول فاشلة: ${identifier} (${info.failures} في ١٥ دقيقة)` }).catch(() => {});
+      if (throttled) {
+        const minutes = Math.max(1, Math.ceil((info.blockedUntil - Date.now()) / 60000));
+        return res.status(429).json({ error: `محاولات دخول كتير على الحساب ده. جرّب تاني بعد ${minutes} دقيقة.` });
       }
       await new Promise(r => setTimeout(r, Math.min(1200, 250 + info.failures * 120)));
       return res.status(400).json({ error: 'بيانات الدخول غير صحيحة' });
