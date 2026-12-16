@@ -18106,8 +18106,11 @@ app.get('/capital-summary', authRequired, requirePerm('perm_view_capital'), asyn
 async function getDashboardDataSnapshot() {
   // Sales History يتحدث عند تعديل/تسليم/إرجاع الأوردر نفسه. لوحة التحكم تقرأ
   // النتيجة فقط؛ ممنوع إعادة بناء التاريخ المحاسبي كاملًا داخل طلب عرض عادي.
-  const [sales, costs, productionCosts, exp, paper, bags, handles] = await Promise.all([
-    getAsync(`SELECT COALESCE(SUM(total_sale),0) totalSales, COALESCE(SUM(remaining_amount),0) totalRemaining, COALESCE(SUM(net_profit),0) totalProfit FROM sales_history WHERE ${COMPANY_SCOPE_SALES}`),
+  const [sales, receivables, costs, productionCosts, exp, paper, bags, handles] = await Promise.all([
+    getAsync(`SELECT COALESCE(SUM(total_sale),0) totalSales, COALESCE(SUM(net_profit),0) totalProfit FROM sales_history WHERE ${COMPANY_SCOPE_SALES}`),
+    // المتبقي من الأوردرات نفسها بنفس تعريف شاشة الحسابات، عشان اللوحة والحسابات
+    // ما يختلفوش لو سجل المبيعات فيه صف ناقص.
+    getAsync(`SELECT COALESCE(SUM(remaining_amount),0) totalRemaining FROM orders WHERE COALESCE(remaining_amount,0) > 0 AND TRIM(COALESCE(status,'')) != 'مرتجع' AND ${COMPANY_SCOPE_ORDERS}`),
     getAsync(`SELECT COALESCE(SUM(cost_cut+cost_print+cost_zinc+cost_design+cost_make+cost_hand+cost_paper+cost_hand_fix+cost_forme+cost_lamination+cost_breaking+cost_stretch),0) totalCosts FROM orders WHERE ${COMPANY_SCOPE_ORDERS}`),
     getAsync(`SELECT COALESCE(SUM(amount),0) totalCosts FROM cost_history WHERE source='production_order'`),
     getAsync(`SELECT COALESCE(SUM(amount),0) totalExpenses FROM expenses WHERE linked_to_order=0 AND COALESCE(source_type,'')<>'production_order'`),
@@ -18121,7 +18124,7 @@ async function getDashboardDataSnapshot() {
     totalCosts: num(costs?.totalCosts) + num(productionCosts?.totalCosts),
     totalExpenses: num(exp?.totalExpenses),
     totalProfit: num(sales?.totalProfit) - num(exp?.totalExpenses),
-    totalRemaining: num(sales?.totalRemaining),
+    totalRemaining: num(receivables?.totalRemaining),
     paperSheetsTotal: num(paper?.paperSheetsTotal),
     bagsQtyTotal: num(bags?.bagsQtyTotal),
     handlesQtyTotal: num(handles?.handlesQtyTotal)
