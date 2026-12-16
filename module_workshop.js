@@ -90,7 +90,11 @@ function register(ctx) {
       ['default_hours', 'REAL DEFAULT 8'], ['start_date', 'TEXT DEFAULT CURRENT_DATE'], ['is_active', 'INTEGER DEFAULT 1'],
       ['notes', "TEXT DEFAULT ''"], ['created_at', 'TEXT DEFAULT CURRENT_TIMESTAMP'], ['created_by', "TEXT DEFAULT ''"]])
       await addColumnIfMissing('workshop_workers', n, d);
+    // v10.20: نوع الصنايعي (صنايعي ورشة / بيركّب يد) + سعر الألف يد
+    for (const [n, d] of [['worker_kind', "TEXT DEFAULT 'craftsman'"], ['handle_rate', 'REAL DEFAULT 0'], ['piece_rate', 'REAL DEFAULT 0']])
+      await addColumnIfMissing('workshop_workers', n, d);
     await runAsync(`UPDATE workshop_workers SET pay_type='daily' WHERE pay_type IS NULL OR TRIM(pay_type)=''`);
+    await runAsync(`UPDATE workshop_workers SET worker_kind='craftsman' WHERE worker_kind IS NULL OR TRIM(worker_kind)=''`);
 
     await runAsync(`CREATE TABLE IF NOT EXISTS workshop_attendance (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -115,7 +119,14 @@ function register(ctx) {
       ['note', "TEXT DEFAULT ''"], ['created_at', 'TEXT DEFAULT CURRENT_TIMESTAMP'], ['created_by', "TEXT DEFAULT ''"]])
       await addColumnIfMissing('workshop_attendance', n, d);
     await runAsync(`UPDATE workshop_attendance SET pay_type='daily' WHERE pay_type IS NULL OR TRIM(pay_type)=''`);
-    await runAsync(`CREATE UNIQUE INDEX IF NOT EXISTS idx_workshop_attendance_day ON workshop_attendance(worker_id, work_date)`);
+    // v10.20: سطر الشغل بقى منه أنواع — يوم/ساعة، مقاولة، تركيب يد
+    for (const [n, d] of [['entry_kind', "TEXT DEFAULT 'work'"], ['piece_qty', 'REAL DEFAULT 0'], ['piece_rate', 'REAL DEFAULT 0']])
+      await addColumnIfMissing('workshop_attendance', n, d);
+    await runAsync(`UPDATE workshop_attendance SET entry_kind='work' WHERE entry_kind IS NULL OR TRIM(entry_kind)=''`);
+    // الفهرس الفريد القديم كان بيمنع أكتر من سطر في نفس اليوم لنفس الصنايعي،
+    // وده مش صح بعد ما بقى فيه مقاولة وساعات في نفس اليوم.
+    await runAsync(`DROP INDEX IF EXISTS idx_workshop_attendance_day`);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_workshop_attendance_worker_day ON workshop_attendance(worker_id, work_date)`);
 
     await runAsync(`CREATE TABLE IF NOT EXISTS workshop_advances (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -225,7 +236,107 @@ function register(ctx) {
       await addColumnIfMissing('workshop_cash_ledger', n, d);
     await runAsync(`CREATE INDEX IF NOT EXISTS idx_workshop_cash_source ON workshop_cash_ledger(source_type, source_ref)`);
 
+    /* ---- v10.20: الخصومات (بالساعات أو بالفلوس) والاعتماد الأسبوعي ---- */
+    await runAsync(`CREATE TABLE IF NOT EXISTS workshop_deductions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      worker_id INTEGER DEFAULT 0,
+      worker_name TEXT DEFAULT '',
+      ded_date TEXT DEFAULT CURRENT_DATE,
+      mode TEXT DEFAULT 'money',
+      hours REAL DEFAULT 0,
+      rate REAL DEFAULT 0,
+      amount REAL DEFAULT 0,
+      reason TEXT DEFAULT '',
+      source TEXT DEFAULT 'manual',
+      attendance_id INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      created_by TEXT DEFAULT ''
+    )`);
+    for (const [n, d] of [['worker_name', "TEXT DEFAULT ''"], ['mode', "TEXT DEFAULT 'money'"], ['hours', 'REAL DEFAULT 0'],
+      ['rate', 'REAL DEFAULT 0'], ['amount', 'REAL DEFAULT 0'], ['reason', "TEXT DEFAULT ''"], ['source', "TEXT DEFAULT 'manual'"],
+      ['attendance_id', 'INTEGER DEFAULT 0'], ['created_at', 'TEXT DEFAULT CURRENT_TIMESTAMP'], ['created_by', "TEXT DEFAULT ''"]])
+      await addColumnIfMissing('workshop_deductions', n, d);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_workshop_deductions_worker_date ON workshop_deductions(worker_id, ded_date)`);
+
+    await runAsync(`CREATE TABLE IF NOT EXISTS workshop_week_approvals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      worker_id INTEGER DEFAULT 0,
+      worker_name TEXT DEFAULT '',
+      week_from TEXT DEFAULT '',
+      week_to TEXT DEFAULT '',
+      status TEXT DEFAULT 'approved',
+      totals_json TEXT DEFAULT '',
+      note TEXT DEFAULT '',
+      approved_by TEXT DEFAULT '',
+      approved_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )`);
+    await runAsync(`CREATE UNIQUE INDEX IF NOT EXISTS idx_workshop_week_approval ON workshop_week_approvals(worker_id, week_from, week_to)`);
+
+    await runAsync(`CREATE TABLE IF NOT EXISTS workshop_migrations (
+      name TEXT PRIMARY KEY,
+      ran_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )`);
+
     await migrateLegacyCosts();
+    await migrateLegacyDeductions();
+    await seedRealRoster();
+  }
+
+  /* بيشغّل خطوة ترحيل مرة واحدة بس، ومش بيرجّعها تاني لو اتعملت. */
+  async function runOnce(name, fn) {
+    const done = await getAsync(`SELECT name FROM workshop_migrations WHERE name=?`, [name]);
+    if (done) return false;
+    await fn();
+    await runAsync(`INSERT OR IGNORE INTO workshop_migrations (name) VALUES (?)`, [name]);
+    return true;
+  }
+
+  /* ---- ترحيل الخصومات القديمة ----
+     الخصم قبل v10.20 كان متسجل جوه سطر اليومية (deduction_amount) وبيتخصم من
+     المستحق. بقى ليه جدول لوحده، فبننقل القديم وبنرجّع المستحق في سطر اليومية
+     لقيمته قبل الخصم — كده الصافي ما بيتغيّرش ولا بيتحسب مرتين. */
+  async function migrateLegacyDeductions() {
+    await runOnce('deductions_to_own_table_v1', async () => {
+      const rows = await allAsync(`SELECT id, worker_id, worker_name, work_date, deduction_amount, note FROM workshop_attendance WHERE COALESCE(deduction_amount,0) > 0`);
+      for (const r of rows) {
+        await runAsync(`INSERT INTO workshop_deductions (worker_id,worker_name,ded_date,mode,hours,rate,amount,reason,source,attendance_id,created_by)
+          VALUES (?,?,?,'money',0,0,?,?,'legacy_attendance',?,'system')`,
+          [num(r.worker_id), clean(r.worker_name), clean(r.work_date) || today(), roundMoney(num(r.deduction_amount)), clean(r.note) || 'خصم مسجل قبل التحديث', num(r.id)]);
+        await runAsync(`UPDATE workshop_attendance SET amount=ROUND(amount + deduction_amount,2), deduction_amount=0 WHERE id=?`, [num(r.id)]);
+      }
+    });
+  }
+
+  /* ---- قائمة الصنايعية الحقيقية ----
+     أسماء محمد نفسه (16 ديسمبر 2026): سبع صنايعية ورشة + تلات حريم بيركّبوا يد
+     وبيتحاسبوا على كل 1000 يد. الأسعار بتتسجل من الصفحة (صفر لحد ما يبعتها). */
+  const REAL_ROSTER = {
+    craftsmen: ['ياسر', 'عبده', 'عبده العفيري', 'صبحي', 'نونو', 'محمد سعد', 'بودي'],
+    mounters: ['أم عبير', 'أم ياسين', 'أم إسلام'],
+  };
+
+  async function seedRealRoster() {
+    await runOnce('real_roster_v1', async () => {
+      const norm = (v) => clean(v).replace(/\s+/g, ' ').toLowerCase();
+      const existing = await allAsync(`SELECT id, name FROM workshop_workers`);
+      const byName = new Map(existing.map(w => [norm(w.name), w.id]));
+      for (const name of REAL_ROSTER.mounters) {
+        const id = byName.get(norm(name));
+        if (id) await runAsync(`UPDATE workshop_workers SET worker_kind='handle_mounter', job_title=CASE WHEN TRIM(COALESCE(job_title,''))='' THEN 'تركيب يد' ELSE job_title END WHERE id=?`, [id]);
+      }
+      for (const name of REAL_ROSTER.craftsmen) {
+        const id = byName.get(norm(name));
+        if (id) { await runAsync(`UPDATE workshop_workers SET worker_kind='craftsman' WHERE id=?`, [id]); continue; }
+        await runAsync(`INSERT OR IGNORE INTO workshop_workers (name, job_title, pay_type, daily_wage, hourly_rate, default_hours, is_active, worker_kind, handle_rate, created_by)
+          VALUES (?, 'تصنيع', 'hourly', 0, 0, 8, 1, 'craftsman', 0, 'system')`, [name]);
+      }
+      for (const name of REAL_ROSTER.mounters) {
+        const id = byName.get(norm(name));
+        if (id) continue;
+        await runAsync(`INSERT OR IGNORE INTO workshop_workers (name, job_title, pay_type, daily_wage, hourly_rate, default_hours, is_active, worker_kind, handle_rate, created_by)
+          VALUES (?, 'تركيب يد', 'hourly', 0, 0, 8, 1, 'handle_mounter', 0, 'system')`, [name]);
+      }
+    });
   }
 
   /* ---- ترحيل الخامات والمصاريف القديمة لجدول المصروفات الموحّد ----
@@ -321,29 +432,43 @@ function register(ctx) {
     const p1 = [workerId]; const w1 = periodWhere('work_date', from, to, p1);
     const earnedRow = await getAsync(
       `SELECT COALESCE(SUM(amount),0) earned,
-              COALESCE(SUM(CASE WHEN pay_type='hourly' THEN 0 ELSE day_fraction END),0) days,
-              COALESCE(SUM(CASE WHEN pay_type='hourly' THEN hours ELSE 0 END),0) hours
+              COALESCE(SUM(CASE WHEN COALESCE(entry_kind,'work')='work' AND pay_type<>'hourly' THEN day_fraction ELSE 0 END),0) days,
+              COALESCE(SUM(CASE WHEN COALESCE(entry_kind,'work')='work' AND pay_type='hourly' THEN hours ELSE 0 END),0) hours,
+              COALESCE(SUM(CASE WHEN COALESCE(entry_kind,'work')='piece' THEN piece_qty ELSE 0 END),0) pieces,
+              COALESCE(SUM(CASE WHEN COALESCE(entry_kind,'work')='handle' THEN piece_qty ELSE 0 END),0) handles
        FROM workshop_attendance WHERE worker_id=?${w1}`, p1);
     const p2 = [workerId]; const w2 = periodWhere('advance_date', from, to, p2);
     const advRow = await getAsync(`SELECT COALESCE(SUM(amount),0) adv FROM workshop_advances WHERE worker_id=?${w2}`, p2);
     const p3 = [workerId]; const w3 = periodWhere('payout_date', from, to, p3);
     const payRow = await getAsync(`SELECT COALESCE(SUM(net_amount),0) paid FROM workshop_payouts WHERE worker_id=?${w3}`, p3);
+    const p4 = [workerId]; const w4 = periodWhere('ded_date', from, to, p4);
+    const dedRow = await getAsync(
+      `SELECT COALESCE(SUM(amount),0) ded, COALESCE(SUM(CASE WHEN mode='hours' THEN hours ELSE 0 END),0) ded_hours
+       FROM workshop_deductions WHERE worker_id=?${w4}`, p4);
     const earned = roundMoney(num(earnedRow?.earned));
     const advances = roundMoney(num(advRow?.adv));
     const paid = roundMoney(num(payRow?.paid));
+    const deductions = roundMoney(num(dedRow?.ded));
     return {
-      earned, advances, paid,
+      earned, advances, paid, deductions,
       days: roundMoney(num(earnedRow?.days)),
       hours: roundMoney(num(earnedRow?.hours)),
-      // المستحق = اللي كسبه ناقص اللي أخده (سلف + قبض)
-      balance: roundMoney(earned - advances - paid),
+      pieces: roundMoney(num(earnedRow?.pieces)),
+      handles: roundMoney(num(earnedRow?.handles)),
+      deduction_hours: roundMoney(num(dedRow?.ded_hours)),
+      // المستحق = اللي كسبه ناقص الخصومات والسلف والقبض
+      balance: roundMoney(earned - deductions - advances - paid),
     };
   }
 
   /* ===================== 4) الصلاحيات ===================== */
   const canView = requireAnyPerm('perm_view_workshop', 'perm_manage_workshop');
   const canManage = requirePerm('perm_manage_workshop');
-  const canPay = requireAnyPerm('perm_manage_workshop_payouts', 'perm_manage_workshop');
+  // v10.20: صلاحيات مفصّلة — مين يخصم، مين يسجّل سلفة، مين يعتمد كشف الأسبوع
+  const canDeduct = requireAnyPerm('perm_workshop_deductions', 'perm_manage_workshop');
+  const canAdvance = requireAnyPerm('perm_workshop_advances', 'perm_manage_workshop_payouts', 'perm_manage_workshop');
+  const canApprove = requireAnyPerm('perm_workshop_approve', 'perm_manage_workshop_payouts', 'perm_manage_workshop');
+  const canPay = canApprove;
   const canCapital = requireAnyPerm('perm_manage_workshop_capital', 'perm_manage_workshop');
 
   /* ===================== 5) المسارات ===================== */
@@ -361,6 +486,8 @@ function register(ctx) {
       const advances = await allAsync(`SELECT * FROM workshop_advances${wB} ORDER BY date(advance_date) DESC, id DESC LIMIT 500`, pB);
       const pC = []; const wC = periodWhere('payout_date', from, to, pC).replace(/^ AND/, ' WHERE');
       const payouts = await allAsync(`SELECT * FROM workshop_payouts${wC} ORDER BY date(payout_date) DESC, id DESC LIMIT 500`, pC);
+      const pX = []; const wX = periodWhere('ded_date', from, to, pX).replace(/^ AND/, ' WHERE');
+      const deductions = await allAsync(`SELECT * FROM workshop_deductions${wX} ORDER BY date(ded_date) DESC, id DESC LIMIT 800`, pX);
       const pD = []; const wD = periodWhere('cost_date', from, to, pD).replace(/^ AND/, ' WHERE');
       const costs = await allAsync(`SELECT * FROM workshop_costs${wD} ORDER BY date(cost_date) DESC, id DESC LIMIT 700`, pD);
       const pP = []; const wP = periodWhere('prod_date', from, to, pP).replace(/^ AND/, ' WHERE');
@@ -377,14 +504,20 @@ function register(ctx) {
         const lifetime = await workerTotals(w.id, {});
         summary.push({
           id: w.id, name: w.name, job_title: w.job_title,
+          worker_kind: clean(w.worker_kind) || 'craftsman',
           pay_type: payTypeOf(w.pay_type),
           daily_wage: roundMoney(num(w.daily_wage)),
           hourly_rate: roundMoney(num(w.hourly_rate)),
+          handle_rate: roundMoney(num(w.handle_rate)),
+          piece_rate: roundMoney(num(w.piece_rate)),
           default_hours: num(w.default_hours, 8),
           phone: w.phone, is_active: num(w.is_active, 1),
           period_days: period.days, period_hours: period.hours,
+          period_pieces: period.pieces, period_handles: period.handles,
           period_earned: period.earned, period_advances: period.advances, period_paid: period.paid,
+          period_deductions: period.deductions, period_deduction_hours: period.deduction_hours,
           total_earned: lifetime.earned, total_advances: lifetime.advances, total_paid: lifetime.paid,
+          total_deductions: lifetime.deductions,
           balance: lifetime.balance,
         });
       }
@@ -396,13 +529,15 @@ function register(ctx) {
          FROM workshop_cash_ledger`);
 
       const earned = sum(attendance, 'amount');
+      const deductionsTotal = sum(deductions, 'amount');
       const costsTotal = sum(costs, 'total_amount');
       const revenue = sum(production, 'total_amount');
       const declaredProfit = sum(production, 'profit_amount');
       const collectedRow = await getAsync(
         `SELECT COALESCE(SUM(total_amount),0) v FROM workshop_production WHERE collected=1${from ? ' AND date(prod_date)>=date(?)' : ''}${to ? ' AND date(prod_date)<=date(?)' : ''}`,
         [from, to].filter(Boolean));
-      const operatingCost = roundMoney(earned + costsTotal);
+      // تكلفة التشغيل = مستحقات الصنايعية بعد الخصومات + مصروفات الورشة
+      const operatingCost = roundMoney(earned - deductionsTotal + costsTotal);
 
       // تجميع المصروفات حسب البند علشان أعرف الفلوس بتروح فين
       const costsByType = {};
@@ -422,6 +557,8 @@ function register(ctx) {
         period_days: roundMoney(summary.reduce((a, s) => a + num(s.period_days), 0)),
         period_hours: roundMoney(summary.reduce((a, s) => a + num(s.period_hours), 0)),
         earned,
+        deductions: deductionsTotal,
+        deductions_hours: roundMoney(deductions.reduce((a, r) => a + (clean(r.mode) === 'hours' ? num(r.hours) : 0), 0)),
         advances: sum(advances, 'amount'),
         payouts: sum(payouts, 'net_amount'),
         costs: costsTotal,
@@ -444,7 +581,7 @@ function register(ctx) {
       };
 
       const payload = {
-        workers, summary, attendance, advances, payouts, costs, production, cash_log: cashLog, totals,
+        workers, summary, attendance, advances, payouts, deductions, costs, production, cash_log: cashLog, totals,
         cost_types: costTypes,
         pay_types: PAY_TYPES,
         settings: {
@@ -455,7 +592,10 @@ function register(ctx) {
         },
         can: {
           manage: hasPerm(req.user, 'perm_manage_workshop'),
-          pay: hasPerm(req.user, 'perm_manage_workshop_payouts') || hasPerm(req.user, 'perm_manage_workshop'),
+          deduct: hasPerm(req.user, 'perm_workshop_deductions') || hasPerm(req.user, 'perm_manage_workshop'),
+          advance: hasPerm(req.user, 'perm_workshop_advances') || hasPerm(req.user, 'perm_manage_workshop_payouts') || hasPerm(req.user, 'perm_manage_workshop'),
+          approve: hasPerm(req.user, 'perm_workshop_approve') || hasPerm(req.user, 'perm_manage_workshop_payouts') || hasPerm(req.user, 'perm_manage_workshop'),
+          pay: hasPerm(req.user, 'perm_workshop_approve') || hasPerm(req.user, 'perm_manage_workshop_payouts') || hasPerm(req.user, 'perm_manage_workshop'),
           capital: hasPerm(req.user, 'perm_manage_workshop_capital') || hasPerm(req.user, 'perm_manage_workshop'),
           totals: showTotals,
         },
@@ -481,20 +621,23 @@ function register(ctx) {
       const payType = payTypeOf(req.body?.pay_type);
       const dailyWage = roundMoney(num(req.body?.daily_wage));
       const hourlyRate = roundMoney(num(req.body?.hourly_rate));
-      if (payType === 'daily' && !(dailyWage > 0)) return res.status(400).json({ error: 'اكتب اليومية للصنايعي اللي شغال باليومية' });
-      if (payType === 'hourly' && !(hourlyRate > 0)) return res.status(400).json({ error: 'اكتب سعر الساعة للصنايعي اللي شغال بالساعة' });
+      const workerKind = clean(req.body?.worker_kind) === 'handle_mounter' ? 'handle_mounter' : 'craftsman';
+      const handleRate = roundMoney(num(req.body?.handle_rate));
+      const pieceRate = roundMoney(num(req.body?.piece_rate));
+      // الأسعار مسموح تبدأ بصفر: محمد بيبعت سعر الساعة لكل واحد بعدين ويسجله من الصفحة.
       const vals = [name, clean(req.body?.phone), clean(req.body?.national_id), clean(req.body?.job_title),
         payType, dailyWage, hourlyRate, num(req.body?.default_hours, 8),
-        clean(req.body?.start_date) || today(), num(req.body?.is_active, 1) ? 1 : 0, clean(req.body?.notes)];
+        clean(req.body?.start_date) || today(), num(req.body?.is_active, 1) ? 1 : 0, clean(req.body?.notes),
+        workerKind, handleRate, pieceRate];
       if (id) {
-        await runAsync(`UPDATE workshop_workers SET name=?,phone=?,national_id=?,job_title=?,pay_type=?,daily_wage=?,hourly_rate=?,default_hours=?,start_date=?,is_active=?,notes=? WHERE id=?`, [...vals, id]);
+        await runAsync(`UPDATE workshop_workers SET name=?,phone=?,national_id=?,job_title=?,pay_type=?,daily_wage=?,hourly_rate=?,default_hours=?,start_date=?,is_active=?,notes=?,worker_kind=?,handle_rate=?,piece_rate=? WHERE id=?`, [...vals, id]);
         await runAsync(`UPDATE workshop_attendance SET worker_name=? WHERE worker_id=?`, [name, id]);
         await runAsync(`UPDATE workshop_advances SET worker_name=? WHERE worker_id=?`, [name, id]);
         await runAsync(`UPDATE workshop_payouts SET worker_name=? WHERE worker_id=?`, [name, id]);
         await recordAudit({ req, action: 'save-workshop-worker', entity_type: 'workshop_worker', entity_id: id, details: `تعديل صنايعي: ${name}` });
         return res.json({ success: true, id });
       }
-      const ins = await runAsync(`INSERT INTO workshop_workers (name,phone,national_id,job_title,pay_type,daily_wage,hourly_rate,default_hours,start_date,is_active,notes,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, [...vals, actorName(req)]);
+      const ins = await runAsync(`INSERT INTO workshop_workers (name,phone,national_id,job_title,pay_type,daily_wage,hourly_rate,default_hours,start_date,is_active,notes,worker_kind,handle_rate,piece_rate,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [...vals, actorName(req)]);
       await recordAudit({ req, action: 'save-workshop-worker', entity_type: 'workshop_worker', entity_id: ins.lastID, details: `إضافة صنايعي: ${name} (${PAY_TYPES[payType]})` });
       res.json({ success: true, id: ins.lastID });
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -528,6 +671,29 @@ function register(ctx) {
     const worker = await getAsync(`SELECT * FROM workshop_workers WHERE id=?`, [workerId]);
     if (!worker) throw new Error('اختار صنايعي صحيح');
     const workDate = clean(row?.work_date) || today();
+    const entryKind = ['piece', 'handle'].includes(clean(row?.entry_kind)) ? clean(row.entry_kind) : 'work';
+
+    /* ---- مقاولة أو تركيب يد: كمية × سعر، مفيش ساعات ولا يومية ---- */
+    if (entryKind !== 'work') {
+      const qty = Math.max(0, num(row?.piece_qty !== undefined ? row.piece_qty : row?.qty));
+      const rate = roundMoney(num(row?.piece_rate !== undefined ? row.piece_rate : row?.rate));
+      if (!(qty > 0)) throw new Error(entryKind === 'handle' ? 'اكتب عدد اليد' : 'اكتب عدد الشنط');
+      if (!(rate > 0)) throw new Error(entryKind === 'handle' ? 'اكتب سعر الألف يد' : 'اكتب سعر الشنطة');
+      const amount = roundMoney(entryKind === 'handle' ? (qty / 1000) * rate : qty * rate);
+      const note = clean(row?.note);
+      const editId = num(row?.id);
+      if (editId) {
+        await runAsync(`UPDATE workshop_attendance SET worker_id=?,worker_name=?,work_date=?,amount=?,note=?,piece_qty=?,piece_rate=? WHERE id=? AND COALESCE(entry_kind,'work')<>'work'`,
+          [workerId, worker.name, workDate, amount, note, qty, rate, editId]);
+        return { id: editId, updated: true, amount };
+      }
+      const ins = await runAsync(
+        `INSERT INTO workshop_attendance (worker_id,worker_name,work_date,pay_type,day_fraction,daily_wage,hours,hourly_rate,amount,extra_amount,deduction_amount,note,entry_kind,piece_qty,piece_rate,created_by)
+         VALUES (?,?,?,'piece',0,0,0,0,?,0,0,?,?,?,?,?)`,
+        [workerId, worker.name, workDate, amount, note, entryKind, qty, rate, actorName(req)]);
+      return { id: ins.lastID, updated: false, amount };
+    }
+
     // نظام الحساب بيتاخد من ملف الصنايعي، إلا لو الصف بعت نظام مختلف صراحةً
     const payType = clean(row?.pay_type) ? payTypeOf(row.pay_type) : payTypeOf(worker.pay_type);
 
@@ -540,18 +706,19 @@ function register(ctx) {
       ? (given(row?.hourly_rate) ? roundMoney(num(row.hourly_rate)) : roundMoney(num(worker.hourly_rate)))
       : 0;
     const extra = roundMoney(num(row?.extra_amount));
+    // الخصم بقى ليه جدول لوحده من v10.20 — بنقبل القديم هنا للتوافق بس
     const deduction = roundMoney(num(row?.deduction_amount));
     const amount = computeAttendanceAmount({ payType, fraction, wage, hours, rate, extra, deduction });
 
-    const existing = await getAsync(`SELECT id FROM workshop_attendance WHERE worker_id=? AND work_date=?`, [workerId, workDate]);
+    const existing = await getAsync(`SELECT id FROM workshop_attendance WHERE worker_id=? AND work_date=? AND COALESCE(entry_kind,'work')='work'`, [workerId, workDate]);
     if (existing) {
       await runAsync(`UPDATE workshop_attendance SET worker_name=?,pay_type=?,day_fraction=?,daily_wage=?,hours=?,hourly_rate=?,amount=?,extra_amount=?,deduction_amount=?,note=? WHERE id=?`,
         [worker.name, payType, fraction, wage, hours, rate, amount, extra, deduction, clean(row?.note), existing.id]);
       return { id: existing.id, updated: true, amount };
     }
     const ins = await runAsync(
-      `INSERT INTO workshop_attendance (worker_id,worker_name,work_date,pay_type,day_fraction,daily_wage,hours,hourly_rate,amount,extra_amount,deduction_amount,note,created_by)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO workshop_attendance (worker_id,worker_name,work_date,pay_type,day_fraction,daily_wage,hours,hourly_rate,amount,extra_amount,deduction_amount,note,entry_kind,created_by)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'work',?)`,
       [workerId, worker.name, workDate, payType, fraction, wage, hours, rate, amount, extra, deduction, clean(row?.note), actorName(req)]);
     return { id: ins.lastID, updated: false, amount };
   }
@@ -629,6 +796,89 @@ function register(ctx) {
       const id = num(req.params.id);
       await runAsync(`DELETE FROM workshop_attendance WHERE id=?`, [id]);
       await recordAudit({ req, action: 'delete-workshop-attendance', entity_type: 'workshop_attendance', entity_id: id, details: 'حذف يومية' });
+      res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  /* ---------- مقاولة / تركيب يد ---------- */
+  app.post('/save-workshop-work-entry', authRequired, canManage, async (req, res) => {
+    try {
+      const entryKind = clean(req.body?.entry_kind) === 'handle' ? 'handle' : 'piece';
+      const out = await upsertAttendance(req, { ...req.body, entry_kind: entryKind });
+      await recordAudit({ req, action: 'save-workshop-work-entry', entity_type: 'workshop_attendance', entity_id: out.id,
+        details: `${entryKind === 'handle' ? 'تركيب يد' : 'مقاولة'} بقيمة ${out.amount}` });
+      res.json({ success: true, ...out });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
+  /* ---------- الخصومات (بالساعات أو بالفلوس) ---------- */
+  app.post('/save-workshop-deduction', authRequired, canDeduct, async (req, res) => {
+    try {
+      const id = num(req.body?.id);
+      const workerId = num(req.body?.worker_id);
+      const worker = await getAsync(`SELECT * FROM workshop_workers WHERE id=?`, [workerId]);
+      if (!worker) return res.status(400).json({ error: 'اختار الصنايعي' });
+      const mode = clean(req.body?.mode) === 'hours' ? 'hours' : 'money';
+      const reason = clean(req.body?.reason);
+      if (!reason) return res.status(400).json({ error: 'اكتب سبب الخصم — كل خصم لازم يكون ليه سبب مسجل' });
+      const dedDate = clean(req.body?.ded_date) || today();
+      let hours = 0; let rate = 0; let amount = roundMoney(num(req.body?.amount));
+      if (mode === 'hours') {
+        hours = Math.max(0, num(req.body?.hours));
+        if (!(hours > 0)) return res.status(400).json({ error: 'اكتب عدد الساعات المخصومة' });
+        rate = roundMoney(num(worker.hourly_rate) || (num(worker.daily_wage) / (num(worker.default_hours, 8) || 8)));
+        amount = roundMoney(hours * rate);
+        if (!(amount > 0)) return res.status(400).json({ error: 'سعر ساعة الصنايعي لسه مش متسجل — سجّله من تبويب الصنايعية، أو سجّل الخصم بالفلوس' });
+      } else if (!(amount > 0)) return res.status(400).json({ error: 'اكتب مبلغ الخصم' });
+
+      if (id) {
+        await runAsync(`UPDATE workshop_deductions SET worker_id=?,worker_name=?,ded_date=?,mode=?,hours=?,rate=?,amount=?,reason=? WHERE id=?`,
+          [workerId, worker.name, dedDate, mode, hours, rate, amount, reason, id]);
+        await recordAudit({ req, action: 'save-workshop-deduction', entity_type: 'workshop_deduction', entity_id: id, details: `تعديل خصم ${worker.name}: ${amount}` });
+        return res.json({ success: true, id, amount });
+      }
+      const ins = await runAsync(`INSERT INTO workshop_deductions (worker_id,worker_name,ded_date,mode,hours,rate,amount,reason,source,created_by)
+        VALUES (?,?,?,?,?,?,?,?,'manual',?)`, [workerId, worker.name, dedDate, mode, hours, rate, amount, reason, actorName(req)]);
+      await recordAudit({ req, action: 'save-workshop-deduction', entity_type: 'workshop_deduction', entity_id: ins.lastID, details: `خصم ${worker.name}: ${amount} — ${reason}` });
+      res.json({ success: true, id: ins.lastID, amount });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.delete('/delete-workshop-deduction/:id', authRequired, canDeduct, async (req, res) => {
+    try {
+      const id = num(req.params.id);
+      await runAsync(`DELETE FROM workshop_deductions WHERE id=?`, [id]);
+      await recordAudit({ req, action: 'delete-workshop-deduction', entity_type: 'workshop_deduction', entity_id: id, details: 'حذف خصم' });
+      res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  /* ---------- اعتماد كشف الأسبوع ---------- */
+  app.post('/approve-workshop-week', authRequired, canApprove, async (req, res) => {
+    try {
+      const workerId = num(req.body?.worker_id);
+      const worker = await getAsync(`SELECT * FROM workshop_workers WHERE id=?`, [workerId]);
+      if (!worker) return res.status(400).json({ error: 'اختار الصنايعي' });
+      const from = clean(req.body?.week_from), to = clean(req.body?.week_to);
+      if (!from || !to) return res.status(400).json({ error: 'اختار بداية ونهاية الأسبوع' });
+      const totals = await workerTotals(workerId, { from, to });
+      const snapshot = JSON.stringify({ ...totals, approved_from: from, approved_to: to });
+      await runAsync(`INSERT INTO workshop_week_approvals (worker_id,worker_name,week_from,week_to,status,totals_json,note,approved_by)
+        VALUES (?,?,?,?, 'approved', ?, ?, ?)
+        ON CONFLICT(worker_id, week_from, week_to) DO UPDATE SET status='approved', totals_json=excluded.totals_json, note=excluded.note, approved_by=excluded.approved_by, approved_at=CURRENT_TIMESTAMP`,
+        [workerId, worker.name, from, to, snapshot, clean(req.body?.note), actorName(req)]);
+      await recordAudit({ req, action: 'approve-workshop-week', entity_type: 'workshop_worker', entity_id: workerId,
+        details: `اعتماد كشف ${worker.name} من ${from} إلى ${to} — صافي ${totals.balance}` });
+      res.json({ success: true, totals });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.post('/unapprove-workshop-week', authRequired, canApprove, async (req, res) => {
+    try {
+      const workerId = num(req.body?.worker_id);
+      const from = clean(req.body?.week_from), to = clean(req.body?.week_to);
+      await runAsync(`DELETE FROM workshop_week_approvals WHERE worker_id=? AND week_from=? AND week_to=?`, [workerId, from, to]);
+      await recordAudit({ req, action: 'unapprove-workshop-week', entity_type: 'workshop_worker', entity_id: workerId, details: `إلغاء اعتماد كشف ${from} → ${to}` });
       res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
@@ -915,46 +1165,92 @@ function register(ctx) {
       const worker = await getAsync(`SELECT * FROM workshop_workers WHERE id=?`, [id]);
       if (!worker) return res.status(404).json({ error: 'الصنايعي مش موجود' });
       const from = clean(req.query.from), to = clean(req.query.to);
+      const before = async (sql, params) => roundMoney(num((await getAsync(sql, params))?.v));
 
-      const pOpen = [id];
-      let openSql = '';
-      if (from) { openSql = ` AND date(work_date) < date(?)`; pOpen.push(from); }
-      const openEarned = from ? num((await getAsync(`SELECT COALESCE(SUM(amount),0) v FROM workshop_attendance WHERE worker_id=?${openSql}`, pOpen))?.v) : 0;
-      const openAdv = from ? num((await getAsync(`SELECT COALESCE(SUM(amount),0) v FROM workshop_advances WHERE worker_id=? AND date(advance_date) < date(?)`, [id, from]))?.v) : 0;
-      const openPaid = from ? num((await getAsync(`SELECT COALESCE(SUM(net_amount),0) v FROM workshop_payouts WHERE worker_id=? AND date(payout_date) < date(?)`, [id, from]))?.v) : 0;
-      const opening = roundMoney(openEarned - openAdv - openPaid);
+      // رصيد أول المدة = كل حركة قبل تاريخ البداية
+      let opening = 0;
+      if (from) {
+        const oEarned = await before(`SELECT COALESCE(SUM(amount),0) v FROM workshop_attendance WHERE worker_id=? AND date(work_date) < date(?)`, [id, from]);
+        const oDed = await before(`SELECT COALESCE(SUM(amount),0) v FROM workshop_deductions WHERE worker_id=? AND date(ded_date) < date(?)`, [id, from]);
+        const oAdv = await before(`SELECT COALESCE(SUM(amount),0) v FROM workshop_advances WHERE worker_id=? AND date(advance_date) < date(?)`, [id, from]);
+        const oPaid = await before(`SELECT COALESCE(SUM(net_amount),0) v FROM workshop_payouts WHERE worker_id=? AND date(payout_date) < date(?)`, [id, from]);
+        opening = roundMoney(oEarned - oDed - oAdv - oPaid);
+      }
 
       const pA = [id]; const wA = periodWhere('work_date', from, to, pA);
-      const att = await allAsync(`SELECT id, work_date d, amount, pay_type, day_fraction, hours, note FROM workshop_attendance WHERE worker_id=?${wA}`, pA);
+      const att = await allAsync(`SELECT id, work_date d, amount, pay_type, day_fraction, hours, hourly_rate, daily_wage, extra_amount, note, entry_kind, piece_qty, piece_rate FROM workshop_attendance WHERE worker_id=?${wA} ORDER BY date(work_date) ASC, id ASC`, pA);
       const pB = [id]; const wB = periodWhere('advance_date', from, to, pB);
       const adv = await allAsync(`SELECT id, advance_date d, amount, note FROM workshop_advances WHERE worker_id=?${wB}`, pB);
       const pC = [id]; const wC = periodWhere('payout_date', from, to, pC);
       const pay = await allAsync(`SELECT id, payout_date d, net_amount amount, note FROM workshop_payouts WHERE worker_id=?${wC}`, pC);
+      const pD = [id]; const wD = periodWhere('ded_date', from, to, pD);
+      const ded = await allAsync(`SELECT id, ded_date d, amount, hours, mode, reason FROM workshop_deductions WHERE worker_id=?${wD}`, pD);
 
-      const attDetail = (r) => (payTypeOf(r.pay_type) === 'hourly'
-        ? `${roundMoney(num(r.hours))} ساعة`
-        : `${num(r.day_fraction, 1)} يوم`) + (r.note ? ' — ' + r.note : '');
+      const kindOf = (r) => {
+        const k = clean(r.entry_kind) || 'work';
+        if (k === 'piece') return 'مقاولة';
+        if (k === 'handle') return 'تركيب يد';
+        return payTypeOf(r.pay_type) === 'hourly' ? 'شغل بالساعة' : 'شغل باليومية';
+      };
+      const detailOf = (r) => {
+        const k = clean(r.entry_kind) || 'work';
+        let text;
+        if (k === 'piece') text = `${roundMoney(num(r.piece_qty))} شنطة × ${roundMoney(num(r.piece_rate))}`;
+        else if (k === 'handle') text = `${roundMoney(num(r.piece_qty))} يد × ${roundMoney(num(r.piece_rate))} للألف`;
+        else if (payTypeOf(r.pay_type) === 'hourly') text = `${roundMoney(num(r.hours))} ساعة × ${roundMoney(num(r.hourly_rate))}`;
+        else text = `${num(r.day_fraction, 1)} يوم × ${roundMoney(num(r.daily_wage))}`;
+        if (num(r.extra_amount)) text += ` + إضافي ${roundMoney(num(r.extra_amount))}`;
+        if (r.note) text += ' — ' + r.note;
+        return text;
+      };
 
       const rows = [
-        ...att.map(r => ({ sort: 1, date: r.d, kind: 'مستحق شغل', detail: attDetail(r), credit: roundMoney(num(r.amount)), debit: 0, id: r.id })),
-        ...adv.map(r => ({ sort: 2, date: r.d, kind: 'سلفة', detail: r.note || '', credit: 0, debit: roundMoney(num(r.amount)), id: r.id })),
-        ...pay.map(r => ({ sort: 3, date: r.d, kind: 'قبض', detail: r.note || '', credit: 0, debit: roundMoney(num(r.amount)), id: r.id })),
+        ...att.map(r => ({ sort: 1, date: r.d, kind: kindOf(r), detail: detailOf(r), credit: roundMoney(num(r.amount)), debit: 0, id: r.id })),
+        ...ded.map(r => ({ sort: 2, date: r.d, kind: clean(r.mode) === 'hours' ? 'خصم ساعات' : 'خصم فلوس',
+          detail: (clean(r.mode) === 'hours' ? `${roundMoney(num(r.hours))} ساعة — ` : '') + (r.reason || ''),
+          credit: 0, debit: roundMoney(num(r.amount)), id: r.id })),
+        ...adv.map(r => ({ sort: 3, date: r.d, kind: 'سلفة', detail: r.note || '', credit: 0, debit: roundMoney(num(r.amount)), id: r.id })),
+        ...pay.map(r => ({ sort: 4, date: r.d, kind: 'قبض', detail: r.note || '', credit: 0, debit: roundMoney(num(r.amount)), id: r.id })),
       ].sort((a, b) => String(a.date).localeCompare(String(b.date)) || num(a.sort) - num(b.sort) || num(a.id) - num(b.id));
 
       let running = opening;
       for (const r of rows) { running = roundMoney(running + num(r.credit) - num(r.debit)); r.balance = running; }
 
+      const isWork = (r) => (clean(r.entry_kind) || 'work') === 'work';
+      const pick = (list, pred, field) => roundMoney(list.filter(pred).reduce((a, r) => a + num(r[field]), 0));
+      const hours = pick(att, r => isWork(r) && payTypeOf(r.pay_type) === 'hourly', 'hours');
+      const days = pick(att, r => isWork(r) && payTypeOf(r.pay_type) !== 'hourly', 'day_fraction');
+      const hourlyEarn = pick(att, isWork, 'amount');
+      const pieceEarn = pick(att, r => clean(r.entry_kind) === 'piece', 'amount');
+      const handleEarn = pick(att, r => clean(r.entry_kind) === 'handle', 'amount');
+      const pieces = pick(att, r => clean(r.entry_kind) === 'piece', 'piece_qty');
+      const handles = pick(att, r => clean(r.entry_kind) === 'handle', 'piece_qty');
+      const earned = roundMoney(hourlyEarn + pieceEarn + handleEarn);
+      const deductionMoney = roundMoney(ded.reduce((a, r) => a + num(r.amount), 0));
+      const deductionHours = roundMoney(ded.reduce((a, r) => a + (clean(r.mode) === 'hours' ? num(r.hours) : 0), 0));
+      const advances = roundMoney(adv.reduce((a, r) => a + num(r.amount), 0));
+      const paid = roundMoney(pay.reduce((a, r) => a + num(r.amount), 0));
+
+      const approval = (from && to)
+        ? await getAsync(`SELECT status, approved_by, approved_at, note FROM workshop_week_approvals WHERE worker_id=? AND week_from=? AND week_to=?`, [id, from, to])
+        : null;
+
       res.json({
         worker: {
           id: worker.id, name: worker.name, job_title: worker.job_title,
+          worker_kind: clean(worker.worker_kind) || 'craftsman',
           pay_type: payTypeOf(worker.pay_type), pay_type_label: PAY_TYPES[payTypeOf(worker.pay_type)],
-          daily_wage: roundMoney(num(worker.daily_wage)), hourly_rate: roundMoney(num(worker.hourly_rate)), phone: worker.phone,
+          daily_wage: roundMoney(num(worker.daily_wage)), hourly_rate: roundMoney(num(worker.hourly_rate)),
+          handle_rate: roundMoney(num(worker.handle_rate)), phone: worker.phone,
         },
         period_from: from, period_to: to, opening_balance: opening, rows, closing_balance: roundMoney(running),
+        approval: approval || null,
         totals: {
-          earned: roundMoney(rows.filter(r => r.kind === 'مستحق شغل').reduce((a, r) => a + num(r.credit), 0)),
-          advances: roundMoney(rows.filter(r => r.kind === 'سلفة').reduce((a, r) => a + num(r.debit), 0)),
-          paid: roundMoney(rows.filter(r => r.kind === 'قبض').reduce((a, r) => a + num(r.debit), 0)),
+          earned, hourly_earn: hourlyEarn, piece_earn: pieceEarn, handle_earn: handleEarn,
+          hours, days, pieces, handles,
+          deductions: deductionMoney, deduction_hours: deductionHours,
+          advances, paid,
+          net_due: roundMoney(earned - deductionMoney - advances - paid),
         },
       });
     } catch (e) { res.status(500).json({ error: e.message }); }

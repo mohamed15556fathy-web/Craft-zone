@@ -64,6 +64,24 @@ body.workshop-page{margin:0;padding:0;background:#f4f1ea;color:#0f1c2b;font-fami
 
 
 
+/* ---------- v10.20: تبويبات الورشة ---------- */
+.workshop-page .wk-tabs{background:#fff;border:1px solid #e7e0d2;border-radius:12px;padding:4px;gap:3px;margin-bottom:12px}
+.workshop-page .wk-tab{background:transparent;border:0;color:#42566c;font:800 12.5px Cairo,system-ui,sans-serif;border-radius:8px;padding:8px 11px;cursor:pointer}
+.workshop-page .wk-tab:hover{background:#f8f4e9}
+.workshop-page .wk-tab.active{background:#fbf1de;color:#754b0b;box-shadow:inset 0 -2px 0 #d59a38}
+.workshop-page .page .wk-kpi .box{background:#fbf8f1;border:1px solid #e7e0d2;border-radius:12px}
+.workshop-page .page .wk-kpi .box small{color:#526377;font-weight:850}
+.workshop-page .page .wk-kpi .box b{color:#0f1c2b;font-variant-numeric:tabular-nums}
+.workshop-page .wk-chip{background:#f7f4ed;border-color:#e7e0d2;color:#43566d}
+.workshop-page .wk-chip b{color:#0f1c2b}
+.workshop-page .page .pill.piece{background:#eaf1fd;border-color:#c9dcf8;color:#205476}
+.workshop-page .page .pill.handle{background:#fbf1de;border-color:#ead4a8;color:#734807}
+@media(max-width:760px){
+  .workshop-page .wk-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .workshop-page .wk-tabs::-webkit-scrollbar{display:none}
+  .workshop-page .wk-tab{flex:0 0 auto}
+}
+
 /* ---------- dark layer ---------- */
 html[data-theme="dark"] body.workshop-page{background:#0c1d31;color:#e9eff7}
 html[data-theme="dark"] body.workshop-page .page :is(.panel,.stat,.pnl-box){background:#101f31!important;border-color:#20364c!important;color:#e9eff7!important}
@@ -96,6 +114,16 @@ html[data-theme="dark"] body.workshop-page .page #workerTable .worker-phone{colo
 html[data-theme="dark"] body.workshop-page .page #workerTable .worker-overpaid{color:#e2695f!important}
 html[data-theme="dark"] body.workshop-page .page .positive{color:#4fbf7a!important}
 html[data-theme="dark"] body.workshop-page .page :is(.negative,.low){color:#e2695f!important}
+
+html[data-theme="dark"] body.workshop-page .wk-tabs{background:#101f31!important;border-color:#20364c!important}
+html[data-theme="dark"] body.workshop-page .wk-tab{background:transparent!important;border:0!important;color:#c2d2e1!important}
+html[data-theme="dark"] body.workshop-page .wk-tab.active{background:#2b2417!important;color:#f0c67e!important;box-shadow:inset 0 -2px 0 #e0a94a!important}
+html[data-theme="dark"] body.workshop-page .page .wk-kpi .box{background:#16283c!important;border-color:#20364c!important}
+html[data-theme="dark"] body.workshop-page .page .wk-kpi .box small{color:#94a9be!important}
+html[data-theme="dark"] body.workshop-page .page .wk-kpi .box b{color:#fff!important}
+html[data-theme="dark"] body.workshop-page .wk-chip{background:#16283c!important;border-color:#20364c!important;color:#c2d2e1!important}
+html[data-theme="dark"] body.workshop-page .page .pill.piece{background:#12281b!important;border-color:#1f4a2e!important;color:#9fe0b4!important}
+html[data-theme="dark"] body.workshop-page .page .pill.handle{background:#2a2314!important;border-color:#3d3418!important;color:#e6cf9b!important}
 
 /* tokens re-set on body for dark (the skin defines them there) */
 html[data-theme="dark"] body.workshop-page{--text:#e9eff7;--muted:#94a9be;--panel:#101f31;--card:#16283c;--border:#20364c;--cyan:#67d4e8;--green:#4fbf7a;--red:#e2695f}
