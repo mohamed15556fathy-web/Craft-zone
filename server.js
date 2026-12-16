@@ -4299,6 +4299,15 @@ async function ensureOrdersPerformanceSchema() {
     await runAsync(`CREATE INDEX IF NOT EXISTS idx_customers_phone_normalized ON customers(phone_normalized)`);
   } catch (e) { console.warn('orders performance schema skipped:', e.message); }
 }
+// v10.21: أعمدة الصلاحيات التفصيلية لازم تتضمن في مسار Fast Start كمان.
+// من غير كده القاعدة الحية (اللي خلصت الترحيل الكامل قبل كده) مش هتاخد
+// الأعمدة الجديدة، وأي حفظ لمستخدم هيضرب "no such column".
+let userPermissionColumnsReady = false;
+async function ensureUserPermissionColumns() {
+  if (userPermissionColumnsReady) return;
+  for (const name of DETAILED_PERMISSIONS) await addColumnIfMissing('users', name, 'INTEGER');
+  userPermissionColumnsReady = true;
+}
 async function ensureSchema({ force = false } = {}) {
   const forceMigration = force || String(process.env.FORCE_SCHEMA_MIGRATION || '').trim() === '1';
   if (!forceMigration && await hasCurrentDatabaseSchemaVersion()) {
@@ -4313,6 +4322,8 @@ async function ensureSchema({ force = false } = {}) {
     // هتفضل على السكيمة القديمة ومحمد مش هيشوف صنايعيته في البيك اب.
     try { if (CZ_MODULES.workshop?.ensureWorkshopSchema) await CZ_MODULES.workshop.ensureWorkshopSchema(); }
     catch (e) { console.warn('workshop schema skipped (fast start):', e.message); }
+    try { await ensureUserPermissionColumns(); }
+    catch (e) { console.warn('permission columns skipped (fast start):', e.message); }
     return { mode: 'fast', version: DATABASE_SCHEMA_VERSION };
   }
   await runAsync(`CREATE TABLE IF NOT EXISTS users (
@@ -18705,6 +18716,7 @@ app.get('/users', authRequired, requirePerm('perm_users'), async (req, res) => {
 });
 app.post('/save-user', authRequired, requireAnyPerm('perm_manage_users', 'perm_reset_passwords'), async (req, res) => {
   try {
+    await ensureUserPermissionColumns();
     if (!hasPerm(req.user, 'perm_users')) return res.status(403).json({ error: 'غير مصرح' });
     const b = req.body || {};
     const role = normalizeRoleName(b.role);
