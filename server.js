@@ -12167,6 +12167,25 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
       calc_cost_parts: (item.calc_cost_parts && typeof item.calc_cost_parts === 'object') ? item.calc_cost_parts : null,
       item_no: idx + 1
     }));
+    // تحقق أرقام الأوردر على السيرفر (v10.22.1): قبل كده كان أي حد يقدر يحفظ
+    // أوردر بكمية صفر أو سالبة أو بسعر سالب أو بمليار جنيه، والمتبقي يتلوث.
+    // الرفض هنا قبل أي حفظ، وبيشتغل على كل مسار حفظ أوردر.
+    if (!items.length) return res.status(400).json({ error: 'الأوردر لازم يكون فيه صنف واحد على الأقل بكمية أكبر من صفر' });
+    const MAX_LINE_TOTAL = 100000000; // سقف أمان للصنف الواحد (100 مليون جنيه)
+    for (const item of items) {
+      const qty = num(item.qty);
+      const price = num(item.total_price);
+      const paid = num(item.paid_amount);
+      if (!Number.isFinite(qty) || qty <= 0) return res.status(400).json({ error: `كمية الصنف ${num(item.item_no)} لازم تكون أكبر من صفر` });
+      if (qty > 100000000) return res.status(400).json({ error: `كمية الصنف ${num(item.item_no)} أكبر من أي طلب حقيقي` });
+      if (!Number.isFinite(price) || price < 0) return res.status(400).json({ error: `سعر الصنف ${num(item.item_no)} لازم يكون صفر أو أكبر` });
+      if (price > MAX_LINE_TOTAL) return res.status(400).json({ error: `سعر الصنف ${num(item.item_no)} أكبر من الحد المسموح` });
+      if (!Number.isFinite(paid) || paid < 0) return res.status(400).json({ error: `المدفوع في الصنف ${num(item.item_no)} لازم يكون صفر أو أكبر` });
+    }
+    const groupTotalRaw = String(b.group_total_price ?? '').trim();
+    if (groupTotalRaw !== '' && (!Number.isFinite(num(groupTotalRaw)) || num(groupTotalRaw) < 0 || num(groupTotalRaw) > MAX_LINE_TOTAL * 10)) {
+      return res.status(400).json({ error: 'إجمالي المجموعة غير صحيح' });
+    }
     // تسعير السيرفر (v10.7): بنعيد حساب سعر كل صنف بنفس قواعد الشاشة.
     // - من المخزن الجاهز: سعر بيع الشنطة × الكمية (+ زيادة سلك سكرين)، بنفس مطابقة
     //   المقاس واللون واليد اللي الصفحة بتستخدمها بالظبط.
