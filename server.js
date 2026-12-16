@@ -9,6 +9,13 @@ const os = require('os');
 const archiver = require('archiver');
 const unzipper = require('unzipper');
 const ACCOUNTING_RULES = require('./lib/accounting_rules');
+// سقف أمان لأي مبلغ بيتسجل في النظام (v10.22.2): قبل كده كان ممكن يتسجل مصروف
+// أو سحب شريك أو مديونية بمبلغ 10^12 ويلخبط كل الأرقام. السقف 100 مليون جنيه.
+const MAX_MONEY_AMOUNT = 100000000;
+function moneyTooLarge(value) {
+  const v = Number(value);
+  return !Number.isFinite(v) || v > MAX_MONEY_AMOUNT;
+}
 const FORM_RULES = require('./lib/form_rules');
 const ORDER_PRICING = require('./lib/order_pricing');
 const WORKSHOP_CASH = require('./lib/workshop_cash');
@@ -469,6 +476,7 @@ async function addColumnIfMissing(table, name, def) {
   const cols = await tableColumns(table);
   if (!cols.includes(name)) await runAsync(`ALTER TABLE ${table} ADD COLUMN ${name} ${def}`);
 }
+let APP_SETTING_DEFAULTS = [];
 async function setAppSettingValue(key, value, { label = '', category = 'عام', updatedBy = 'system' } = {}) {
   const settingKey = String(key || '').trim();
   if (!settingKey) return;
@@ -546,6 +554,7 @@ async function seedDefaultAppSettings() {
     ['store_online_payment_method', 'أونلاين - Paymob', 'طريقة الدفع اللي تتسجل بيها الدفعات الجاية من الموقع', 'الربط مع موقع البيع'],
     ['store_payment_actor_username', '__cashbox__', 'الحساب اللي تتسجل عليه دفعات الموقع (الخزنة افتراضيًا)', 'الربط مع موقع البيع']
   ];
+  APP_SETTING_DEFAULTS = defaults;
   for (const [key, value, label, category] of defaults) {
     const existing = await getAsync(`SELECT setting_key FROM app_settings WHERE setting_key=?`, [key]);
     if (!existing) await setAppSettingValue(key, value, { label, category, updatedBy: 'system' });
@@ -10306,13 +10315,56 @@ async function findReadyBagMatch({ l=0, w=0, g=null, color='', handle='' }) {
 // routes
 app.get('/', (req, res) => sendRootSafeFile(res, filePath('login.html')));
 
+/* حماية تسجيل الدخول (v10.22.2): عدّاد محاولات فاشلة لكل (مستخدم + IP).
+   - 8 محاولات فاشلة في 15 دقيقة = تبطيء الدخول شوية مع رسالة واضحة.
+   - الهدوء 5 دقايق، وبعدها العدّاد بيتشال لوحده. مفيش قفل دائم لأي حساب.
+   - كل محاولة (ناجحة أو فاشلة) بتتسجل في audit. */
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 8;
+const LOGIN_COOLDOWN_MS = 5 * 60 * 1000;
+const loginAttempts = new Map();
+function loginAttemptKey(req, identifier) {
+  return String(identifier || '').trim().toLowerCase() + '|' + String(clientIp(req) || '');
+}
+function loginState(key) {
+  const now = Date.now();
+  const row = loginAttempts.get(key);
+  if (!row) return { failures: [], blockedUntil: 0 };
+  return { failures: (row.failures || []).filter(t => now - t < LOGIN_WINDOW_MS), blockedUntil: num(row.blockedUntil) };
+}
+function noteLoginFailure(key) {
+  const now = Date.now();
+  const st = loginState(key);
+  const failures = st.failures.concat(now);
+  let blockedUntil = st.blockedUntil;
+  if (failures.length >= LOGIN_MAX_FAILURES) blockedUntil = now + LOGIN_COOLDOWN_MS;
+  loginAttempts.set(key, { failures, blockedUntil });
+  return { failures: failures.length, blockedUntil };
+}
+function clearLoginFailures(key) { loginAttempts.delete(key); }
 app.post('/login', async (req, res) => {
   try {
     // ممكن يكون اسم مستخدم أو رقم تليفون أو بريد إلكتروني.
     const identifier = String(req.body.username || req.body.identifier || req.body.email || req.body.phone || '').trim();
     const password = String(req.body.password || '');
+    const attemptKey = loginAttemptKey(req, identifier);
+    const guard = loginState(attemptKey);
+    if (guard.blockedUntil && guard.blockedUntil > Date.now()) {
+      const minutes = Math.max(1, Math.ceil((guard.blockedUntil - Date.now()) / 60000));
+      await recordAudit({ req, action: 'login-throttled', entity_type: 'session', entity_id: null, details: `محاولة دخول أثناء التبطيء: ${identifier}` }).catch(() => {});
+      return res.status(429).json({ error: `محاولات دخول كتير على الحساب ده. جرّب تاني بعد ${minutes} دقيقة.` });
+    }
     const row = await findUserForLogin(identifier);
-    if (!row || !verifyPassword(password, row.password)) return res.status(400).json({ error: 'بيانات الدخول غير صحيحة' });
+    if (!row || !verifyPassword(password, row.password)) {
+      const info = noteLoginFailure(attemptKey);
+      await recordAudit({ req, action: 'login-failed', entity_type: 'session', entity_id: null, details: `محاولة دخول فاشلة: ${identifier} (${info.failures} في ١٥ دقيقة)` }).catch(() => {});
+      if (info.failures >= LOGIN_MAX_FAILURES) {
+        return res.status(429).json({ error: 'محاولات دخول كتير على الحساب ده. جرّب تاني بعد ٥ دقايق.' });
+      }
+      await new Promise(r => setTimeout(r, Math.min(1200, 250 + info.failures * 120)));
+      return res.status(400).json({ error: 'بيانات الدخول غير صحيحة' });
+    }
+    clearLoginFailures(attemptKey);
     const token = crypto.randomBytes(24).toString('hex');
     const safe = userSafe(row);
     const ua = getUserAgent(req);
@@ -12012,7 +12064,17 @@ app.post('/system-setting', authRequired, requirePerm('perm_system_config'), asy
     let value = String(req.body?.setting_value ?? req.body?.value ?? '').trim();
     if (!key) return res.status(400).json({ error: 'مفتاح الإعداد مطلوب' });
     const existing = await getAsync(`SELECT * FROM app_settings WHERE setting_key=?`, [key]);
-    if (!existing) return res.status(404).json({ error: 'الإعداد غير موجود' });
+    if (!existing) {
+      // مفتاح جديد من كتالوج الإعدادات: بيتزرع أول مرة بدل ما يترفض.
+      const known = (APP_SETTING_DEFAULTS || []).find(row => String(row[0]) === key);
+      if (!known) return res.status(404).json({ error: 'الإعداد غير موجود' });
+      await setAppSettingValue(key, String(known[1] ?? ''), { label: String(known[2] || ''), category: String(known[3] || 'عام'), updatedBy: 'system' });
+      const created = await getAsync(`SELECT * FROM app_settings WHERE setting_key=?`, [key]);
+      if (!created) return res.status(404).json({ error: 'الإعداد غير موجود' });
+      await setAppSettingValue(key, value, { label: created.label || '', category: created.category || 'عام', updatedBy: req.user.full_name || req.user.username });
+      await recordAudit({ req, action: 'system-setting', entity_type: 'app_setting', details: `تعديل إعداد ${key} = ${value}` });
+      return res.json({ success: true, setting_key: key, setting_value: value });
+    }
     if (key === 'idle_timeout_seconds') value = String(Math.max(60, Math.min(86400, Math.round(num(value, 180)))));
     if (key === 'location_tracking_enabled') value = num(value) ? '1' : '0';
     await setAppSettingValue(key, value, { label: existing.label || '', category: existing.category || 'عام', updatedBy: req.user.full_name || req.user.username });
@@ -12060,6 +12122,14 @@ app.delete('/system-catalog-item/:id', authRequired, requirePerm('perm_system_co
 
 app.get('/get-orders', authRequired, requirePerm('perm_view_orders'), async (req, res) => {
   try {
+    // فلتر تاريخ غلط كان بيتجاهل الفلتر ويرجع كل الأوردرات. بقى يترفض برسالة.
+    for (const q of ['from', 'to']) {
+      const raw = String(req.query[q] || '').trim();
+      if (!raw) continue;
+      const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : (/^(\d{2})-(\d{2})-(\d{4})$/.test(raw) ? raw.slice(6) + '-' + raw.slice(3, 5) + '-' + raw.slice(0, 2) : '');
+      if (!iso || Number.isNaN(Date.parse(iso + 'T00:00:00Z'))) return res.status(400).json({ error: 'صيغة التاريخ غير صحيحة، استخدم يوم-شهر-سنة أو YYYY-MM-DD' });
+      req.query[q] = iso;
+    }
     // Repair any legacy/manual order that still has no customer tracking reference.
     // This removes the old workflow that required a manual "backfill" button.
     await maybeBackfillStoreRefs();
@@ -15543,6 +15613,7 @@ app.post('/save-expense', authRequired, requirePerm('perm_manage_expenses'), asy
     const b = req.body || {};
     const amount = num(b.amount);
     if (amount <= 0) return res.status(400).json({ error: 'أدخل مبلغ صحيح' });
+    if (moneyTooLarge(amount)) return res.status(400).json({ error: 'المبلغ أكبر من الحد المسموح' });
     const linked = num(b.linked_to_order) === 1;
     const expense_date = String(b.expense_date || today());
     const notes = String(b.notes || '');
@@ -16371,6 +16442,7 @@ app.post('/save-partner-withdrawal', authRequired, requireAnyPerm('perm_manage_e
     if (!partnerName) return res.status(400).json({ error: 'اكتب اسم الشريك' });
     if (!isTrackedPartner(partnerName)) { await ensureTrackedPartnersFresh(); if (!isTrackedPartner(partnerName)) return res.status(400).json({ error: 'اختار شريك نشط من قائمة الشركاء' }); }
     if (amount <= 0) return res.status(400).json({ error: 'اكتب مبلغ صحيح' });
+    if (moneyTooLarge(amount)) return res.status(400).json({ error: 'المبلغ أكبر من الحد المسموح' });
     const ins = await runAsync(`INSERT INTO partner_withdrawals (partner_name,amount,withdrawal_date,note,created_at,created_by) VALUES (?,?,?,?,?,?)`, [partnerName, amount, withdrawalDate, note, new Date().toISOString(), req.user.full_name || req.user.username]);
     await recordAudit({ req, action: 'save-partner-withdrawal', entity_type: 'partner_withdrawal', entity_id: ins.lastID, details: `سحب شريك: ${partnerName} | ${amount.toFixed(2)} ج` });
     res.json({ success: true, id: ins.lastID });
@@ -16534,6 +16606,7 @@ app.post('/save-ad-expense', authRequired, requirePerm('perm_manage_ads_expenses
     const b = req.body || {};
     const baseAmount = roundMoney(num(b.base_amount || b.ad_base_amount || b.amount));
     if (baseAmount <= 0) return res.status(400).json({ error: 'اكتب مبلغ الإعلان قبل الضريبة' });
+    if (moneyTooLarge(baseAmount)) return res.status(400).json({ error: 'مبلغ الإعلان أكبر من الحد المسموح' });
     const taxRate = normalizeAdTaxRate(b.tax_rate ?? b.ad_tax_rate ?? 14);
     const taxAmount = roundMoney(baseAmount * taxRate);
     const totalAmount = roundMoney(baseAmount + taxAmount);
@@ -19449,6 +19522,8 @@ app.post('/save-debt', authRequired, requirePerm('perm_manage_debts'), async (re
   try {
     const b = req.body || {};
     const total = Math.max(0, num(b.total_amount));
+    if (!(total > 0)) return res.status(400).json({ error: 'اكتب إجمالي المديونية' });
+    if (moneyTooLarge(total) || moneyTooLarge(num(b.paid_amount))) return res.status(400).json({ error: 'المبلغ أكبر من الحد المسموح' });
     const requestedPaid = Math.max(0, Math.min(total, num(b.paid_amount)));
     const paymentDate = String(b.payment_date || today()).trim() || today();
     const creditorName = String(b.creditor_name || '').trim();
@@ -20521,6 +20596,10 @@ try {
 
 ensureSchema().then(async (schemaState) => {
   await loadTrackedPartners();
+  // كل إعداد جديد في الكتالوج بيتزرع هنا حتى على قاعدة قديمة (مش بس أول تشغيل)،
+  // عشان أي مفتاح جديد يبان في شاشة الإعدادات من غير تدخل يدوي.
+  await seedDefaultAppSettings().catch(() => {});
+  await refreshAppSettingsCache().catch(() => {});
   // v10.12: الجلسات اللي كانت في الذاكرة قبل الـ restart بترجع من قاعدة البيانات،
   // وقيمة الخمول القديمة (180 ثانية) بتتحدّث مرة واحدة لـ 30 يوم.
   await restoreSessionsFromDb();
