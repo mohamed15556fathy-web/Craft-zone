@@ -4289,6 +4289,9 @@ async function ensureSchema({ force = false } = {}) {
     // app_settings موجودة حتمًا لأن العلامة لا تكتب إلا بعد نجاح الترحيل الكامل.
     await refreshAppSettingsCache();
     await ensureOrdersPerformanceSchema();
+    // جداول الموديولات الجديدة لازم تتعمل في مسار Fast Start كمان، وإلا قاعدة
+    // قديمة (اتعمل لها ترحيل قبل الموديول) هتطلع "no such table".
+    try { await ensureTraderPortalSchema(); } catch (e) { console.warn('trader portal schema skipped (fast start):', e.message); }
     return { mode: 'fast', version: DATABASE_SCHEMA_VERSION };
   }
   await runAsync(`CREATE TABLE IF NOT EXISTS users (
