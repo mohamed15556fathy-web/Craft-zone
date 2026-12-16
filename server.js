@@ -11984,6 +11984,29 @@ app.get('/system-health-check', authRequired, requirePerm('perm_view_health'), a
     res.json(await runSystemHealthCheck());
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+/* إصلاح فحص النظام كوظيفة في الخلفية (v10.22.7):
+   الإصلاح الشامل بياخد أكتر من نافذة طلب HTTP، فكان بيتقطع في النص.
+   بقى ليه مسار تشغيل بيرجع فورًا ومسار حالة بيتابع منه. */
+let HEALTH_REPAIR_JOB = { running: false, started_at: null, finished_at: null, before: null, after: null, totals: null, error: '', actor: '' };
+app.post('/system-health-repair-job', authRequired, requirePerm('perm_repair_health'), async (req, res) => {
+  if (HEALTH_REPAIR_JOB.running) return res.json({ success: true, already_running: true, job: HEALTH_REPAIR_JOB });
+  const actor = req.user.full_name || req.user.username || 'system';
+  HEALTH_REPAIR_JOB = { running: true, started_at: new Date().toISOString(), finished_at: null, before: null, after: null, totals: null, error: '', actor };
+  res.json({ success: true, started: true, job: HEALTH_REPAIR_JOB });
+  (async () => {
+    try {
+      const r = CZ_MODULES.health?.runRepair
+        ? await CZ_MODULES.health.runRepair({ actor, maxPasses: 3 })
+        : await repairDetectedSystemHealthIssues({ actor, maxPasses: 3 });
+      const health = (r && r.health) ? r.health : await runSystemHealthCheck();
+      HEALTH_REPAIR_JOB = { ...HEALTH_REPAIR_JOB, running: false, finished_at: new Date().toISOString(), before: num(r?.before?.total), after: num(r?.after?.total), totals: health?.totals || null };
+      await recordAudit({ action: 'system-health-repair-job', entity_type: 'system', details: `إصلاح في الخلفية | قبل ${num(r?.before?.total)} | بعد ${num(r?.after?.total)}` }).catch(() => {});
+    } catch (e) {
+      HEALTH_REPAIR_JOB = { ...HEALTH_REPAIR_JOB, running: false, finished_at: new Date().toISOString(), error: String(e && e.message || e) };
+    }
+  })();
+});
+app.get('/system-health-repair-job', authRequired, requirePerm('perm_repair_health'), (req, res) => res.json(HEALTH_REPAIR_JOB));
 app.post('/system-health-repair', authRequired, requirePerm('perm_repair_health'), async (req, res) => {
   try {
     const actor = req.user.full_name || req.user.username || 'system-health-repair';
