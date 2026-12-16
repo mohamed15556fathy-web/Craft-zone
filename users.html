@@ -176,6 +176,9 @@ const permMeta={
   perm_manage_workshop_payouts:{title:'سلف وقبض الورشة',desc:'تسجيل سلف الصنايعية والقبض الأسبوعي'},
   perm_manage_workshop_capital:{title:'رأس مال وخزنة الورشة',desc:'إضافة أو سحب رأس مال الورشة وتسويات خزنتها'},
   perm_view_workshop_totals:{title:'إجماليات الورشة المالية',desc:'شوف أرقام خزنة الورشة وتكلفة التشغيل والمستحقات'},
+  perm_workshop_deductions:{title:'تسجيل خصومات الصنايعية',desc:'إضافة وتعديل وحذف خصم صنايعي بالساعات أو بالفلوس مع سبب الخصم'},
+  perm_workshop_advances:{title:'تسجيل سلف الصنايعية',desc:'تسجيل سلفة لصنايعي وحذفها من صفحة الورشة'},
+  perm_workshop_approve:{title:'اعتماد كشف الأسبوع وقبض الصنايعية',desc:'اعتماد كشف حساب الصنايعي الأسبوعي وتسجيل القبض باسمه'},
   perm_view_traders:{title:'عرض صفحة التجار',desc:'فتح صفحة التجار والطلبيات والتحصيلات'},
   perm_manage_traders:{title:'إدارة التجار والطلبيات',desc:'إضافة وتعديل بيانات التجار وطلبياتهم وربط الأوردرات'},
   perm_manage_trader_payments:{title:'إدارة دفعات التجار',desc:'تسجيل وحذف دفعات التجار وإرفاق إيصالات التحويل'},
@@ -213,13 +216,13 @@ const adminPerms=makePerms([
   'perm_view_bags','perm_manage_bags','perm_bags_history',
   'perm_view_handles','perm_manage_handles','perm_handles_history',
   'perm_view_accounts','perm_manage_expenses','perm_view_cost_logs','perm_view_sales_logs',
-  'perm_view_partners','perm_manage_partner_transactions','perm_manage_murabaha_financing','perm_view_traders','perm_manage_traders','perm_manage_trader_payments','perm_view_workshop','perm_manage_workshop','perm_manage_workshop_payouts','perm_view_workshop_totals','perm_view_debts','perm_view_reports'
+  'perm_view_partners','perm_manage_partner_transactions','perm_manage_murabaha_financing','perm_view_traders','perm_manage_traders','perm_manage_trader_payments','perm_view_workshop','perm_manage_workshop','perm_manage_workshop_payouts','perm_workshop_deductions','perm_workshop_advances','perm_workshop_approve','perm_view_workshop_totals','perm_view_debts','perm_view_reports'
 ]);
 const roles={
   super_admin:{title:'مدير عام',desc:'كل صلاحيات النظام مفتوحة بالكامل. هذا هو مستوى مالك النظام فقط.',perms:allPerms()},
   admin:{title:'أدمن',desc:'صلاحيات تشغيل يومية أقل من المدير العام؛ لا يفتح إعدادات السيستم أو المستخدمين أو النسخ الاحتياطي إلا لو أضفتها له يدويًا.',perms:adminPerms},
   moderator:{title:'مودريتور',desc:'أوردرات كاملة بدون مخازن أو حسابات.',perms:makePerms(['perm_view_orders','perm_add_order','perm_edit_order','perm_delete_order','perm_change_status','perm_customers','perm_calculator'])},
-  operation:{title:'أوبريشن',desc:'متابعة تشغيل وحالات الأوردرات مع جزء من الحسابات والشركاء.',perms:makePerms(['perm_view_orders','perm_edit_order','perm_change_status','perm_customers','perm_calculator','perm_view_artisans','perm_view_accounts','perm_manage_expenses','perm_view_cost_logs','perm_view_sales_logs','perm_view_partners','perm_manage_partner_transactions','perm_manage_murabaha_financing','perm_view_traders','perm_manage_traders','perm_manage_trader_payments','perm_view_workshop','perm_manage_workshop','perm_manage_workshop_payouts','perm_view_workshop_totals','perm_view_debts','perm_view_reports'])},
+  operation:{title:'أوبريشن',desc:'متابعة تشغيل وحالات الأوردرات مع جزء من الحسابات والشركاء.',perms:makePerms(['perm_view_orders','perm_edit_order','perm_change_status','perm_customers','perm_calculator','perm_view_artisans','perm_view_accounts','perm_manage_expenses','perm_view_cost_logs','perm_view_sales_logs','perm_view_partners','perm_manage_partner_transactions','perm_manage_murabaha_financing','perm_view_traders','perm_manage_traders','perm_manage_trader_payments','perm_view_workshop','perm_manage_workshop','perm_manage_workshop_payouts','perm_workshop_deductions','perm_workshop_advances','perm_workshop_approve','perm_view_workshop_totals','perm_view_debts','perm_view_reports'])},
   production:{title:'إنتاج',desc:'مخازن + قص + تشغيل + أوردرات بدون حسابات.',perms:makePerms(['perm_view_orders','perm_add_order','perm_edit_order','perm_change_status','perm_customers','perm_calculator','perm_cutting_optimizer','perm_view_artisans','perm_view_inventory','perm_manage_paper','perm_cut_paper','perm_paper_history','perm_view_bags','perm_manage_bags','perm_bags_history','perm_view_handles','perm_manage_handles','perm_handles_history'])},
   store:{title:'مخزن',desc:'المخازن فقط بالتفصيل.',perms:makePerms(['perm_view_inventory','perm_manage_paper','perm_cut_paper','perm_paper_history','perm_view_bags','perm_manage_bags','perm_bags_history','perm_view_handles','perm_manage_handles','perm_handles_history'])},
   accountant:{title:'محاسب',desc:'حسابات ومديونيات وسجلات مالية وموردين ومشتريات.',perms:makePerms(['perm_view_orders','perm_customers','perm_view_inventory','perm_paper_history','perm_view_bags','perm_bags_history','perm_view_handles','perm_handles_history','perm_view_accounts','perm_view_financial_totals','perm_view_current_cash_total','perm_view_inventory_total_value','perm_view_assets_total','perm_view_fixed_assets','perm_manage_fixed_assets','perm_view_cash_flow_totals','perm_view_purchase_totals','perm_view_selling_totals','perm_manage_expenses','perm_view_cost_logs','perm_view_sales_logs','perm_view_partners','perm_manage_partner_transactions','perm_manage_murabaha_financing','perm_view_traders','perm_manage_traders','perm_manage_trader_payments','perm_view_debts','perm_manage_debts','perm_view_reports','perm_suppliers','perm_purchases','perm_edit_purchases'])}
@@ -242,6 +245,7 @@ function accessCell(u){const list=currentAccessNames(u);const total=accessTotal(
 function isPresetMatch(role, perms){const preset=roles[role]?.perms||{};return permKeys.every(k=>Number(perms[k]||0)===Number(preset[k]||0));}
 function clonePreset(role){return JSON.parse(JSON.stringify(roles[role].perms));}
 function permGroupLabel(key){
+  if(key.includes('workshop')) return 'الورشة';
   if(key.includes('order') || key==='perm_customers' || key==='perm_calculator' || key==='perm_cutting_optimizer') return 'الأوردرات';
   if(key.includes('paper') || key.includes('inventory')) return 'الورق';
   if(key.includes('bag')) return 'الشنط';

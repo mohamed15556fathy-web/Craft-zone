@@ -42,6 +42,25 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
 .chk-line input{width:20px;height:20px;accent-color:var(--cyan)}
 .chk-line label{margin:0;font-size:14px}
 .deficit{border-color:rgba(239,68,68,.55)!important;background:rgba(239,68,68,.08)!important}
+/* ---- v10.20: تبويبات صفحة الورشة ---- */
+.wk-tabs{display:flex;gap:4px;flex-wrap:wrap;background:rgba(30,41,59,.96);border:1px solid var(--border);border-radius:14px;padding:5px;margin-bottom:16px}
+.wk-tab{background:transparent;border:0;border-radius:9px;padding:9px 13px;font-weight:800;font-size:13px;color:#cbd5e1;cursor:pointer;white-space:nowrap}
+.wk-tab:hover{background:rgba(255,255,255,.05)}
+.wk-tab.active{background:rgba(34,211,238,.14);color:var(--cyan);box-shadow:inset 0 -2px 0 var(--cyan)}
+.panel[data-tab] .section-actions .tab{display:none}
+.panel[data-tab]{display:none}
+.panel[data-tab].on{display:block}
+.wk-sub{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.wk-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:#0b1220;border:1px solid var(--border);font-size:12px;color:#cbd5e1}
+.wk-chip b{color:#fff}
+.pill.piece{border-color:rgba(34,197,94,.6);color:#bbf7d0;background:rgba(34,197,94,.10)}
+.pill.handle{border-color:rgba(245,158,11,.65);color:#fde68a;background:rgba(245,158,11,.12)}
+.wk-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.wk-kpi .box{background:#0b1220;border:1px solid var(--border);border-radius:14px;padding:12px}
+.wk-kpi .box small{color:var(--muted);display:block;font-size:11.5px;font-weight:800}
+.wk-kpi .box b{display:block;font-size:19px;margin-top:5px;color:#fff}
+.wk-search{max-width:260px}
+@media(max-width:760px){.wk-tabs{gap:3px;padding:4px}.wk-tab{padding:8px 10px;font-size:12px}}
 </style>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=10.0">
@@ -56,13 +75,20 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
   </div>
   <div class="toolbar">
     <a class="btn" href="index.html">🏠 الرئيسية</a>
-    <button onclick="expandAllSecs(true)">⬇️ فتح الكل</button>
-    <button onclick="expandAllSecs(false)">⬆️ طي الكل</button>
     <button onclick="loadAll()">🔄 تحديث</button>
   </div>
 </div>
 
-<nav class="workshop-nav" aria-label="أقسام الورشة"><button type="button" onclick="jumpWorkshop('secWorkers')">الصنايعية</button><button type="button" onclick="jumpWorkshop('secAtt')">الحضور</button><button type="button" onclick="jumpWorkshop('secPay')">السلف والقبض</button><button type="button" onclick="jumpWorkshop('secCost')">المصروفات</button><button type="button" onclick="jumpWorkshop('secProd')">الإنتاج</button><button type="button" onclick="jumpWorkshop('secCash')">خزنة الورشة</button><button type="button" onclick="jumpWorkshop('secStatement')">كشف حساب</button></nav>
+<nav class="wk-tabs" id="wkTabs" aria-label="أقسام الورشة">
+  <button type="button" class="wk-tab active" data-tab="overview" onclick="showTab('overview')">📊 نظرة عامة</button>
+  <button type="button" class="wk-tab" data-tab="workers" onclick="showTab('workers')">👷 الصنايعية</button>
+  <button type="button" class="wk-tab" data-tab="work" onclick="showTab('work')">📋 تسجيل الشغل</button>
+  <button type="button" class="wk-tab" data-tab="money" onclick="showTab('money')">💵 الخصومات والسلف</button>
+  <button type="button" class="wk-tab" data-tab="statement" onclick="showTab('statement')">📄 كشف الأسبوع</button>
+  <button type="button" class="wk-tab" data-tab="costs" onclick="showTab('costs')">🧰 المصروفات</button>
+  <button type="button" class="wk-tab" data-tab="production" onclick="showTab('production')">🧾 الإنتاج</button>
+  <button type="button" class="wk-tab" data-tab="cash" onclick="showTab('cash')">🏦 خزنة الورشة</button>
+</nav>
 <div class="panel" id="secRange">
   <div class="section-head"><h3>🗓️ الفترة</h3>
     <div class="section-actions">
@@ -81,7 +107,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
   </div>
 </div>
 
-<div class="panel" id="secStats">
+<div class="panel" id="secStats" data-tab="overview">
   <div class="section-head"><h2>📈 ملخص الفترة</h2>
     <div class="section-actions"><button class="tab" onclick="toggleSec('secStats')">طي / فتح</button></div>
   </div>
@@ -89,11 +115,17 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
 </div>
 
 <!-- ============ الصنايعية ============ -->
-<div class="panel" id="secWorkers">
+<div class="panel" id="secWorkers" data-tab="workers">
   <div class="section-head"><h2>👷 الصنايعية</h2>
     <div class="section-actions"><span class="badge" id="workersBadge">0</span><button class="tab" onclick="toggleSec('secWorkers')">طي / فتح</button></div>
   </div>
   <div class="section-body">
+    <div class="wk-sub" id="workerSummary"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      <input id="wSearch" class="wk-search" placeholder="🔎 ابحث باسم الصنايعي…" oninput="renderWorkers()">
+      <button class="tab" onclick="document.getElementById('wSearch').value='';renderWorkers()">مسح البحث</button>
+      <span class="muted" id="wCountHint"></span>
+    </div>
     <div id="workerCards"></div>
     <div id="workerForm" class="hidden"><details id="workerEditor"><summary>إضافة أو تعديل صنايعي</summary>
       <div class="note-box">في صنايعية بتتحاسب <b>باليومية</b> وفي بتتحاسب <b>بالساعة</b> — اختار نظام كل واحد هنا، والسيستم هيحسب مستحقه بالطريقة الصح. في الحالتين القبض بيفضل آخر الأسبوع من قسم «السلف والقبض».</div>
@@ -101,12 +133,18 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
         <input type="hidden" id="wId">
         <div><label>اسم الصنايعي *</label><input id="wName" placeholder="مثال: أسطى رمضان"></div>
         <div><label>الشغلانة</label><input id="wJob" placeholder="تصنيع / تركيب يد / قص"></div>
+        <div><label>نوع الحساب *</label><select id="wKind" onchange="togglePayFields()">
+          <option value="craftsman">صنايعي ورشة (بالساعة / مقاولة)</option>
+          <option value="handle_mounter">بيركّب يد (على كل 1000 يد)</option>
+        </select></div>
         <div><label>نظام الحساب *</label><select id="wPayType" onchange="togglePayFields()">
           <option value="daily">باليومية</option>
           <option value="hourly">بالساعة</option>
         </select></div>
         <div id="wWageBox"><label>اليومية (جنيه) *</label><input id="wWage" type="number" min="0" step="1"></div>
-        <div id="wRateBox" class="hidden"><label>سعر الساعة (جنيه) *</label><input id="wRate" type="number" min="0" step="0.5"></div>
+        <div id="wRateBox" class="hidden"><label>سعر الساعة (جنيه)</label><input id="wRate" type="number" min="0" step="0.5"></div>
+        <div id="wHandleBox" class="hidden"><label>سعر الألف يد (جنيه)</label><input id="wHandleRate" type="number" min="0" step="1"></div>
+        <div id="wPieceBox" class="hidden"><label>سعر الشنطة في المقاولة (اختياري)</label><input id="wPieceRate" type="number" min="0" step="0.01"></div>
         <div id="wHoursBox" class="hidden"><label>ساعات اليوم المعتادة</label><input id="wHours" type="number" min="0" step="0.5" value="8"></div>
         <div><label>التليفون</label><input id="wPhone" type="tel" dir="ltr" inputmode="numeric"></div>
         <div><label>تاريخ الاستلام</label><input id="wStart" type="date"></div>
@@ -124,7 +162,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
 
 <!-- ============ تسجيل الشغل ============ -->
 <!-- ============ ربح وخسارة الورشة ============ -->
-<div class="panel" id="secPnl">
+<div class="panel" id="secPnl" data-tab="overview">
   <div class="section-head"><h2>📊 الورشة كسبت ولا خسرت؟</h2>
     <div class="section-actions"><span class="badge" id="pnlBadge">—</span><button class="tab" onclick="toggleSec('secPnl')">طي / فتح</button></div>
   </div>
@@ -136,7 +174,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
   </div>
 </div>
 
-<div class="panel" id="secAtt">
+<div class="panel" id="secAtt" data-tab="work">
   <div class="section-head"><h2>📋 تسجيل شغل اليوم</h2>
     <div class="section-actions"><button class="tab" onclick="toggleSec('secAtt')">طي / فتح</button></div>
   </div>
@@ -148,18 +186,45 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
         <div><label> </label><button class="filled" onclick="saveAttendanceSheet()">💾 حفظ شغل اليوم</button></div>
       </div>
       <div class="table-wrap"><table id="attSheet"><thead><tr>
-        <th>الصنايعي</th><th>حضر؟</th><th>النظام</th><th>يوم / ساعات</th><th>السعر</th><th>إضافي</th><th>خصم</th><th>الصافي</th><th>ملاحظة</th>
+        <th>الصنايعي</th><th>حضر؟</th><th>النظام</th><th>يوم / ساعات</th><th>السعر</th><th>إضافي</th><th>الصافي</th><th>ملاحظة</th>
       </tr></thead><tbody id="attSheetBody"></tbody></table></div>
     </div>
     <h3 class="mini-title">سجل الشغل في الفترة</h3>
     <div class="table-wrap"><table><thead><tr>
-      <th>التاريخ</th><th>الصنايعي</th><th>النظام</th><th>يوم / ساعات</th><th>السعر</th><th>إضافي</th><th>خصم</th><th>المستحق</th><th>ملاحظة</th><th>تحكم</th>
+      <th>التاريخ</th><th>الصنايعي</th><th>النظام</th><th>يوم / ساعات</th><th>السعر</th><th>إضافي</th><th>المستحق</th><th>ملاحظة</th><th>تحكم</th>
     </tr></thead><tbody id="attBody"></tbody></table></div>
   </div>
 </div>
 
+<!-- ============ مقاولة وتركيب يد ============ -->
+<div class="panel" id="secPiece" data-tab="work">
+  <div class="section-head"><h2>🧾 مقاولة وتركيب يد</h2>
+    <div class="section-actions"><span class="badge" id="pieceBadge">0</span></div>
+  </div>
+  <div class="section-body">
+    <div class="note-box">المقاولة = شغلانة بسعر متفق عليه (مثال: 1000 شنطة × 2 جنيه للشنطة). تركيب اليد بيتحاسب على كل 1000 يد. الاتنين بيتسجلوا جنب الساعات في نفس الأسبوع، وكلهم بيدخلوا كشف الحساب.</div>
+    <div id="pieceForm">
+      <div class="form-grid">
+        <div><label>النوع *</label><select id="pcKind" onchange="onPieceKindChange()">
+          <option value="piece">مقاولة (شنط)</option>
+          <option value="handle">تركيب يد</option>
+        </select></div>
+        <div><label>الصنايعي *</label><select id="pcWorker" onchange="onPieceKindChange()"></select></div>
+        <div><label>التاريخ</label><input type="date" id="pcDate"></div>
+        <div><label id="pcQtyLabel">عدد الشنط *</label><input id="pcQty" type="number" min="0" step="1" oninput="calcPiece()"></div>
+        <div><label id="pcRateLabel">سعر الشنطة (جنيه) *</label><input id="pcRate" type="number" min="0" step="0.01" oninput="calcPiece()"></div>
+        <div><label>القيمة</label><input id="pcTotal" readonly></div>
+        <div style="grid-column:1/-1"><label>ملاحظة / اسم الشغلانة</label><input id="pcNote" placeholder="مثال: شنط كرافت 25 لمحل النور"></div>
+        <div><label> </label><button class="filled" onclick="savePiece()">💾 سجّل</button></div>
+      </div>
+    </div>
+    <h3 class="mini-title">شغل المقاولة واليد في الفترة</h3>
+    <div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>الصنايعي</th><th>النوع</th><th>الكمية</th><th>السعر</th><th>القيمة</th><th>ملاحظة</th><th>تحكم</th></tr></thead><tbody id="pieceBody"></tbody></table></div>
+  </div>
+</div>
+
 <!-- ============ السلف والقبض ============ -->
-<div class="panel" id="secPay">
+<div class="panel" id="secPay" data-tab="money">
   <div class="section-head"><h2>💵 السلف والقبض الأسبوعي</h2>
     <div class="section-actions"><button class="tab" onclick="toggleSec('secPay')">طي / فتح</button></div>
   </div>
@@ -198,8 +263,36 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
   </div>
 </div>
 
+<!-- ============ خصومات الصنايعية ============ -->
+<div class="panel" id="secDeduct" data-tab="money">
+  <div class="section-head"><h2>✂️ خصومات الصنايعية</h2>
+    <div class="section-actions"><span class="badge" id="dedBadge">0</span></div>
+  </div>
+  <div class="section-body">
+    <div class="note-box">كل خصم بيتسجل بالتاريخ والسبب. تقدر تخصم <b>بالساعات</b> (خصم ساعة أو ساعتين = سعر الساعة × الساعات) أو <b>بالفلوس</b> (خصم 50 جنيه مثلًا). الخصم بينزل من مستحق الصنايعي في كشف الحساب.</div>
+    <div id="dedForm">
+      <div class="form-grid">
+        <input type="hidden" id="ddId">
+        <div><label>الصنايعي *</label><select id="ddWorker"></select></div>
+        <div><label>التاريخ</label><input type="date" id="ddDate"></div>
+        <div><label>نوع الخصم *</label><select id="ddMode" onchange="onDedModeChange()">
+          <option value="money">بالفلوس (جنيه)</option>
+          <option value="hours">بالساعات</option>
+        </select></div>
+        <div id="ddHoursBox" class="hidden"><label>عدد الساعات *</label><input id="ddHours" type="number" min="0" step="0.5" oninput="calcDed()"></div>
+        <div><label id="ddAmountLabel">المبلغ (جنيه) *</label><input id="ddAmount" type="number" min="0" step="0.5" oninput="calcDed()"></div>
+        <div style="grid-column:1/-1"><label>سبب الخصم *</label><input id="ddReason" placeholder="مثال: إهمال في التكييس / تأخير"></div>
+        <div><label> </label><button class="filled" onclick="saveDeduction()">💾 سجّل الخصم</button></div>
+        <div><label> </label><button onclick="resetDeduction()">مسح الفورم</button></div>
+      </div>
+    </div>
+    <h3 class="mini-title">سجل الخصومات في الفترة</h3>
+    <div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>الصنايعي</th><th>النوع</th><th>الساعات</th><th>المبلغ</th><th>السبب</th><th>سجّله</th><th>تحكم</th></tr></thead><tbody id="dedBody"></tbody></table></div>
+  </div>
+</div>
+
 <!-- ============ مصروفات الورشة (خامات + مصاريف في حاجة واحدة) ============ -->
-<div class="panel" id="secCost">
+<div class="panel" id="secCost" data-tab="costs">
   <div class="section-head"><h2>🧰 مصروفات الورشة</h2>
     <div class="section-actions"><span class="badge" id="costBadge">0</span><button class="tab" onclick="toggleSec('secCost')">طي / فتح</button></div>
   </div>
@@ -227,7 +320,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
 </div>
 
 <!-- ============ إنتاج الورشة ============ -->
-<div class="panel" id="secProd">
+<div class="panel" id="secProd" data-tab="production">
   <div class="section-head"><h2>🧾 إنتاج الورشة</h2>
     <div class="section-actions"><span class="badge" id="prodBadge">0</span><button class="tab" onclick="toggleSec('secProd')">طي / فتح</button></div>
   </div>
@@ -261,7 +354,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
 </div>
 
 <!-- ============ خزنة الورشة ============ -->
-<div class="panel" id="secCash">
+<div class="panel" id="secCash" data-tab="cash">
   <div class="section-head"><h2>🏦 خزنة الورشة ورأس مالها</h2>
     <div class="section-actions"><span class="badge" id="cashBadge">0</span><button class="tab" onclick="toggleSec('secCash')">طي / فتح</button></div>
   </div>
@@ -286,15 +379,18 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
 </div>
 
 <!-- ============ كشف حساب ============ -->
-<div class="panel" id="secStatement">
-  <div class="section-head"><h2>📄 كشف حساب صنايعي</h2>
-    <div class="section-actions"><button class="tab" onclick="toggleSec('secStatement')">طي / فتح</button></div>
+<div class="panel" id="secStatement" data-tab="statement">
+  <div class="section-head"><h2>📄 كشف حساب الأسبوع</h2>
+    <div class="section-actions"><span class="badge" id="stmtBadge">—</span></div>
   </div>
   <div class="section-body">
     <div class="form-grid">
       <div><label>الصنايعي</label><select id="sWorker" onchange="loadStatement()"></select></div>
-      <div><label>من</label><input id="sFrom" type="date" onchange="loadStatement()"></div>
+      <div><label>من (بداية الأسبوع)</label><input id="sFrom" type="date" onchange="loadStatement()"></div>
       <div><label>إلى</label><input id="sTo" type="date" onchange="loadStatement()"></div>
+      <div><label> </label><button class="tab" onclick="shiftWeek(-1)">◀ الأسبوع اللي فات</button></div>
+      <div><label> </label><button class="tab" onclick="thisWeek()">الأسبوع الحالي</button></div>
+      <div><label> </label><button class="tab" onclick="shiftWeek(1)">الأسبوع اللي جاي ▶</button></div>
       <div><label> </label><button onclick="printStatement()">🖨️ طباعة</button></div>
     </div>
     <div id="statementBox"></div>
@@ -318,6 +414,7 @@ function jpost(url,body){return authFetch(url,{method:'POST',headers:{'Content-T
 function jdel(url){return authFetch(url,{method:'DELETE'});}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>(Number(v)||0).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2});
+const dmy=v=>{try{return window.czDate?czDate(v):String(v||'');}catch(e){return String(v||'');}};
 const $=id=>document.getElementById(id);
 const today=()=>new Date().toISOString().slice(0,10);
 const NEW_TYPE='__new__';
@@ -382,31 +479,55 @@ function renderPnl(){const t=D.totals||{};
 /* ===================== الصنايعية ===================== */
 function payPill(pt){return pt==='hourly'?'<span class="pill hourly">بالساعة</span>':'<span class="pill daily">باليومية</span>';}
 function togglePayFields(){const hourly=$('wPayType').value==='hourly';
-  $('wWageBox').classList.toggle('hidden',hourly);
-  $('wRateBox').classList.toggle('hidden',!hourly);
-  $('wHoursBox').classList.toggle('hidden',!hourly);}
+  const mounter=$('wKind').value==='handle_mounter';
+  $('wWageBox').classList.toggle('hidden',hourly||mounter);
+  $('wRateBox').classList.toggle('hidden',!hourly||mounter);
+  $('wHoursBox').classList.toggle('hidden',!hourly||mounter);
+  $('wHandleBox').classList.toggle('hidden',!mounter);
+  $('wPieceBox').classList.toggle('hidden',mounter);}
 
+function kindPill(k){return k==='handle_mounter'?'<span class="pill handle">بيركّب يد</span>':'<span class="pill piece">صنايعي</span>';}
+function rateText(w){
+  if(w.worker_kind==='handle_mounter') return Number(w.handle_rate)>0?money(w.handle_rate)+' ج / 1000 يد':'<span class="negative">سعر الـ1000 يد مش متسجل</span>';
+  const parts=[];
+  if(Number(w.hourly_rate)>0) parts.push(money(w.hourly_rate)+' ج/ساعة');
+  if(Number(w.daily_wage)>0) parts.push(money(w.daily_wage)+' ج/يوم');
+  return parts.length?parts.join(' · '):'<span class="negative">السعر مش متسجل</span>';
+}
 function renderWorkers(){
-  const workers=D.summary||[];
-  const lines=workers.map(w=>{
-    const hourly=w.pay_type==='hourly';
-    const rate=hourly?w.hourly_rate:w.daily_wage;
-    const time=hourly?w.period_hours:w.period_days;
-    return `<tr><td><b>${esc(w.name)}</b>${w.phone?`<small class="worker-phone"><bdi>${esc(w.phone)}</bdi></small>`:''}${w.is_active?'':'<span class="pill">موقوف</span>'}</td>
-      <td>${esc(w.job_title||'—')}</td><td>${payPill(w.pay_type)}</td><td>${money(rate)} ج</td><td>${money(time)} ${hourly?'ساعة':'يوم'}</td>
-      <td><b>${money(w.period_earned)}</b></td><td>${money(w.period_advances)}</td><td>${money(w.period_paid)}</td>
+  const box=$('wSearch'); const q=box?String(box.value||'').trim().toLowerCase():'';
+  const all=D.summary||[];
+  const list=q?all.filter(w=>String(w.name||'').toLowerCase().includes(q)):all;
+  const active=all.filter(w=>Number(w.is_active||1)===1);
+  const crafts=active.filter(w=>w.worker_kind!=='handle_mounter').length;
+  const mounters=active.filter(w=>w.worker_kind==='handle_mounter').length;
+  const due=all.reduce((a,w)=>a+Math.max(0,Number(w.balance)||0),0);
+  if($('workerSummary')) $('workerSummary').innerHTML=
+    `<span class="wk-chip">صنايعية: <b>${crafts}</b></span><span class="wk-chip">بيركّبوا يد: <b>${mounters}</b></span><span class="wk-chip">مستحق ليهم كلهم: <b>${money(due)} ج</b></span>`;
+  if($('wCountHint')) $('wCountHint').textContent=list.length?list.length+' في القائمة':'';
+  const lines=list.map(w=>{
+    const period=w.worker_kind==='handle_mounter'
+      ? money(w.period_handles)+' يد'
+      : money(w.period_hours)+' ساعة · '+money(w.period_days)+' يوم'+(Number(w.period_pieces)?' · '+money(w.period_pieces)+' شنطة مقاولة':'');
+    return `<tr><td><b>${esc(w.name)}</b>${w.phone?`<small class="worker-phone"><bdi>${esc(w.phone)}</bdi></small>`:''}${Number(w.is_active||1)?'':' <span class="pill">موقوف</span>'}</td>
+      <td>${kindPill(w.worker_kind)}</td><td>${esc(w.job_title||'—')}</td><td>${rateText(w)}</td>
+      <td>${period}</td><td><b>${money(w.period_earned)}</b></td>
+      <td class="negative">${Number(w.period_deductions)?money(w.period_deductions):'—'}</td>
+      <td>${money(w.period_advances)}</td><td>${money(w.period_paid)}</td>
       <td><b class="${Number(w.balance)>=0?'positive':'negative'}"><bdi dir="ltr">${money(w.balance)}</bdi></b>${Number(w.balance)<0?'<small class="worker-overpaid">مدفوع له زيادة</small>':''}</td>
       ${D.can.manage?`<td class="actions"><button onclick="editWorker(${Number(w.id)})">تعديل</button><button class="danger" onclick="delWorker(${Number(w.id)})">حذف</button></td>`:''}</tr>`;
   }).join('');
-  $('workerCards').innerHTML=workers.length?`<div class="table-wrap"><table id="workerTable"><thead><tr><th>الصنايعي</th><th>الشغلانة</th><th>النظام</th><th>الأجر</th><th>الفترة</th><th>مستحق الفترة</th><th>سلف الفترة</th><th>مقبوض الفترة</th><th>الرصيد الكلي</th>${D.can.manage?'<th>تحكم</th>':''}</tr></thead><tbody>${lines}</tbody></table></div><p class="muted" style="margin:5px 0 8px">${workers.length} صنايعي في القائمة. الرصيد الكلي من كل الفترات، حتى لو فلترت الجدول.</p>`:'<div class="muted">لسه مفيش صنايعية.</div>';
-  const opts=(D.workers||[]).filter(w=>Number(w.is_active||1)===1).map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
-  ['aWorker','pWorker','sWorker'].forEach(id=>{const el=$(id);const cur=el.value;el.innerHTML=opts;if(cur)el.value=cur;});}
+  $('workerCards').innerHTML=list.length?`<div class="table-wrap"><table id="workerTable"><thead><tr><th>الصنايعي</th><th>النوع</th><th>الشغلانة</th><th>الأجر</th><th>شغل الفترة</th><th>مستحق</th><th>خصم</th><th>سلف</th><th>مقبوض</th><th>الرصيد</th>${D.can.manage?'<th>تحكم</th>':''}</tr></thead><tbody>${lines}</tbody></table></div>`:'<div class="muted">مفيش صنايعية مطابقين للبحث.</div>';
+  const workers=(D.workers||[]).filter(w=>Number(w.is_active||1)===1);
+  const opts=workers.map(w=>`<option value="${w.id}">${esc(w.name)}${w.worker_kind==='handle_mounter'?' — يد':''}</option>`).join('');
+  ['aWorker','pWorker','sWorker','ddWorker','pcWorker'].forEach(id=>{const el=$(id);if(!el)return;const cur=el.value;el.innerHTML=opts;if(cur)el.value=cur;});
+}
 
 /* ===================== شيت الشغل ===================== */
 function renderAttendanceSheet(){
   const d=$('attDate').value||today();
   const done={}; (D.attendance||[]).filter(a=>a.work_date===d).forEach(a=>done[a.worker_id]=a);
-  $('attSheetBody').innerHTML=(D.workers||[]).filter(w=>Number(w.is_active||1)===1).map(w=>{
+  $('attSheetBody').innerHTML=(D.workers||[]).filter(w=>Number(w.is_active||1)===1&&w.worker_kind!=='handle_mounter').map(w=>{
     const a=done[w.id];
     const pt=(a&&a.pay_type)?a.pay_type:(w.pay_type==='hourly'?'hourly':'daily');
     const hourly=pt==='hourly';
@@ -424,7 +545,6 @@ function renderAttendanceSheet(){
       <td>${unitCell}</td>
       <td>${priceCell}</td>
       <td><input class="att-extra" type="number" value="${a?Number(a.extra_amount||0):0}" style="min-width:80px"></td>
-      <td><input class="att-ded" type="number" value="${a?Number(a.deduction_amount||0):0}" style="min-width:80px"></td>
       <td><b class="att-net">${a?money(a.amount):money(baseNet)}</b></td>
       <td><input class="att-note" value="${a?esc(a.note||''):''}"></td>
     </tr>`;}).join('')||'<tr><td colspan="9" class="muted">ضيف صنايعية الأول</td></tr>';
@@ -432,11 +552,11 @@ function renderAttendanceSheet(){
 
 function recalcSheetRow(e){const tr=e.target.closest('tr');if(!tr)return;
   const hourly=tr.dataset.pt==='hourly';
-  const x=Number(tr.querySelector('.att-extra').value)||0, d=Number(tr.querySelector('.att-ded').value)||0;
+  const x=Number(tr.querySelector('.att-extra').value)||0;
   let base=0;
   if(hourly){ base=(Number(tr.querySelector('.att-rate').value)||0)*(Number(tr.querySelector('.att-hours').value)||0); }
   else { base=(Number(tr.querySelector('.att-wage').value)||0)*(Number(tr.querySelector('.att-frac').value)||0); }
-  tr.querySelector('.att-net').textContent=money(Math.max(0,base+x-d));}
+  tr.querySelector('.att-net').textContent=money(Math.max(0,base+x));}
 
 async function saveAttendanceSheet(){
   const work_date=$('attDate').value||today();
@@ -450,8 +570,9 @@ async function saveAttendanceSheet(){
       hours: hourly?(Number(tr.querySelector('.att-hours').value)||0):0,
       hourly_rate: hourly?(Number(tr.querySelector('.att-rate').value)||0):0,
       extra_amount:Number(tr.querySelector('.att-extra').value)||0,
-      deduction_amount:Number(tr.querySelector('.att-ded').value)||0,
+      deduction_amount:0,
       note:tr.querySelector('.att-note').value };});
+  // الخصم مبقاش بيتسجل من شيت اليوم — ليه تبويب «الخصومات والسلف» بسببه.
   if(!rows.length) return;
   try{ await jpost('/save-workshop-attendance',{rows}); await loadAll(); alert('اتسجل شغل يوم '+work_date); }
   catch(e){ alert(e.message); }}
@@ -465,10 +586,10 @@ function attRowHtml(a){
   const hourly=a.pay_type==='hourly';
   if(Number(editingAttId)!==Number(a.id)){
     return `<tr>
-    <td>${esc(a.work_date)}</td><td>${esc(a.worker_name)}</td><td>${payPill(a.pay_type)}</td>
+    <td>${dmy(a.work_date)}</td><td>${esc(a.worker_name)}</td><td>${payPill(a.pay_type)}</td>
     <td>${hourly?money(a.hours)+' ساعة':a.day_fraction+' يوم'}</td>
     <td>${money(hourly?a.hourly_rate:a.daily_wage)}</td>
-    <td>${money(a.extra_amount)}</td><td>${money(a.deduction_amount)}</td><td><b>${money(a.amount)}</b></td><td>${esc(a.note||'')}</td>
+    <td>${money(a.extra_amount)}</td><td><b>${money(a.amount)}</b></td><td>${esc(a.note||'')}</td>
     <td>${D.can.manage?`<div class="att-actions"><button class="tab" onclick="startEditAtt(${a.id})">تعديل</button><button class="danger" onclick="delRow('/delete-workshop-attendance/${a.id}')">حذف</button></div>`:''}</td></tr>`;
   }
   // وضع التعديل: كل خانة بتتحول input في مكانها، والمستحق بيتحسب لحظيًا
@@ -482,7 +603,6 @@ function attRowHtml(a){
       <small class="muted att-e-unit-label">${hourly?'ساعة':'يوم'}</small></td>
     <td><input type="number" step="0.5" min="0" class="att-e-price" value="${hourly?Number(a.hourly_rate||0):Number(a.daily_wage||0)}" oninput="calcAttPreview(${a.id})"></td>
     <td><input type="number" step="0.5" min="0" class="att-e-extra" value="${Number(a.extra_amount||0)}" oninput="calcAttPreview(${a.id})"></td>
-    <td><input type="number" step="0.5" min="0" class="att-e-ded" value="${Number(a.deduction_amount||0)}" oninput="calcAttPreview(${a.id})"></td>
     <td><b class="att-e-total">${money(a.amount)}</b></td>
     <td><input class="att-e-note" value="${esc(a.note||'')}" placeholder="ملاحظة"></td>
     <td><div class="att-actions"><button class="ok" onclick="saveEditAtt(${a.id})">حفظ</button><button class="tab" onclick="cancelEditAtt()">إلغاء</button></div></td></tr>`;
@@ -506,8 +626,7 @@ function calcAttPreview(id){
   const units=Number(tr.querySelector('.att-e-units').value)||0;
   const price=Number(tr.querySelector('.att-e-price').value)||0;
   const extra=Number(tr.querySelector('.att-e-extra').value)||0;
-  const ded=Number(tr.querySelector('.att-e-ded').value)||0;
-  const total=Math.max(0,(units*price)+extra-ded);
+  const total=Math.max(0,(units*price)+extra);
   const el=tr.querySelector('.att-e-total'); if(el) el.textContent=money(total);
 }
 async function saveEditAtt(id){
@@ -525,7 +644,7 @@ async function saveEditAtt(id){
     daily_wage:hourly?0:price,
     hourly_rate:hourly?price:0,
     extra_amount:Number(tr.querySelector('.att-e-extra').value)||0,
-    deduction_amount:Number(tr.querySelector('.att-e-ded').value)||0,
+    deduction_amount:0,
     note:tr.querySelector('.att-e-note').value
   };
   const btn=tr.querySelector('.att-actions .ok'); if(btn){btn.disabled=true;btn.textContent='بيحفظ…';}
@@ -533,7 +652,26 @@ async function saveEditAtt(id){
   catch(e){ alert(e.message); if(btn){btn.disabled=false;btn.textContent='حفظ';} }
 }
 function renderTables(){
-  $('attBody').innerHTML=rowsHtml(D.attendance||[],a=>attRowHtml(a),'مفيش شغل مسجل في الفترة دي');
+  const workRows=(D.attendance||[]).filter(a=>(a.entry_kind||'work')==='work');
+  $('attBody').innerHTML=rowsHtml(workRows,a=>attRowHtml(a),'مفيش شغل مسجل في الفترة دي',9);
+
+  const pieceRows=(D.attendance||[]).filter(a=>['piece','handle'].includes(a.entry_kind));
+  if($('pieceBody')) $('pieceBody').innerHTML=rowsHtml(pieceRows,a=>`<tr>
+    <td>${dmy(a.work_date)}</td><td>${esc(a.worker_name)}</td>
+    <td>${a.entry_kind==='handle'?'<span class="pill handle">تركيب يد</span>':'<span class="pill piece">مقاولة</span>'}</td>
+    <td><b>${money(a.piece_qty)}</b> ${a.entry_kind==='handle'?'يد':'شنطة'}</td>
+    <td>${money(a.piece_rate)}${a.entry_kind==='handle'?' / 1000':' / شنطة'}</td>
+    <td><b>${money(a.amount)}</b></td><td>${esc(a.note||'')}</td>
+    <td>${D.can.manage?`<button class="danger" onclick="delRow('/delete-workshop-attendance/${a.id}')">حذف</button>`:''}</td></tr>`,'مفيش مقاولة أو تركيب يد في الفترة دي',8);
+  if($('pieceBadge')) $('pieceBadge').textContent=pieceRows.length+' حركة';
+
+  if($('dedBody')) $('dedBody').innerHTML=rowsHtml(D.deductions||[],d=>`<tr>
+    <td>${dmy(d.ded_date)}</td><td>${esc(d.worker_name)}</td>
+    <td>${d.mode==='hours'?'<span class="pill hourly">بالساعات</span>':'<span class="pill">بالفلوس</span>'}</td>
+    <td>${d.mode==='hours'?money(d.hours)+' ساعة':'—'}</td>
+    <td><b class="negative">${money(d.amount)}</b></td><td>${esc(d.reason||'')}</td><td>${esc(d.created_by||'')}</td>
+    <td>${D.can.deduct?`<button class="danger" onclick="delRow('/delete-workshop-deduction/${d.id}')">حذف</button>`:''}</td></tr>`,'مفيش خصومات في الفترة دي',8);
+  if($('dedBadge')) $('dedBadge').textContent=(D.deductions||[]).length+' خصم';
 
   $('advBody').innerHTML=rowsHtml(D.advances||[],a=>`<tr>
     <td>${esc(a.advance_date)}</td><td>${esc(a.worker_name)}</td><td><b>${money(a.amount)}</b></td><td>${esc(a.note||'')}</td>
@@ -570,17 +708,20 @@ function renderTables(){
 async function delRow(url){ if(!confirm('تأكيد الحذف؟'))return; try{ await jdel(url); await loadAll(); }catch(e){ alert(e.message); } }
 
 /* ===================== الصنايعي ===================== */
-function resetWorker(){['wId','wName','wJob','wWage','wRate','wPhone','wNotes'].forEach(i=>$(i).value='');
-  $('wHours').value=8;$('wStart').value=today();$('wActive').value='1';$('wPayType').value='daily';togglePayFields();}
+function resetWorker(){['wId','wName','wJob','wWage','wRate','wPhone','wNotes','wHandleRate','wPieceRate'].forEach(i=>$(i).value='');
+  $('wHours').value=8;$('wStart').value=today();$('wActive').value='1';$('wPayType').value='hourly';$('wKind').value='craftsman';togglePayFields();}
 function editWorker(id){const w=(D.workers||[]).find(x=>x.id===id);if(!w)return;
   $('wId').value=w.id;$('wName').value=w.name||'';$('wJob').value=w.job_title||'';
+  $('wKind').value=(w.worker_kind==='handle_mounter')?'handle_mounter':'craftsman';
   $('wPayType').value=(w.pay_type==='hourly')?'hourly':'daily'; togglePayFields();
+  $('wHandleRate').value=w.handle_rate||0;$('wPieceRate').value=w.piece_rate||0;
   $('wWage').value=w.daily_wage||0;$('wRate').value=w.hourly_rate||0;$('wHours').value=w.default_hours||8;
   $('wPhone').value=w.phone||'';$('wStart').value=w.start_date||today();$('wActive').value=String(Number(w.is_active||1));$('wNotes').value=w.notes||'';
   $('workerEditor').open=true;$('workerForm').scrollIntoView({block:'center',behavior:'smooth'});}
 async function saveWorker(){ try{
   await jpost('/save-workshop-worker',{id:Number($('wId').value)||0,name:$('wName').value,job_title:$('wJob').value,
-    pay_type:$('wPayType').value,
+    pay_type:$('wPayType').value, worker_kind:$('wKind').value,
+    handle_rate:Number($('wHandleRate').value)||0, piece_rate:Number($('wPieceRate').value)||0,
     daily_wage:Number($('wWage').value)||0, hourly_rate:Number($('wRate').value)||0, default_hours:Number($('wHours').value)||8,
     phone:$('wPhone').value,start_date:$('wStart').value,
     is_active:Number($('wActive').value),notes:$('wNotes').value});
@@ -684,49 +825,185 @@ async function saveCash(){ try{
 
 /* ===================== كشف حساب ===================== */
 async function loadStatement(){
-  const w=Number($('sWorker').value); if(!w){ $('statementBox').innerHTML=''; return; }
+  const w=Number($('sWorker').value); if(!w){ $('statementBox').innerHTML=''; if($('stmtBadge'))$('stmtBadge').textContent='—'; return; }
   const p=new URLSearchParams(); if($('sFrom').value)p.set('from',$('sFrom').value); if($('sTo').value)p.set('to',$('sTo').value);
   try{ const d=await authFetch('/workshop-worker-statement/'+w+'?'+p.toString());
-    const rate=d.worker.pay_type==='hourly'?`سعر الساعة ${money(d.worker.hourly_rate)} ج`:`يومية ${money(d.worker.daily_wage)} ج`;
+    const wk=d.worker, t=d.totals||{};
+    const rateLine = wk.worker_kind==='handle_mounter'
+      ? (Number(wk.handle_rate)>0?`سعر الألف يد ${money(wk.handle_rate)} ج`:'سعر الألف يد لسه مش متسجل')
+      : [`سعر الساعة ${Number(wk.hourly_rate)>0?money(wk.hourly_rate)+' ج':'مش متسجل'}`,`اليومية ${Number(wk.daily_wage)>0?money(wk.daily_wage)+' ج':'مش متسجل'}`].join(' · ');
+    const appr=d.approval||null;
+    const apprLine = appr&&appr.status==='approved'
+      ? `<span class="pill" style="color:#bbf7d0">✅ معتمد بواسطة ${esc(appr.approved_by||'')}</span> <span class="muted">${esc(appr.approved_at||'')}</span>`
+      : `<span class="pill warn">⏳ لسه مش معتمد</span>`;
+    const apprBtns = D.can.approve ? (appr&&appr.status==='approved'
+      ? `<button class="tab" onclick="unapproveWeek(${wk.id})">↩️ إلغاء الاعتماد</button>`
+      : `<button class="ok" onclick="approveWeek(${wk.id})">✅ اعتماد الكشف</button>`) : '';
     $('statementBox').innerHTML=`
-      <div class="note-box"><b>${esc(d.worker.name)}</b> — ${esc(d.worker.job_title||'')} · ${esc(d.worker.pay_type_label)} · ${rate}
-      <br>رصيد أول المدة: <b>${money(d.opening_balance)}</b> · مستحق الفترة: <b>${money(d.totals.earned)}</b> · سلف: <b>${money(d.totals.advances)}</b> · مقبوض: <b>${money(d.totals.paid)}</b>
-      <br>الرصيد النهائي: <b class="${d.closing_balance>=0?'positive':'negative'}">${money(d.closing_balance)} ج</b> ${d.closing_balance>=0?'(ليه عندك)':'(أخد بالزيادة)'}</div>
+      <div class="note-box"><b>${esc(wk.name)}</b> — ${esc(wk.job_title||'')} · ${kindPill(wk.worker_kind)} · ${rateLine}
+        <br>من <b>${esc(d.period_from||'—')}</b> إلى <b>${esc(d.period_to||'—')}</b> · رصيد أول المدة: <b>${money(d.opening_balance)}</b> ج
+        <br>${apprLine} ${apprBtns}</div>
+      <div class="wk-kpi">
+        <div class="box"><small>ساعات</small><b>${money(t.hours)}</b></div>
+        <div class="box"><small>أيام</small><b>${money(t.days)}</b></div>
+        <div class="box"><small>مقاولة</small><b>${money(t.piece_earn)} <span class="muted" style="font-size:11px">(${money(t.pieces)} شنطة)</span></b></div>
+        <div class="box"><small>تركيب يد</small><b>${money(t.handle_earn)} <span class="muted" style="font-size:11px">(${money(t.handles)} يد)</span></b></div>
+        <div class="box"><small>إجمالي المستحق</small><b class="positive">${money(t.earned)}</b></div>
+        <div class="box"><small>خصومات${Number(t.deduction_hours)?' ('+money(t.deduction_hours)+' ساعة)':''}</small><b class="negative">${money(t.deductions)}</b></div>
+        <div class="box"><small>سلف</small><b class="negative">${money(t.advances)}</b></div>
+        <div class="box"><small>مقبوض</small><b class="negative">${money(t.paid)}</b></div>
+        <div class="box"><small>صافي المستحق</small><b class="${Number(t.net_due)>=0?'positive':'negative'}">${money(t.net_due)} ج</b></div>
+      </div>
       <div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>التفاصيل</th><th>ليه</th><th>عليه</th><th>الرصيد</th></tr></thead>
-      <tbody>${d.rows.length?d.rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.kind)}</td><td>${esc(r.detail||'')}</td>
+      <tbody>${d.rows.length?d.rows.map(r=>`<tr><td>${dmy(r.date)}</td><td>${esc(r.kind)}</td><td>${esc(r.detail||'')}</td>
         <td class="positive">${r.credit?money(r.credit):''}</td><td class="negative">${r.debit?money(r.debit):''}</td>
-        <td><b>${money(r.balance)}</b></td></tr>`).join(''):'<tr><td colspan="6" class="muted">مفيش حركات</td></tr>'}</tbody></table></div>`;
+        <td><b>${money(r.balance)}</b></td></tr>`).join(''):'<tr><td colspan="6" class="muted">مفيش حركات في الفترة دي</td></tr>'}</tbody></table></div>`;
+    if($('stmtBadge')) $('stmtBadge').textContent = appr&&appr.status==='approved' ? 'معتمد' : 'مش معتمد';
   }catch(e){ $('statementBox').innerHTML='<div class="note-box negative">'+esc(e.message)+'</div>'; } }
+
 function printStatement(){ const b=$('statementBox').innerHTML; if(!b) return alert('اختار صنايعي الأول');
   const w=window.open('','_blank'); w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>كشف حساب</title>
   <style>body{font-family:Tahoma;padding:24px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:7px;text-align:center}
-  .note-box{border:1px solid #999;padding:12px;margin-bottom:14px;line-height:1.9}</style></head><body>${b}</main></div></div></body></html>`);
+  .note-box{border:1px solid #999;padding:12px;margin-bottom:14px;line-height:1.9}
+  .wk-kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+  .wk-kpi .box{border:1px solid #999;padding:8px}.wk-kpi small{color:#555;display:block}.wk-kpi b{font-size:16px}</style></head><body>${b}</body></html>`);
   w.document.close(); w.print(); }
+
+/* ===================== التبويبات ===================== */
+const WK_TABS=['overview','workers','work','money','statement','costs','production','cash'];
+function showTab(name){
+  if(WK_TABS.indexOf(name)<0) name='overview';
+  document.querySelectorAll('.panel[data-tab]').forEach(el=>el.classList.toggle('on',el.dataset.tab===name));
+  document.querySelectorAll('.wk-tab').forEach(el=>el.classList.toggle('active',el.dataset.tab===name));
+  try{ localStorage.setItem('wk_tab',name); }catch(e){}
+  if(name==='statement'&&$('sWorker').value) loadStatement();
+}
+
+/* ===================== المقاولة وتركيب اليد ===================== */
+function onPieceKindChange(){
+  const kind=$('pcKind').value==='handle'?'handle':'piece';
+  $('pcQtyLabel').textContent=kind==='handle'?'عدد اليد *':'عدد الشنط *';
+  $('pcRateLabel').textContent=kind==='handle'?'سعر الألف يد (جنيه) *':'سعر الشنطة (جنيه) *';
+  const sel=$('pcWorker'); const cur=sel.value;
+  const workers=(D.workers||[]).filter(w=>Number(w.is_active||1)===1);
+  const preferred=workers.filter(w=>kind==='handle'?w.worker_kind==='handle_mounter':w.worker_kind!=='handle_mounter');
+  sel.innerHTML=(preferred.length?preferred:workers).map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
+  if(cur&&[...sel.options].some(o=>o.value===cur)) sel.value=cur;
+  const w=(D.workers||[]).find(x=>String(x.id)===String(sel.value))||{};
+  if(kind==='handle'&&Number(w.handle_rate)>0) $('pcRate').value=w.handle_rate;
+  calcPiece();
+}
+function calcPiece(){
+  const kind=$('pcKind').value==='handle'?'handle':'piece';
+  const q=Number($('pcQty').value)||0, r=Number($('pcRate').value)||0;
+  const total=kind==='handle'?Math.round((q/1000)*r*100)/100:Math.round(q*r*100)/100;
+  $('pcTotal').value=total||'';
+}
+async function savePiece(){
+  const kind=$('pcKind').value==='handle'?'handle':'piece';
+  const q=Number($('pcQty').value)||0, r=Number($('pcRate').value)||0;
+  if(!(q>0)) return alert(kind==='handle'?'اكتب عدد اليد':'اكتب عدد الشنط');
+  if(!(r>0)) return alert(kind==='handle'?'اكتب سعر الألف يد':'اكتب سعر الشنطة');
+  try{
+    await jpost('/save-workshop-work-entry',{worker_id:Number($('pcWorker').value),entry_kind:kind,
+      work_date:$('pcDate').value||today(),piece_qty:q,piece_rate:r,note:$('pcNote').value});
+    $('pcQty').value='';$('pcNote').value='';$('pcTotal').value='';
+    await loadAll();
+  }catch(e){ alert(e.message); }
+}
+
+/* ===================== الخصومات ===================== */
+function onDedModeChange(){
+  const hours=$('ddMode').value==='hours';
+  $('ddHoursBox').classList.toggle('hidden',!hours);
+  $('ddAmountLabel').textContent=hours?'المبلغ المحسوب (جنيه)':'المبلغ (جنيه) *';
+  $('ddAmount').readOnly=hours;
+  calcDed();
+}
+function calcDed(){
+  if($('ddMode').value!=='hours') return;
+  const wid=Number($('ddWorker').value); const w=(D.workers||[]).find(x=>Number(x.id)===wid)||{};
+  const rate=Number(w.hourly_rate)||(Number(w.daily_wage)/(Number(w.default_hours)||8))||0;
+  const h=Number($('ddHours').value)||0;
+  $('ddAmount').value=rate>0?Math.round(h*rate*100)/100:'';
+}
+function resetDeduction(){['ddId','ddHours','ddAmount','ddReason'].forEach(i=>{if($(i))$(i).value='';});
+  $('ddMode').value='money'; if($('ddDate'))$('ddDate').value=today(); onDedModeChange();}
+async function saveDeduction(){
+  const mode=$('ddMode').value==='hours'?'hours':'money';
+  const reason=String($('ddReason').value||'').trim();
+  if(!reason) return alert('اكتب سبب الخصم');
+  const body={id:Number($('ddId').value)||0,worker_id:Number($('ddWorker').value),ded_date:$('ddDate').value||today(),mode,reason,
+    hours:mode==='hours'?(Number($('ddHours').value)||0):0, amount:Number($('ddAmount').value)||0};
+  try{ await jpost('/save-workshop-deduction',body); resetDeduction(); await loadAll(); }
+  catch(e){ alert(e.message); }
+}
+
+/* ===================== الأسبوع والاعتماد ===================== */
+function weekStartOf(d){const x=new Date(d);const diff=(x.getDay()+1)%7;x.setDate(x.getDate()-diff);return x;}
+function isoDate(d){return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);}
+function thisWeek(){const st=weekStartOf(new Date());const en=new Date(st);en.setDate(en.getDate()+6);
+  $('sFrom').value=isoDate(st);$('sTo').value=isoDate(en);loadStatement();}
+function shiftWeek(n){const st=$('sFrom').value?new Date($('sFrom').value):weekStartOf(new Date());
+  st.setDate(st.getDate()+7*n);const en=new Date(st);en.setDate(en.getDate()+6);
+  $('sFrom').value=isoDate(st);$('sTo').value=isoDate(en);loadStatement();}
+async function approveWeek(wid){
+  try{ await jpost('/approve-workshop-week',{worker_id:wid,week_from:$('sFrom').value,week_to:$('sTo').value}); await loadStatement(); }
+  catch(e){ alert(e.message); }
+}
+async function unapproveWeek(wid){
+  if(!confirm('إلغاء اعتماد الكشف؟')) return;
+  try{ await jpost('/unapprove-workshop-week',{worker_id:wid,week_from:$('sFrom').value,week_to:$('sTo').value}); await loadStatement(); }
+  catch(e){ alert(e.message); }
+}
+
+/* ===================== بوابة الصلاحية ===================== */
+/* اللي مالوش صلاحية على الورشة ما بيدخلهاش أصلاً: بنتأكد من السيرفر نفسه
+   (مش من البيانات المخزنة في المتصفح) قبل ما نحمّل أي حاجة. */
+async function guardWorkshopAccess(){
+  const allowed=(u)=>{ if(!u) return false;
+    if(u.username==='admin'||u.role==='super_admin') return true;
+    return Number(u.perm_view_workshop||0)===1||Number(u.perm_manage_workshop||0)===1; };
+  try{
+    const me=await authFetch('/current-user');
+    const u=me.user||{};
+    if(!allowed(u)){ location.replace('index.html'); return false; }
+    try{ localStorage.setItem('user',JSON.stringify(u)); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
 
 /* ===================== التحميل ===================== */
 async function loadAll(){
   try{
     D=await authFetch('/workshop-dashboard-data'+qs());
-    $('workerForm').classList.toggle('hidden',!D.can.manage);
-    $('costForms').classList.toggle('hidden',!D.can.manage);
-    $('attForm').classList.toggle('hidden',!D.can.manage);
-    $('prodForms').classList.toggle('hidden',!D.can.manage);
-    $('payForms').classList.toggle('hidden',!D.can.pay);
-    $('cashForm').classList.toggle('hidden',!D.can.capital);
-    $('secPnl').classList.toggle('hidden',!D.can.totals);
+    const can=D.can||{};
+    $('workerForm').classList.toggle('hidden',!can.manage);
+    $('costForms').classList.toggle('hidden',!can.manage);
+    $('attForm').classList.toggle('hidden',!can.manage);
+    $('prodForms').classList.toggle('hidden',!can.manage);
+    if($('pieceForm')) $('pieceForm').classList.toggle('hidden',!can.manage);
+    if($('dedForm')) $('dedForm').classList.toggle('hidden',!can.deduct);
+    $('payForms').classList.toggle('hidden',!can.advance);
+    $('cashForm').classList.toggle('hidden',!can.capital);
+    $('secPnl').classList.toggle('hidden',!can.totals);
     renderCostTypes(); renderStats(); renderPnl(); renderWorkers(); renderTables(); renderAttendanceSheet();
+    if($('pcKind')) onPieceKindChange();
     if($('sWorker').value) loadStatement();
   }catch(e){ alert('تعذر تحميل بيانات الورشة: '+e.message); }
 }
 
 (function init(){
-  restoreSecs();
-  ['attDate','aDate','pDate','cstDate','cDate','prDate'].forEach(i=>$(i).value=today());
+  expandAllSecs(true);
+  ['attDate','aDate','pDate','cstDate','cDate','prDate','ddDate','pcDate'].forEach(i=>{if($(i))$(i).value=today();});
   const d=new Date(); d.setDate(d.getDate()-6);
   $('pFrom').value=d.toISOString().slice(0,10); $('pTo').value=today();
-  resetWorker();
-  loadAll();
-  loadOrders();
+  resetWorker(); resetDeduction();
+  const st=weekStartOf(new Date()); const en=new Date(st); en.setDate(en.getDate()+6);
+  $('sFrom').value=isoDate(st); $('sTo').value=isoDate(en);
+  let saved='overview'; try{ saved=localStorage.getItem('wk_tab')||'overview'; }catch(e){}
+  showTab(saved);
+  guardWorkshopAccess().then(ok=>{ if(ok){ loadAll(); loadOrders(); } });
   document.documentElement.classList.remove('auth-loading');
   document.documentElement.classList.add('auth-ready');
 })();

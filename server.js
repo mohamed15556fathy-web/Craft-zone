@@ -3184,6 +3184,7 @@ const DETAILED_PERMISSIONS = [
   'perm_view_partners','perm_manage_partner_transactions','perm_manage_murabaha_financing','perm_view_traders','perm_manage_traders','perm_manage_trader_payments','perm_manage_current_cash','perm_use_admin_cash_on_expense','perm_assign_any_work_custody','perm_withdraw_cashbox','perm_manage_financial_partners','perm_edit_expense_records','perm_delete_expense_records','perm_edit_cash_records','perm_delete_cash_records','perm_edit_admin_cash_records','perm_delete_admin_cash_records',
   'perm_view_debts','perm_manage_debts','perm_view_reports','perm_suppliers','perm_purchases','perm_edit_purchases',
   'perm_view_workshop','perm_manage_workshop','perm_manage_workshop_payouts','perm_manage_workshop_capital','perm_view_workshop_totals',
+  'perm_workshop_deductions','perm_workshop_advances','perm_workshop_approve',
   'perm_users','perm_activity_logs','perm_edit_activity_records','perm_delete_activity_records','perm_backup_restore','perm_system_config','perm_act_as_other_admin'
 ];
 function detailedPermissionFallback(row, key) {
@@ -3238,6 +3239,10 @@ function detailedPermissionFallback(row, key) {
     case 'perm_delete_cash_records': return row?.username === 'admin' ? 1 : 0;
     case 'perm_edit_admin_cash_records': return row?.username === 'admin' ? 1 : 0;
     case 'perm_delete_admin_cash_records': return row?.username === 'admin' ? 1 : 0;
+    // v10.20: صلاحيات الورشة المفصّلة — أي مستخدم قديم بياخدها من صلاحياته الحالية
+    case 'perm_workshop_deductions': return num(row?.perm_manage_workshop, 0);
+    case 'perm_workshop_advances': return num(row?.perm_manage_workshop_payouts, num(row?.perm_manage_workshop, 0));
+    case 'perm_workshop_approve': return num(row?.perm_manage_workshop_payouts, num(row?.perm_manage_workshop, 0));
     case 'perm_view_debts': return num(row?.perm_accounts, 0);
     case 'perm_manage_debts': return num(row?.perm_accounts, 0);
     case 'perm_view_reports': return num(row?.perm_accounts, 0);
