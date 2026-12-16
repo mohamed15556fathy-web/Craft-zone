@@ -239,6 +239,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
         <div><label> </label><button class="filled" onclick="saveAdvance()">💾 سجّل السلفة</button></div>
       </div>
 
+      <div id="payPayoutBox">
       <h3 class="mini-title">💰 قبض آخر الأسبوع</h3>
       <div class="note-box" id="payoutHint">اختار الصنايعي والفترة، والسيستم هيحسب المستحق (يومية أو ساعات) ويخصم السلف تلقائي.</div>
       <div class="form-grid">
@@ -253,6 +254,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
         <div><label>تاريخ القبض</label><input id="pDate" type="date"></div>
         <div><label>ملاحظة</label><input id="pNote"></div>
         <div><label> </label><button class="filled" onclick="savePayout()">💾 سجّل القبض</button></div>
+      </div>
       </div>
     </div>
 
@@ -984,7 +986,8 @@ async function loadAll(){
     $('prodForms').classList.toggle('hidden',!can.manage);
     if($('pieceForm')) $('pieceForm').classList.toggle('hidden',!can.manage);
     if($('dedForm')) $('dedForm').classList.toggle('hidden',!can.deduct);
-    $('payForms').classList.toggle('hidden',!can.advance);
+    $('payForms').classList.toggle('hidden',!(can.advance||can.approve));
+    if($('payPayoutBox')) $('payPayoutBox').classList.toggle('hidden',!can.approve);
     $('cashForm').classList.toggle('hidden',!can.capital);
     $('secPnl').classList.toggle('hidden',!can.totals);
     renderCostTypes(); renderStats(); renderPnl(); renderWorkers(); renderTables(); renderAttendanceSheet();
