@@ -4328,6 +4328,10 @@ async function ensurePaperConsumedSchema() {
   await addColumnIfMissing('paper', 'consumed_note', "TEXT DEFAULT ''");
   await addColumnIfMissing('paper', 'consumed_kg', 'REAL DEFAULT 0');
   await addColumnIfMissing('paper', 'consumed_sheets', 'REAL DEFAULT 0');
+  // v10.24: لو محمد رجّع صنف من «الورق المستهلك» بإيده ورصيده صفر، لازم ما
+  // يتكنسش تلقائي في نفس اللحظة (لوب). العمود ده بيوقف الكنس للصنف ده لحد
+  // ما رصيده يزيد أو يتعلّم خلص بإيده من تاني.
+  await addColumnIfMissing('paper', 'auto_consume_hold', 'INTEGER DEFAULT 0');
   paperConsumedColumnsReady = true;
 }
 function isPaperConsumed(row) {
@@ -4335,6 +4339,51 @@ function isPaperConsumed(row) {
 }
 function paperConsumedLabel(row) {
   return `${row.color || ''} ${num(row.length)}×${num(row.width)} - ${num(row.grammage)} جم${String(row.paper_name || '').trim() ? ' - ' + String(row.paper_name).trim() : ''}`.trim();
+}
+// v10.24: أي صنف رصيده بيوصل صفر بيروح لوحده لـ«الورق المستهلك» بسبب «رصيد صفر»،
+// من غير ما حد يدوس «خلص». الكنس بيتشغّل عند قراءة المخزن أو القسم، وعند تشغيل
+// السيرفر، وكل ١٠ دقايق. الصنف اللي محمد رجّعه بإيده (auto_consume_hold=1) مش
+// بيتكنس تاني لحد ما رصيده يزيد أو يتعلّم خلص بإيده. أي صنف لسه ما اتحركش في
+// السجل (اتعمل رصيده صفر من الأول) مش بيتكنس، عشان ما يختفيش صنف لسه بيتسجّل.
+let paperZeroSweepRunning = false;
+async function sweepZeroBalancePaper({ limit = 300 } = {}) {
+  if (paperZeroSweepRunning) return [];
+  paperZeroSweepRunning = true;
+  const moved = [];
+  try {
+    await ensurePaperConsumedSchema();
+    const rows = await allAsync(`SELECT p.* FROM paper p
+      WHERE TRIM(COALESCE(p.consumed_at,''))=''
+        AND EXISTS (SELECT 1 FROM paper_history h WHERE h.paper_id = p.id)
+      ORDER BY p.id ASC LIMIT ?`, [limit]);
+    for (const row of rows) {
+      const fresh = await ensurePaperDerivedBalance(row.id);
+      if (!fresh) continue;
+      const kg = num(fresh.total_kg), sheets = num(fresh.total_sheets);
+      if (kg > 0.0001 || sheets > 0.5) {
+        if (num(fresh.auto_consume_hold) === 1) await runAsync(`UPDATE paper SET auto_consume_hold=0 WHERE id=?`, [fresh.id]);
+        continue;
+      }
+      if (num(fresh.auto_consume_hold) === 1) continue;
+      const at = new Date().toISOString();
+      const res = await runAsync(`UPDATE paper SET consumed_at=?, consumed_by=?, consumed_note=?, consumed_kg=?, consumed_sheets=?, auto_consume_hold=0 WHERE id=? AND TRIM(COALESCE(consumed_at,''))=''`, [
+        at, 'النظام', 'رصيد صفر', roundMoney(kg), roundMoney(sheets), fresh.id
+      ]);
+      if (num(res?.changes) !== 1) continue;
+      await runAsync(`INSERT INTO paper_history (paper_id,type,kg,sheets,color,length,width,grammage,paper_name,paper_type,note) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [
+        fresh.id, 'edit', 0, 0, fresh.color, fresh.length, fresh.width, fresh.grammage, fresh.paper_name || '', paperTypeFromRow(fresh),
+        'خرج تلقائيًا للورق المستهلك — رصيد صفر'
+      ]);
+      await recordAudit({ action: 'paper-consume-auto', entity_type: 'paper', entity_id: fresh.id, details: `نقل تلقائي للورق المستهلك (رصيد صفر): ${paperConsumedLabel(fresh)}`, touch_refs: paperTouchRefs([fresh.id]) });
+      moved.push({ id: fresh.id, label: paperConsumedLabel(fresh) });
+    }
+    if (moved.length) console.log(`[paper] ${moved.length} صنف رصيده صفر اتنقل تلقائي للورق المستهلك`);
+  } catch (e) {
+    console.warn('paper zero sweep skipped:', e.message);
+  } finally {
+    paperZeroSweepRunning = false;
+  }
+  return moved;
 }
 async function ensureSchema({ force = false } = {}) {
   const forceMigration = force || String(process.env.FORCE_SCHEMA_MIGRATION || '').trim() === '1';
@@ -14982,7 +15031,7 @@ app.post('/add-handle', authRequired, requirePerm('perm_manage_handles'), async 
 });
 
 // Paper
-app.get('/get-paper', authRequired, requirePerm('perm_view_inventory'), async (req, res) => { try { await ensureMaterialPricingSchema(); await ensurePaperConsumedSchema(); await ensureAllPaperDerivedBalances(); const rows=(await allAsync(`SELECT * FROM paper WHERE TRIM(COALESCE(consumed_at,''))='' ORDER BY id DESC`)).map(row => paperWithPricingVisibility(row, req.user)); res.json(rows); } catch (e) { res.status(500).json({ error: e.message }); } });
+app.get('/get-paper', authRequired, requirePerm('perm_view_inventory'), async (req, res) => { try { await ensureMaterialPricingSchema(); await ensurePaperConsumedSchema(); await ensureAllPaperDerivedBalances(); await sweepZeroBalancePaper(); const rows=(await allAsync(`SELECT * FROM paper WHERE TRIM(COALESCE(consumed_at,''))='' ORDER BY id DESC`)).map(row => paperWithPricingVisibility(row, req.user)); res.json(rows); } catch (e) { res.status(500).json({ error: e.message }); } });
 app.post('/add-paper', authRequired, requirePerm('perm_manage_paper'), async (req, res) => {
   try {
     if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' });
@@ -15363,6 +15412,7 @@ app.get('/get-consumed-paper', authRequired, requirePerm('perm_view_inventory'),
   try {
     await ensurePaperConsumedSchema();
     await ensureAllPaperDerivedBalances();
+    await sweepZeroBalancePaper();
     const rows = await allAsync(`SELECT p.*,
         COALESCE(h.used_kg,0) AS used_kg,
         COALESCE(h.used_sheets,0) AS used_sheets,
@@ -15389,7 +15439,7 @@ app.post('/paper-consume/:id', authRequired, requirePerm('perm_manage_paper'), a
     const actor = String(req.user?.username || 'system');
     const actorName = String(req.user?.full_name || '').trim();
     const at = new Date().toISOString();
-    await runAsync(`UPDATE paper SET consumed_at=?, consumed_by=?, consumed_note=?, consumed_kg=?, consumed_sheets=? WHERE id=?`, [
+    await runAsync(`UPDATE paper SET consumed_at=?, consumed_by=?, consumed_note=?, consumed_kg=?, consumed_sheets=?, auto_consume_hold=0 WHERE id=?`, [
       at, actorName || actor, note, roundMoney(num(paper.total_kg)), roundMoney(num(paper.total_sheets)), id
     ]);
     await runAsync(`INSERT INTO paper_history (paper_id,type,kg,sheets,color,length,width,grammage,paper_name,paper_type,note) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [
@@ -15411,10 +15461,11 @@ app.post('/paper-restore/:id', authRequired, requirePerm('perm_manage_paper'), a
     if (!isPaperConsumed(paper)) return res.json({ success: true, already: true, paper: paperWithPricingVisibility(paper, req.user) });
     const actor = String(req.user?.username || 'system');
     const actorName = String(req.user?.full_name || '').trim();
-    await runAsync(`UPDATE paper SET consumed_at='', consumed_by='', consumed_note='', consumed_kg=0, consumed_sheets=0 WHERE id=?`, [id]);
+    // الرجوع اليدوي بيوقف الكنس التلقائي للصنف ده لحد ما رصيده يزيد أو يتعلّم خلص تاني.
+    await runAsync(`UPDATE paper SET consumed_at='', consumed_by='', consumed_note='', consumed_kg=0, consumed_sheets=0, auto_consume_hold=1 WHERE id=?`, [id]);
     await runAsync(`INSERT INTO paper_history (paper_id,type,kg,sheets,color,length,width,grammage,paper_name,paper_type,note) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [
       id, 'edit', 0, 0, paper.color, paper.length, paper.width, paper.grammage, paper.paper_name || '', paperTypeFromRow(paper),
-      `رجع من الورق المستهلك لمخزن الورق — بواسطة ${actorName || actor}`
+      `رجع من الورق المستهلك لمخزن الورق — بواسطة ${actorName || actor} — الكنس التلقائي متوقف للصنف ده لحد ما رصيده يزيد`
     ]);
     await recordAudit({ req, action: 'paper-restore', entity_type: 'paper', entity_id: id, details: `رجوع من الورق المستهلك لمخزن الورق: ${paperConsumedLabel(paper)}`, touch_refs: paperTouchRefs([id]) });
     const fresh = await getAsync(`SELECT * FROM paper WHERE id=?`, [id]);
@@ -20382,6 +20433,11 @@ function runPostListenStartupMaintenance() {
     if (result?.synced) console.log(`[customers] مزامنة ${result.synced} أوردر مع العملاء`);
   });
   scheduleStartupTask('runAutomaticBackupIfNeeded', 60000, () => runAutomaticBackupIfNeeded());
+  // v10.24: كنس الورق اللي رصيده صفر مرة عند الإقلاع، وبعدها كل ١٠ دقايق،
+  // عشان القسم يفضل مظبوط حتى لو محدش فتح صفحة المخزن.
+  scheduleStartupTask('sweepZeroBalancePaperOnBoot', 8000, () => sweepZeroBalancePaper());
+  const paperSweepTimer = setInterval(() => { sweepZeroBalancePaper(); }, 10 * 60 * 1000);
+  if (paperSweepTimer.unref) paperSweepTimer.unref();
   startStoreSyncWorker();
   // أول مزامنة خارجية تبدأ بعد استقرار الواجهة ولا يتم انتظارها في Startup.
   scheduleStartupTask('initialStoreSyncTick', 15000, () => storeSyncTick());
