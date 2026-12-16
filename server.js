@@ -4071,7 +4071,9 @@ function safeDownloadFilename(name='') {
 }
 /* عزل حساب التاجر (v10.16): الدور 'trader' بيشوف صفحته ومسارات /trader بس.
    أي مسار تاني بيترفض من السيرفر نفسه، مش من الواجهة. */
-const TRADER_ALLOWED_PATHS = new Set(['/auth/me', '/current-user', '/logout', '/set-theme', '/session-refresh', '/health', '/trader/me', '/trader/bags', '/trader/price']);
+const TRADER_ALLOWED_PATHS = new Set(['/auth/me', '/current-user', '/logout', '/set-theme', '/session-refresh', '/health',
+  '/trader/me', '/trader/bags', '/trader/price', '/trader/options', '/trader/summary', '/trader/orders', '/trader/payments',
+  '/trader/quote', '/trader/order-request', '/trader.html']);
 app.use((req, res, next) => {
   const token = String(req.headers.authorization || req.headers['x-access-token'] || (req.query && req.query.token) || '').replace('Bearer ', '').trim();
   const sessionRow = token ? sessions.get(token) : null;
@@ -5408,6 +5410,7 @@ async function ensureSchema({ force = false } = {}) {
   /* سكيمات وحدات v9.9 — لازم تتعمل قبل ما أي مسار يشتغل */
   try { if (CZ_MODULES.traders?.ensureTraderFinanceSchema) await CZ_MODULES.traders.ensureTraderFinanceSchema(); }
   catch (e) { console.warn('trader finance schema skipped:', e.message); }
+  try { await ensureTraderPortalSchema(); } catch (e) { console.warn('trader portal schema skipped:', e.message); }
   try { if (CZ_MODULES.partners?.ensurePartnerEquitySchema) await CZ_MODULES.partners.ensurePartnerEquitySchema(); }
   catch (e) { console.warn('partner equity schema skipped:', e.message); }
   try { if (CZ_MODULES.workshop?.ensureWorkshopSchema) await CZ_MODULES.workshop.ensureWorkshopSchema(); }
@@ -10270,6 +10273,612 @@ app.get('/trader/bags', authRequired, async (req, res) => {
     }
     bags.sort((a, b) => String(a.size).localeCompare(String(b.size), 'ar', { numeric: true }) || String(a.color).localeCompare(String(b.color), 'ar'));
     res.json({ trader: traderPublicRow(row), bags });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+/* ===== بوابة التاجر (v10.20) =====
+   حساب لكل تاجر (يوزر/باسورد)، يشوف أوردراته ودفعاته ورصيده ومديونيته،
+   وحاسبة «احسب أوردر» بترجّع السعر النهائي بس بعد هامش التاجر.
+   الطلب بيوصل للمصنع بحالة «بانتظار الموافقة» لحد ما محمد يوافق أو يعدّل السعر. */
+const TRADER_PORTAL_PRINT_TYPES = ['أوفست', 'سلك سكرين', 'سادة'];
+const TRADER_PORTAL_GRAMMAGES = [100, 120];
+const TRADER_PORTAL_MIN_QTY = 100;
+const TRADER_DEFAULT_MARGIN_PCT = 25;
+const TRADER_PORTAL_MAX_COLORS = 6;
+const TRADER_REQUEST_WAITING = 'بانتظار الموافقة';
+const TRADER_REQUEST_APPROVED = 'تمت الموافقة';
+const TRADER_REQUEST_REJECTED = 'مرفوض';
+const TRADER_BAG_COLORS = [
+  { key: 'بني', label: 'كرافت بني', hex: '#b07a45' },
+  { key: 'أبيض', label: 'كرافت أبيض', hex: '#f3ece0' }
+];
+const TRADER_COLOR_HEX = {
+  'أبيض': '#ffffff', 'ابيض': '#ffffff', 'أسود': '#111827', 'اسود': '#111827',
+  'بني': '#8b5e34', 'بيج': '#e8d9b5', 'ذهبي': '#d59a38', 'فضي': '#c0c4c9',
+  'رمادي': '#9ca3af', 'أحمر': '#c8433a', 'احمر': '#c8433a', 'أخضر': '#1f8f4c',
+  'اخضر': '#1f8f4c', 'أزرق': '#1f5f9e', 'ازرق': '#1f5f9e', 'كحلي': '#1e3a5f',
+  'أصفر': '#e8c13a', 'اصفر': '#e8c13a', 'وردي': '#e58fa8', 'برتقالي': '#e07b2a',
+  'بنفسجي': '#7c5cd6', 'موف': '#8b5cf6', 'تركواز': '#22b8c9', 'لبني': '#7fb2d9',
+  'جملي': '#c9b48a', 'كريمي': '#f4ecd8', 'نحاسي': '#b87333', 'زيتي': '#6b7f3a',
+  'بمبي': '#e2559b', 'سيمون': '#c98f6b', 'أوف وايت': '#f0e9dc', 'اوف وايت': '#f0e9dc'
+};
+function traderColorHex(name) {
+  const key = String(name || '').trim();
+  if (!key) return '#d1d5db';
+  return TRADER_COLOR_HEX[key] || TRADER_COLOR_HEX[key.replace(/^ال/, '')] || '#d1d5db';
+}
+async function ensureTraderPortalSchema() {
+  await runAsync(`CREATE TABLE IF NOT EXISTS trader_order_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    trader_id INTEGER DEFAULT 0,
+    user_id INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    status TEXT DEFAULT 'بانتظار الموافقة',
+    l REAL DEFAULT 0, w REAL DEFAULT 0, g REAL DEFAULT 0, qty INTEGER DEFAULT 0,
+    colors_count INTEGER DEFAULT 0,
+    print_type TEXT DEFAULT '',
+    grammage REAL DEFAULT 0,
+    bag_color TEXT DEFAULT '',
+    handle_color TEXT DEFAULT '',
+    design_path TEXT DEFAULT '',
+    design_name TEXT DEFAULT '',
+    quoted_unit_price REAL DEFAULT 0,
+    quoted_total REAL DEFAULT 0,
+    cost_snapshot TEXT DEFAULT '',
+    margin_pct REAL DEFAULT 0,
+    approved_unit_price REAL DEFAULT 0,
+    approved_total REAL DEFAULT 0,
+    order_id INTEGER DEFAULT 0,
+    note TEXT DEFAULT '',
+    approved_at TEXT DEFAULT '',
+    approved_by TEXT DEFAULT ''
+  )`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_trader_requests_trader ON trader_order_requests(trader_id, status)`);
+  await addColumnIfMissing('users', 'trader_id', 'INTEGER DEFAULT 0');
+}
+function traderPortalNumber(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+function traderPortalInput(body = {}) {
+  const l = +traderPortalNumber(body.l).toFixed(2);
+  const w = +traderPortalNumber(body.w).toFixed(2);
+  const g = +traderPortalNumber(body.g).toFixed(2);
+  const qty = Math.round(traderPortalNumber(body.qty));
+  const printType = String(body.print_type || '').trim();
+  const bagColor = String(body.bag_color || '').trim();
+  const handleColor = String(body.handle_color || '').trim();
+  const grammage = Math.round(traderPortalNumber(body.grammage)) || 100;
+  const colorsRaw = Math.round(traderPortalNumber(body.colors));
+  if (!(l > 0) || !(w > 0)) throw new Error('اكتب الطول والعرض صح');
+  if (g < 0) throw new Error('الجنب ما ينفعش يكون أقل من صفر');
+  if (l > 120 || w > 120 || g > 60) throw new Error('المقاسات دي أكبر من مقاسات الشغل العادي، كلّم المصنع');
+  if (!(qty > 0)) throw new Error('الكمية لازم تكون أكبر من صفر');
+  if (qty < TRADER_PORTAL_MIN_QTY) throw new Error(`أقل كمية للطلب ${TRADER_PORTAL_MIN_QTY} قطعة`);
+  if (!TRADER_PORTAL_PRINT_TYPES.includes(printType)) throw new Error('اختار نوع الطباعة');
+  if (!TRADER_BAG_COLORS.some(c => c.key === bagColor)) throw new Error('اختار لون الكرافت (بني أو أبيض)');
+  if (!handleColor) throw new Error('اختار لون اليد');
+  if (!TRADER_PORTAL_GRAMMAGES.includes(grammage)) throw new Error('الجرام ١٠٠ أو ١٢٠ بس');
+  let colors = 0;
+  if (printType === 'أوفست') {
+    colors = colorsRaw;
+    if (!(colors >= 1 && colors <= TRADER_PORTAL_MAX_COLORS)) throw new Error(`عدد الألوان من ١ لـ ${TRADER_PORTAL_MAX_COLORS}`);
+  } else if (printType === 'سلك سكرين') {
+    colors = Math.max(1, Math.min(2, colorsRaw || 1));
+  }
+  return { l, w, g, qty, colors, printType, grammage, bagColor, handleColor };
+}
+function traderOrderShape(input = {}) {
+  return {
+    l: traderPortalNumber(input.l), w: traderPortalNumber(input.w), g: traderPortalNumber(input.g), qty: Math.max(0, Math.round(traderPortalNumber(input.qty))),
+    paperGrammage: traderPortalNumber(input.grammage) || 100,
+    paper_type: 'كرافت',
+    color: String(input.bagColor || input.bag_color || 'بني').trim(),
+    handle: 'بيد',
+    handle_type: 'مجدول',
+    handle_color: String(input.handleColor || input.handle_color || '').trim(),
+    printType: String(input.printType || input.print_type || '').trim(),
+    colorSpecs: String(input.printType || input.print_type || '').trim() === 'سادة' ? '' : String(Math.max(1, Math.round(traderPortalNumber(input.colors)))),
+    has_breaking: 0, has_lamination: 0, has_stretch: 0, useReadyStock: 0, background_ink: 0
+  };
+}
+// تكلفة الورق للتاجر بنفس منطق المصنع: أفضل فرخ كرافت متاح بنفس الجرام واللون،
+// ولو المخزن مفيهوش الجرام ده بنحسب على سعر الكيلو الافتراضي من الإعدادات.
+async function traderPaperPlan(order = {}) {
+  const wantedGram = traderPortalNumber(order.paperGrammage);
+  const rows = (await allAsync(`SELECT * FROM paper WHERE COALESCE(total_sheets,0) > 0 OR COALESCE(total_kg,0) > 0`))
+    .filter(p => paperTypeFromRow(p) === 'كرافت')
+    .filter(p => paperMatchesOrderTypeAndColor(order, p))
+    .filter(p => wantedGram <= 0 || Math.abs(traderPortalNumber(p.grammage) - wantedGram) < 0.001)
+    .filter(p => traderPortalNumber(p.buy_price_kg) > 0);
+  let best = null;
+  for (const paper of rows) {
+    for (const mode of ['pieceByPiece', 'singlePiece']) {
+      const layout = computeLayout(order, paper, mode);
+      if (!layout) continue;
+      const cost = roundMoney(traderPortalNumber(layout.neededKg) * traderPortalNumber(paper.buy_price_kg));
+      if (!best || cost < best.cost) best = { cost, paperLabel: paperLabelBase(paper), paperId: num(paper.id), layout };
+    }
+  }
+  if (best) return best;
+  const kgPrice = String(order.color || '').trim() === 'أبيض'
+    ? getCachedNumberSetting('default_price_kraft_white', 60, 0)
+    : getCachedNumberSetting('default_price_kraft_brown', 50, 0);
+  const virtualPaper = {
+    id: 0, length: 70, width: 100, grammage: wantedGram || 100, color: order.color || 'بني',
+    paper_type: 'كرافت', paper_name: 'فرخ افتراضي', buy_price_kg: kgPrice,
+    total_sheets: 999999, total_kg: 999999
+  };
+  let fallback = null;
+  for (const mode of ['pieceByPiece', 'singlePiece']) {
+    const layout = computeLayout(order, virtualPaper, mode);
+    if (!layout) continue;
+    const cost = roundMoney(traderPortalNumber(layout.neededKg) * kgPrice);
+    if (!fallback || cost < fallback.cost) fallback = { cost, paperLabel: 'فرخ افتراضي 70×100', paperId: 0, layout };
+  }
+  return fallback;
+}
+async function traderHandleUnitCost(handleColor = '') {
+  const wanted = String(handleColor || '').trim();
+  if (!wanted) return 0;
+  const rows = await allAsync(`SELECT color, handle_type, buy_price FROM handles WHERE TRIM(COALESCE(color,'')) <> ''`).catch(() => []);
+  const exact = rows.find(r => String(r.color || '').trim() === wanted);
+  return traderPortalNumber(exact?.buy_price);
+}
+async function traderQuoteFor(trader = {}, input = {}) {
+  const order = traderOrderShape(input);
+  const plan = await traderPaperPlan(order);
+  const paperCost = plan ? plan.cost : 0;
+  const auto = calcAutoOrderCosts(order);
+  const handleUnit = await traderHandleUnitCost(order.handle_color);
+  const parts = {
+    cost_paper: roundMoney(paperCost),
+    cost_cut: roundMoney(auto.cost_cut),
+    cost_print: roundMoney(auto.cost_print),
+    cost_zinc: roundMoney(auto.cost_zinc),
+    cost_design: roundMoney(auto.cost_design),
+    cost_make: roundMoney(auto.cost_make),
+    cost_hand: roundMoney(handleUnit * order.qty),
+    cost_hand_fix: roundMoney(auto.cost_hand_fix)
+  };
+  const totalCost = roundMoney(Object.values(parts).reduce((sum, value) => sum + traderPortalNumber(value), 0));
+  const unitCost = order.qty > 0 ? +(totalCost / order.qty).toFixed(4) : 0;
+  const marginPct = traderPortalNumber(trader.margin_pct);
+  const unitPrice = +(unitCost * (1 + marginPct / 100)).toFixed(4);
+  const total = roundMoney(unitPrice * order.qty);
+  return { order, parts, totalCost, unitCost, marginPct, unitPrice, total };
+}
+function traderRequestRowForClient(row = {}) {
+  return {
+    id: num(row.id),
+    created_at: row.created_at || '',
+    status: row.status || TRADER_REQUEST_WAITING,
+    l: num(row.l), w: num(row.w), g: num(row.g), qty: num(row.qty),
+    colors: num(row.colors_count),
+    print_type: row.print_type || '',
+    grammage: num(row.grammage),
+    bag_color: row.bag_color || '',
+    handle_color: row.handle_color || '',
+    unit_price: num(row.status === TRADER_REQUEST_APPROVED && num(row.approved_unit_price) > 0 ? row.approved_unit_price : row.quoted_unit_price),
+    total: num(row.status === TRADER_REQUEST_APPROVED && num(row.approved_total) > 0 ? row.approved_total : row.quoted_total),
+    design_name: row.design_name || '',
+    note: row.note || '',
+    order_id: num(row.order_id)
+  };
+}
+app.get('/trader/options', authRequired, async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    const handleRows = await allAsync(`SELECT color, handle_type, buy_price FROM handles WHERE TRIM(COALESCE(color,'')) <> '' ORDER BY color COLLATE NOCASE ASC`).catch(() => []);
+    const seen = new Set();
+    const handleColors = [];
+    for (const handleRow of handleRows) {
+      const key = String(handleRow.color || '').trim();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      handleColors.push({ key, hex: traderColorHex(key) });
+    }
+    for (const fallback of ['بني', 'أبيض', 'أسود', 'ذهبي']) {
+      if (!seen.has(fallback)) { seen.add(fallback); handleColors.push({ key: fallback, hex: traderColorHex(fallback) }); }
+    }
+    res.json({
+      trader: traderPublicRow(row),
+      bag_colors: TRADER_BAG_COLORS,
+      handle_colors: handleColors,
+      grammages: TRADER_PORTAL_GRAMMAGES,
+      print_types: TRADER_PORTAL_PRINT_TYPES,
+      max_colors: TRADER_PORTAL_MAX_COLORS,
+      min_qty: TRADER_PORTAL_MIN_QTY
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// ملخص التاجر: اللي اتعمل، اللي اتدفع، والباقي عليه.
+app.get('/trader/summary', authRequired, async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    const orders = await getAsync(`SELECT COUNT(*) AS orders_count,
+        COALESCE(SUM(total_price),0) AS total_sales,
+        COALESCE(SUM(paid_amount),0) AS total_paid,
+        COALESCE(SUM(CASE WHEN COALESCE(remaining_amount,0) > 0 THEN remaining_amount ELSE 0 END),0) AS total_remaining,
+        COALESCE(SUM(CASE WHEN TRIM(COALESCE(status,'')) = 'تم التسليم' THEN 1 ELSE 0 END),0) AS delivered_count
+      FROM orders WHERE COALESCE(order_scope,'customer')='trader' AND trader_id=?`, [num(row.id)]);
+    const payments = await getAsync(`SELECT COALESCE(SUM(amount),0) AS payments_total, COUNT(*) AS payments_count FROM trader_payments WHERE trader_id=?`, [num(row.id)]);
+    const waiting = await getAsync(`SELECT COUNT(*) AS waiting_count, COALESCE(SUM(quoted_total),0) AS waiting_total FROM trader_order_requests WHERE trader_id=? AND status=?`, [num(row.id), TRADER_REQUEST_WAITING]);
+    const remaining = roundMoney(num(orders?.total_remaining));
+    const creditLimit = num(row.credit_limit);
+    res.json({
+      trader: traderPublicRow(row),
+      totals: {
+        orders_count: num(orders?.orders_count),
+        delivered_count: num(orders?.delivered_count),
+        total_sales: roundMoney(num(orders?.total_sales)),
+        total_paid: roundMoney(num(orders?.total_paid)),
+        remaining: remaining,
+        payments_total: roundMoney(num(payments?.payments_total)),
+        payments_count: num(payments?.payments_count),
+        waiting_count: num(waiting?.waiting_count),
+        waiting_total: roundMoney(num(waiting?.waiting_total)),
+        credit_limit: creditLimit,
+        credit_available: creditLimit > 0 ? roundMoney(Math.max(0, creditLimit - remaining)) : 0
+      }
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/trader/orders', authRequired, async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    const orders = await allAsync(`SELECT id,custName,orderDate,due_date,status,l,w,g,qty,color,handle_color,printType,colorSpecs,paperGrammage,
+        total_price,paid_amount,remaining_amount,trader_batch_name,notes,group_code,item_no,item_count
+      FROM orders WHERE COALESCE(order_scope,'customer')='trader' AND trader_id=? ORDER BY id DESC LIMIT 300`, [num(row.id)]);
+    await attachDisplayNoForRows(orders, 'id');
+    const requests = await allAsync(`SELECT * FROM trader_order_requests WHERE trader_id=? ORDER BY id DESC LIMIT 100`, [num(row.id)]);
+    res.json({
+      orders: orders.map(o => ({
+        id: num(o.id),
+        display_no: num(o.order_display_no) || num(o.id),
+        order_date: o.orderDate || '',
+        due_date: o.due_date || '',
+        status: o.status || '',
+        delivered: String(o.status || '').trim() === 'تم التسليم',
+        l: num(o.l), w: num(o.w), g: num(o.g), qty: num(o.qty),
+        color: o.color || '',
+        handle_color: o.handle_color || '',
+        print_type: o.printType || '',
+        colors: o.colorSpecs || '',
+        grammage: num(o.paperGrammage),
+        batch_name: o.trader_batch_name || '',
+        total: roundMoney(num(o.total_price)),
+        paid: roundMoney(num(o.paid_amount)),
+        remaining: roundMoney(num(o.remaining_amount))
+      })),
+      requests: requests.map(traderRequestRowForClient)
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/trader/payments', authRequired, async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    const rows = await allAsync(`SELECT p.id,p.amount,p.payment_date,p.payment_method,p.reference_no,p.note,p.attachment_originalname,
+        p.attachment_filename,b.batch_name
+      FROM trader_payments p LEFT JOIN trader_batches b ON b.id=p.batch_id
+      WHERE p.trader_id=? ORDER BY p.payment_date DESC, p.id DESC LIMIT 300`, [num(row.id)]);
+    res.json({
+      payments: rows.map(p => ({
+        id: num(p.id),
+        amount: roundMoney(num(p.amount)),
+        date: p.payment_date || '',
+        method: p.payment_method || '',
+        reference: p.reference_no || '',
+        note: p.note || '',
+        batch_name: p.batch_name || '',
+        attachment: String(p.attachment_filename || '').trim() ? `/trader/payment-file/${num(p.id)}` : ''
+      }))
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// مرفق الدفعة: التاجر بيشوف مرفقاته هو بس.
+app.get('/trader/payment-file/:id', authRequired, async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    const payment = await getAsync(`SELECT * FROM trader_payments WHERE id=? AND trader_id=?`, [num(req.params.id), num(row.id)]);
+    if (!payment || !String(payment.attachment_filename || '').trim()) return res.status(404).json({ error: 'الملف مش موجود' });
+    const target = path.resolve(path.join(UPLOAD_DIR, safeDownloadFilename(payment.attachment_filename)));
+    if (!target.startsWith(UPLOAD_DIR) || !fs.existsSync(target)) return res.status(404).json({ error: 'الملف مش موجود' });
+    res.sendFile(target);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// سعر التاجر: الرد فيه سعر القطعة والإجمالي بس — من غير أي تفصيل تكلفة.
+app.post('/trader/quote', authRequired, async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    const input = traderPortalInput(req.body || {});
+    const quote = await traderQuoteFor(row, input);
+    res.json({ qty: input.qty, unit_price: roundMoney(quote.unitPrice), total: quote.total });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+// إرسال الطلب للمصنع: بيتسجل «بانتظار الموافقة» وبعد موافقة محمد يدخل شغل.
+app.post('/trader/order-request', authRequired, upload.single('design'), async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    const body = req.body || {};
+    const input = traderPortalInput(body);
+    if (!req.file && !String(body.design_attached || '').trim()) return res.status(400).json({ error: 'ارفع صورة التصميم قبل ما تبعت الطلب' });
+    const quote = await traderQuoteFor(row, input);
+    const designPath = req.file ? String(req.file.filename || '') : '';
+    const designName = req.file ? String(req.file.originalname || '') : '';
+    const inserted = await runAsync(`INSERT INTO trader_order_requests
+      (trader_id,user_id,status,l,w,g,qty,colors_count,print_type,grammage,bag_color,handle_color,design_path,design_name,quoted_unit_price,quoted_total,cost_snapshot,margin_pct,note)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
+      num(row.id), num(req.user && req.user.id), TRADER_REQUEST_WAITING,
+      input.l, input.w, input.g, input.qty, input.colors, input.printType, input.grammage, input.bagColor, input.handleColor,
+      designPath, designName, roundMoney(quote.unitPrice), quote.total, JSON.stringify(quote.parts), quote.marginPct,
+      String(body.note || '').trim()
+    ]);
+    await recordAudit({ req, user: req.user, action: 'trader-order-request', entity_type: 'trader_order_request', entity_id: inserted.lastID, details: `طلب تاجر ${row.name}: ${input.l}×${input.w}×${input.g} — كمية ${input.qty} — ${input.printType} — السعر ${roundMoney(quote.unitPrice)}` });
+    res.json({ success: true, id: inserted.lastID, status: TRADER_REQUEST_WAITING, unit_price: roundMoney(quote.unitPrice), total: quote.total });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.get('/trader/design/:id', authRequired, async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    const request = await getAsync(`SELECT * FROM trader_order_requests WHERE id=? AND trader_id=?`, [num(req.params.id), num(row.id)]);
+    if (!request || !String(request.design_path || '').trim()) return res.status(404).json({ error: 'الملف مش موجود' });
+    const target = path.resolve(path.join(UPLOAD_DIR, safeDownloadFilename(request.design_path)));
+    if (!target.startsWith(UPLOAD_DIR) || !fs.existsSync(target)) return res.status(404).json({ error: 'الملف مش موجود' });
+    res.sendFile(target);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+/* ===== نظرة عامة على التجار (صفحة التجار) ===== */
+app.get('/traders-overview', authRequired, requireAnyPerm('perm_view_traders', 'perm_customers'), async (req, res) => {
+  try {
+    const traders = await allAsync(`SELECT id,name,phone,alt_phone,contact_person,address,tax_no,notes,margin_pct,credit_limit,COALESCE(is_active,1) AS is_active FROM traders ORDER BY name COLLATE NOCASE ASC`);
+    const accounts = await allAsync(`SELECT id,username,COALESCE(is_active,1) AS is_active,COALESCE(trader_id,0) AS trader_id FROM users WHERE role='trader' AND COALESCE(trader_id,0) > 0`);
+    const accountByTrader = new Map(accounts.map(u => [num(u.trader_id), u]));
+    const stats = await allAsync(`SELECT trader_id,
+        COUNT(*) AS orders_count,
+        COALESCE(SUM(total_price),0) AS total_sales,
+        COALESCE(SUM(paid_amount),0) AS total_paid,
+        COALESCE(SUM(CASE WHEN COALESCE(remaining_amount,0) > 0 THEN remaining_amount ELSE 0 END),0) AS remaining,
+        COALESCE(SUM(CASE WHEN TRIM(COALESCE(status,''))='تم التسليم' THEN 1 ELSE 0 END),0) AS delivered_count,
+        MAX(COALESCE(orderDate,'')) AS last_order_date,
+        MAX(id) AS last_order_id
+      FROM orders WHERE COALESCE(order_scope,'customer')='trader' GROUP BY trader_id`);
+    const statByTrader = new Map(stats.map(s => [num(s.trader_id), s]));
+    const payments = await allAsync(`SELECT trader_id, COALESCE(SUM(amount),0) AS payments_total, COUNT(*) AS payments_count FROM trader_payments GROUP BY trader_id`);
+    const payByTrader = new Map(payments.map(p => [num(p.trader_id), p]));
+    const waiting = await allAsync(`SELECT trader_id, COUNT(*) AS waiting_count FROM trader_order_requests WHERE status=? GROUP BY trader_id`, [TRADER_REQUEST_WAITING]);
+    const waitByTrader = new Map(waiting.map(w => [num(w.trader_id), w]));
+    const rows = traders.map(t => {
+      const s = statByTrader.get(num(t.id)) || {};
+      const p = payByTrader.get(num(t.id)) || {};
+      const w = waitByTrader.get(num(t.id)) || {};
+      const account = accountByTrader.get(num(t.id)) || null;
+      const remaining = roundMoney(num(s.remaining));
+      const creditLimit = num(t.credit_limit);
+      return {
+        id: num(t.id), name: t.name || '', phone: t.phone || '', alt_phone: t.alt_phone || '',
+        contact_person: t.contact_person || '', address: t.address || '', tax_no: t.tax_no || '', notes: t.notes || '',
+        margin_pct: num(t.margin_pct), credit_limit: creditLimit, is_active: num(t.is_active) !== 0,
+        username: account ? account.username : '', account_active: account ? num(account.is_active) !== 0 : false, has_account: !!account,
+        orders_count: num(s.orders_count), delivered_count: num(s.delivered_count),
+        total_sales: roundMoney(num(s.total_sales)), total_paid: roundMoney(num(s.total_paid)),
+        remaining: remaining, payments_total: roundMoney(num(p.payments_total)), payments_count: num(p.payments_count),
+        waiting_count: num(w.waiting_count),
+        last_order_date: s.last_order_date || '', last_order_id: num(s.last_order_id),
+        credit_available: creditLimit > 0 ? roundMoney(Math.max(0, creditLimit - remaining)) : 0,
+        over_limit: creditLimit > 0 && remaining > creditLimit
+      };
+    });
+    res.json({
+      traders: rows,
+      totals: {
+        traders_count: rows.length,
+        active_count: rows.filter(r => r.is_active).length,
+        accounts_count: rows.filter(r => r.has_account).length,
+        orders_count: rows.reduce((sum, r) => sum + r.orders_count, 0),
+        total_sales: roundMoney(rows.reduce((sum, r) => sum + r.total_sales, 0)),
+        total_paid: roundMoney(rows.reduce((sum, r) => sum + r.total_paid, 0)),
+        remaining: roundMoney(rows.reduce((sum, r) => sum + r.remaining, 0)),
+        waiting_count: rows.reduce((sum, r) => sum + r.waiting_count, 0)
+      }
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// كشف حساب تاجر واحد: أوردراته ودفعاته وطلباته.
+app.get('/trader-statement/:id', authRequired, requireAnyPerm('perm_view_traders', 'perm_customers'), async (req, res) => {
+  try {
+    const traderId = num(req.params.id);
+    const trader = await getAsync(`SELECT * FROM traders WHERE id=?`, [traderId]);
+    if (!trader) return res.status(404).json({ error: 'التاجر مش موجود' });
+    const orders = await allAsync(`SELECT id,orderDate,due_date,status,l,w,g,qty,color,handle_color,printType,colorSpecs,paperGrammage,total_price,paid_amount,remaining_amount,trader_batch_name
+      FROM orders WHERE COALESCE(order_scope,'customer')='trader' AND trader_id=? ORDER BY id DESC LIMIT 300`, [traderId]);
+    await attachDisplayNoForRows(orders, 'id');
+    const payments = await allAsync(`SELECT id,amount,payment_date,payment_method,reference_no,note,attachment_originalname FROM trader_payments WHERE trader_id=? ORDER BY payment_date DESC, id DESC LIMIT 300`, [traderId]);
+    const requests = await allAsync(`SELECT * FROM trader_order_requests WHERE trader_id=? ORDER BY id DESC LIMIT 100`, [traderId]);
+    const summary = await getAsync(`SELECT COUNT(*) AS orders_count, COALESCE(SUM(total_price),0) AS total_sales, COALESCE(SUM(paid_amount),0) AS total_paid,
+        COALESCE(SUM(CASE WHEN COALESCE(remaining_amount,0) > 0 THEN remaining_amount ELSE 0 END),0) AS remaining
+      FROM orders WHERE COALESCE(order_scope,'customer')='trader' AND trader_id=?`, [traderId]);
+    res.json({
+      trader: { id: num(trader.id), name: trader.name || '', phone: trader.phone || '', margin_pct: num(trader.margin_pct), credit_limit: num(trader.credit_limit) },
+      summary: { orders_count: num(summary?.orders_count), total_sales: roundMoney(num(summary?.total_sales)), total_paid: roundMoney(num(summary?.total_paid)), remaining: roundMoney(num(summary?.remaining)) },
+      orders: orders.map(o => ({
+        id: num(o.id), display_no: num(o.order_display_no) || num(o.id), order_date: o.orderDate || '', due_date: o.due_date || '',
+        status: o.status || '', l: num(o.l), w: num(o.w), g: num(o.g), qty: num(o.qty),
+        print_type: o.printType || '', colors: o.colorSpecs || '', grammage: num(o.paperGrammage),
+        total: roundMoney(num(o.total_price)), paid: roundMoney(num(o.paid_amount)), remaining: roundMoney(num(o.remaining_amount))
+      })),
+      payments: payments.map(p => ({
+        id: num(p.id), amount: roundMoney(num(p.amount)), date: p.payment_date || '', method: p.payment_method || '',
+        reference: p.reference_no || '', note: p.note || '',
+        attachment: String(p.attachment_originalname || '').trim() ? `/protected-file/uploads/${encodeURIComponent(String(p.attachment_filename || ''))}` : ''
+      })),
+      requests: requests.map(traderRequestRowForClient)
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// تغيير نسبة الربح لكل التجار مرة واحدة.
+app.post('/apply-trader-margin-all', authRequired, requireAnyPerm('perm_manage_traders', 'perm_customers'), async (req, res) => {
+  try {
+    const marginPct = Math.max(0, Math.min(1000, traderPortalNumber(req.body && req.body.margin_pct)));
+    const result = await runAsync(`UPDATE traders SET margin_pct=?, updated_at=?`, [marginPct, new Date().toISOString()]);
+    await recordAudit({ req, user: req.user, action: 'apply-trader-margin-all', entity_type: 'trader', entity_id: 0, details: `تطبيق نسبة ربح ${marginPct}% على كل التجار (${num(result?.changes)} تاجر)` });
+    res.json({ success: true, margin_pct: marginPct, updated: num(result?.changes) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+/* ===== إدارة التجار من ناحية المصنع ===== */
+app.get('/trader-accounts', authRequired, requireAnyPerm('perm_view_traders', 'perm_customers'), async (req, res) => {
+  try {
+    const traders = await allAsync(`SELECT id,name,phone,contact_person,margin_pct,credit_limit,COALESCE(is_active,1) AS is_active FROM traders ORDER BY name COLLATE NOCASE ASC`);
+    const users = await allAsync(`SELECT id,username,full_name,role,COALESCE(is_active,1) AS is_active,COALESCE(trader_id,0) AS trader_id,COALESCE(theme,'light') AS theme FROM users WHERE role='trader' AND COALESCE(trader_id,0) > 0`);
+    const byTrader = new Map(users.map(u => [num(u.trader_id), u]));
+    res.json({
+      traders: traders.map(t => {
+        const account = byTrader.get(num(t.id)) || null;
+        return {
+          id: num(t.id), name: t.name || '', phone: t.phone || '', contact_person: t.contact_person || '',
+          margin_pct: num(t.margin_pct), credit_limit: num(t.credit_limit), is_active: num(t.is_active) !== 0,
+          username: account ? account.username : '', account_active: account ? num(account.is_active) !== 0 : false, has_account: !!account
+        };
+      })
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/save-trader-account', authRequired, requireAnyPerm('perm_manage_traders', 'perm_customers'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const traderId = num(body.trader_id);
+    const trader = await getAsync(`SELECT * FROM traders WHERE id=?`, [traderId]);
+    if (!trader) return res.status(404).json({ error: 'التاجر مش موجود' });
+    const hasMargin = body.margin_pct !== undefined && body.margin_pct !== null && String(body.margin_pct).trim() !== '';
+    const hasCredit = body.credit_limit !== undefined && body.credit_limit !== null && String(body.credit_limit).trim() !== '';
+    const marginPct = hasMargin ? Math.max(0, Math.min(1000, traderPortalNumber(body.margin_pct))) : num(trader.margin_pct);
+    const creditLimit = hasCredit ? Math.max(0, traderPortalNumber(body.credit_limit)) : num(trader.credit_limit);
+    const username = String(body.username || '').trim().toLowerCase();
+    const password = String(body.password || '').trim();
+    const accountActive = body.account_active === undefined ? 1 : (num(body.account_active) ? 1 : 0);
+    if (username && !/^[a-z0-9._-]{3,40}$/.test(username)) return res.status(400).json({ error: 'اليوزر بحروف إنجليزي وأرقام بس (٣ حروف على الأقل)' });
+    if (password && password.length < 6) return res.status(400).json({ error: 'الباسورد ٦ حروف على الأقل' });
+    if (hasMargin || hasCredit) await runAsync(`UPDATE traders SET margin_pct=?,credit_limit=?,updated_at=? WHERE id=?`, [marginPct, creditLimit, new Date().toISOString(), traderId]);
+    const existing = await getAsync(`SELECT * FROM users WHERE role='trader' AND trader_id=?`, [traderId]);
+    let userId = existing ? num(existing.id) : 0;
+    if (username) {
+      const clash = await getAsync(`SELECT id,role,COALESCE(trader_id,0) AS trader_id FROM users WHERE LOWER(username)=?`, [username]);
+      if (clash && num(clash.id) !== userId) return res.status(400).json({ error: 'اليوزر ده مستخدم قبل كده' });
+    }
+    if (userId) {
+      const fields = ['full_name=?', 'is_active=?'];
+      const params = [trader.name || '', accountActive];
+      if (username) { fields.push('username=?'); params.push(username); }
+      if (password) { fields.push('password=?'); params.push(hashPassword(password)); }
+      params.push(userId);
+      await runAsync(`UPDATE users SET ${fields.join(',')} WHERE id=?`, params);
+    } else {
+      if (!username) return res.status(400).json({ error: 'اكتب يوزر للتاجر' });
+      if (!password) return res.status(400).json({ error: 'اكتب باسورد للتاجر' });
+      const created = await runAsync(`INSERT INTO users (username,password,full_name,role,is_active,trader_id) VALUES (?,?,?,?,?,?)`,
+        [username, hashPassword(password), trader.name || '', 'trader', accountActive, traderId]);
+      userId = created.lastID;
+    }
+    await recordAudit({ req, user: req.user, action: 'save-trader-account', entity_type: 'trader', entity_id: traderId, details: `حساب تاجر ${trader.name}: يوزر ${username || '-'} — هامش ${marginPct}%` });
+    res.json({ success: true, trader_id: traderId, user_id: userId, username, margin_pct: marginPct, credit_limit: creditLimit });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/trader-order-requests', authRequired, requireAnyPerm('perm_view_traders', 'perm_customers'), async (req, res) => {
+  try {
+    const status = String(req.query.status || '').trim();
+    const rows = await allAsync(`SELECT r.*, t.name AS trader_name FROM trader_order_requests r LEFT JOIN traders t ON t.id=r.trader_id
+      ${status ? 'WHERE r.status=?' : ''} ORDER BY r.id DESC LIMIT 200`, status ? [status] : []);
+    let cost = {};
+    res.json({
+      requests: rows.map(r => {
+        try { cost = JSON.parse(String(r.cost_snapshot || '{}')); } catch (_) { cost = {}; }
+        return {
+          id: num(r.id), trader_id: num(r.trader_id), trader_name: r.trader_name || '',
+          created_at: r.created_at || '', status: r.status || TRADER_REQUEST_WAITING,
+          l: num(r.l), w: num(r.w), g: num(r.g), qty: num(r.qty), colors: num(r.colors_count),
+          print_type: r.print_type || '', grammage: num(r.grammage), bag_color: r.bag_color || '', handle_color: r.handle_color || '',
+          quoted_unit_price: roundMoney(num(r.quoted_unit_price)), quoted_total: roundMoney(num(r.quoted_total)),
+          cost_total: roundMoney(Object.values(cost || {}).reduce((sum, value) => sum + traderPortalNumber(value), 0)),
+          margin_pct: num(r.margin_pct),
+          approved_unit_price: roundMoney(num(r.approved_unit_price)), approved_total: roundMoney(num(r.approved_total)),
+          order_id: num(r.order_id), note: r.note || '',
+          design: String(r.design_path || '').trim() ? `/protected-file/uploads/${encodeURIComponent(safeDownloadFilename(r.design_path))}` : '',
+          design_name: r.design_name || ''
+        };
+      })
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// موافقة المصنع: بيعدّل السعر لو عايز، والطلب بيدخل شغل كأوردر تاجر.
+app.post('/approve-trader-order-request', authRequired, requireAnyPerm('perm_manage_traders', 'perm_manage_orders', 'perm_add_order', 'perm_customers'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const request = await getAsync(`SELECT * FROM trader_order_requests WHERE id=?`, [num(body.id)]);
+    if (!request) return res.status(404).json({ error: 'الطلب مش موجود' });
+    if (String(request.status || '') === TRADER_REQUEST_APPROVED) return res.status(400).json({ error: 'الطلب ده اتعتمد قبل كده' });
+    const trader = await getAsync(`SELECT * FROM traders WHERE id=?`, [num(request.trader_id)]);
+    if (!trader) return res.status(404).json({ error: 'التاجر مش موجود' });
+    const qty = Math.max(1, num(request.qty));
+    const unitPrice = traderPortalNumber(body.unit_price) > 0 ? traderPortalNumber(body.unit_price) : traderPortalNumber(request.quoted_unit_price);
+    if (!(unitPrice > 0)) return res.status(400).json({ error: 'اكتب سعر القطعة' });
+    const total = roundMoney(unitPrice * qty);
+    const dueDate = String(body.due_date || '').trim();
+    const batchName = String(body.batch_name || '').trim() || `طلبية ${trader.name || ''} - ${today()}`;
+    const batchIns = await runAsync(`INSERT INTO trader_batches (trader_id,batch_name,batch_code,status,order_date,delivery_due_date,delivery_date,sale_total_manual,cost_total_manual,notes,created_at,created_by)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, [
+      num(trader.id), batchName, '', 'مفتوحة', today(), dueDate, '', 0, 0,
+      'طلبية جاية من بوابة التاجر', new Date().toISOString(), req.user.full_name || req.user.username
+    ]);
+    let costSnapshot = {};
+    try { costSnapshot = JSON.parse(String(request.cost_snapshot || '{}')); } catch (_) { costSnapshot = {}; }
+    const orderIns = await runAsync(`INSERT INTO orders
+      (custName,custPhone,custAddress,orderDate,l,w,g,qty,color,handle,handle_type,handle_color,printType,colorSpecs,
+       total_price,paid_amount,remaining_amount,paymentType,status,paper_type,paperGrammage,useReadyStock,
+       cost_paper,cost_cut,cost_print,cost_zinc,cost_design,cost_make,cost_hand,cost_hand_fix,
+       order_scope,trader_id,trader_batch_id,trader_name,trader_batch_name,created_by,order_page_name,notes,due_date,priority)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
+      trader.name || '', normalizePhone(trader.phone || ''), trader.address || '', today(),
+      num(request.l), num(request.w), num(request.g), qty,
+      request.bag_color || '', 'بيد', 'مجدول', request.handle_color || '', request.print_type || '', request.colors_count ? String(num(request.colors_count)) : '',
+      total, 0, total, 'آجل', 'أوردر جديد', 'كرافت', num(request.grammage), 0,
+      roundMoney(traderPortalNumber(costSnapshot.cost_paper)), roundMoney(traderPortalNumber(costSnapshot.cost_cut)),
+      roundMoney(traderPortalNumber(costSnapshot.cost_print)), roundMoney(traderPortalNumber(costSnapshot.cost_zinc)),
+      roundMoney(traderPortalNumber(costSnapshot.cost_design)), roundMoney(traderPortalNumber(costSnapshot.cost_make)),
+      roundMoney(traderPortalNumber(costSnapshot.cost_hand)), roundMoney(traderPortalNumber(costSnapshot.cost_hand_fix)),
+      'trader', num(trader.id), batchIns.lastID, trader.name || '', batchName,
+      req.user.full_name || req.user.username, 'بوابة التاجر',
+      `طلب تاجر من البوابة${request.design_name ? ` | التصميم: ${request.design_name}` : ''}${request.note ? ` | ملاحظة: ${request.note}` : ''}`,
+      dueDate, 'عادي'
+    ]);
+    await runAsync(`INSERT OR IGNORE INTO trader_batch_orders (batch_id,order_id,note,created_at) VALUES (?,?,?,?)`, [batchIns.lastID, orderIns.lastID, 'ربط تلقائي من بوابة التاجر', new Date().toISOString()]);
+    await runAsync(`UPDATE trader_order_requests SET status=?,approved_unit_price=?,approved_total=?,order_id=?,approved_at=?,approved_by=? WHERE id=?`, [
+      TRADER_REQUEST_APPROVED, unitPrice, total, orderIns.lastID, new Date().toISOString(), req.user.full_name || req.user.username, num(request.id)
+    ]);
+    try {
+      const created = await getAsync(`SELECT * FROM orders WHERE id=?`, [orderIns.lastID]);
+      if (created) await syncSaleForOrder(created, req.user.full_name || req.user.username);
+    } catch (_) {}
+    await recordAudit({ req, user: req.user, action: 'approve-trader-order', entity_type: 'trader_order_request', entity_id: num(request.id), details: `اعتماد طلب تاجر ${trader.name} — أوردر #${orderIns.lastID} — سعر القطعة ${unitPrice}` });
+    res.json({ success: true, order_id: orderIns.lastID, batch_id: batchIns.lastID, unit_price: unitPrice, total });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/reject-trader-order-request', authRequired, requireAnyPerm('perm_manage_traders', 'perm_customers'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const request = await getAsync(`SELECT * FROM trader_order_requests WHERE id=?`, [num(body.id)]);
+    if (!request) return res.status(404).json({ error: 'الطلب مش موجود' });
+    if (String(request.status || '') === TRADER_REQUEST_APPROVED) return res.status(400).json({ error: 'الطلب اتعتمد خلاص، مينفعش يترفض' });
+    await runAsync(`UPDATE trader_order_requests SET status=?,note=?,approved_at=?,approved_by=? WHERE id=?`, [
+      TRADER_REQUEST_REJECTED, String(body.note || '').trim(), new Date().toISOString(), req.user.full_name || req.user.username, num(request.id)
+    ]);
+    res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/set-theme', authRequired, async (req, res) => {
@@ -15137,7 +15746,7 @@ app.post('/save-trader', authRequired, requireAnyPerm('perm_manage_traders','per
     const creditLimit = b.credit_limit === undefined || b.credit_limit === '' ? null : num(b.credit_limit);
     const vals = [name, cleanText(b.phone), cleanText(b.alt_phone), cleanText(b.contact_person), cleanText(b.address), cleanText(b.tax_no), cleanText(b.notes), num(b.is_active,1)?1:0, new Date().toISOString(), req.user.full_name || req.user.username];
     if (id) { const row = await getAsync(`SELECT id FROM traders WHERE id=?`, [id]); if (!row) return res.status(404).json({ error: 'التاجر غير موجود' }); await runAsync(`UPDATE traders SET name=?,phone=?,alt_phone=?,contact_person=?,address=?,tax_no=?,notes=?,is_active=?,updated_at=? WHERE id=?`, vals.slice(0,9).concat(id)); if (marginPct !== null) await runAsync(`UPDATE traders SET margin_pct=? WHERE id=?`, [marginPct, id]); if (creditLimit !== null) await runAsync(`UPDATE traders SET credit_limit=? WHERE id=?`, [creditLimit, id]); await recordAudit({ req, action:'update-trader', entity_type:'trader', entity_id:id, details:`تعديل تاجر: ${name}` }); res.json({ success:true, id }); }
-    else { const ins = await runAsync(`INSERT INTO traders (name,phone,alt_phone,contact_person,address,tax_no,notes,is_active,updated_at,created_by,margin_pct,credit_limit) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, vals.concat([marginPct === null ? 0 : marginPct, creditLimit === null ? 0 : creditLimit])); await recordAudit({ req, action:'save-trader', entity_type:'trader', entity_id:ins.lastID, details:`إضافة تاجر: ${name}` }); res.json({ success:true, id:ins.lastID }); }
+    else { const ins = await runAsync(`INSERT INTO traders (name,phone,alt_phone,contact_person,address,tax_no,notes,is_active,updated_at,created_by,margin_pct,credit_limit) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, vals.concat([marginPct === null ? TRADER_DEFAULT_MARGIN_PCT : marginPct, creditLimit === null ? 0 : creditLimit])); await recordAudit({ req, action:'save-trader', entity_type:'trader', entity_id:ins.lastID, details:`إضافة تاجر: ${name}` }); res.json({ success:true, id:ins.lastID }); }
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

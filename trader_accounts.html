@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="theme-color" content="#071a30">
+<title>حسابات التجار | Craft Zone</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script>
+<style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
+<link rel="stylesheet" href="sys.css?v=10.19.3">
+<script src="assets/theme-boot.js?v=10.19.3"></script>
+<link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3">
+<style>
+body{background:var(--cream);margin:0;font-family:'Cairo','Segoe UI',Tahoma,sans-serif;color:var(--ink)}
+.tmain{max-width:1180px;margin:0 auto;padding:20px 20px 40px;display:flex;flex-direction:column;gap:16px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.head h1{margin:0;font-size:20px}
+.head .tools{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:11px;padding:10px 14px;font-family:inherit;font-weight:900;font-size:12.5px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn-gold{background:var(--gold);border-color:var(--gold);color:#2a1d07}
+.btn-navy{background:var(--navy,#071a30);border-color:var(--navy,#071a30);color:#fff}
+.btn-red{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
+.panel{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);overflow:hidden}
+.ph{padding:13px 16px;border-bottom:1px solid var(--line2);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ph h2{margin:0;font-size:15px}
+.ph .hint{font-size:11.5px;color:var(--muted);font-weight:700}
+.pb{padding:16px}
+.pb.tight{padding:0}
+.tblwrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:820px}
+th,td{padding:10px 12px;text-align:center;font-size:12.5px;border-bottom:1px solid var(--line2);vertical-align:middle}
+th{background:#faf7f1;font-size:11.5px;color:var(--ink2);font-weight:900;white-space:nowrap}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:900;background:#eef2f7;color:#334155;white-space:nowrap}
+.pill.wait{background:#fef3c7;color:#92400e}
+.pill.ok{background:#dcfce7;color:#166534}
+.pill.off{background:#fee2e2;color:#991b1b}
+.empty{padding:26px 16px;text-align:center;color:var(--muted);font-weight:800;font-size:12.5px}
+.tin{width:100%;height:40px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:0 10px;font-family:inherit;font-size:12.5px;font-weight:700;color:var(--ink);outline:none}
+.tin.num{direction:ltr;text-align:right;font-variant-numeric:tabular-nums;font-weight:900}
+.tin:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(213,154,56,.14)}
+.err{background:#fee2e2;border:1px solid #fca5a5;color:#991b1b;border-radius:11px;padding:9px 12px;font-size:12px;font-weight:800;display:none}
+.err.on{display:block}
+.okmsg{background:#dcfce7;border:1px solid #86efac;color:#166534;border-radius:11px;padding:9px 12px;font-size:12px;font-weight:800;display:none}
+.okmsg.on{display:block}
+.sw-i{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.2);vertical-align:-2px}
+.muted{color:var(--muted);font-size:11.5px;font-weight:700}
+html[data-theme="dark"] body{background:#0b1220;color:#e2e8f0}
+html[data-theme="dark"] .panel,html[data-theme="dark"] .tin,html[data-theme="dark"] .btn{background:#12233a;border-color:#1f3350;color:#e2e8f0}
+html[data-theme="dark"] th{background:#0e1c2e;color:#9fb3c8}
+html[data-theme="dark"] th,html[data-theme="dark"] td{border-color:#1f3350}
+@media(max-width:640px){.tmain{padding:14px 12px 32px}}
+</style>
+</head>
+<body>
+<main class="tmain">
+  <div class="head">
+    <div><h1>حسابات التجار وطلباتهم</h1><div class="muted">يوزر وباسورد لكل تاجر + نسبة الربح اللي بتتطبق على سعره</div></div>
+    <div class="tools"><a class="btn" href="traders.html">صفحة التجار</a><a class="btn" href="index.html">الرئيسية</a></div>
+  </div>
+
+  <div id="msg" class="err"></div>
+  <div id="ok" class="okmsg"></div>
+
+  <section class="panel">
+    <div class="ph"><h2>طلبات التجار المستنية الموافقة</h2><div class="hint">راجع السعر، عدّله لو عايز، وبعدها الطلب يدخل شغل</div></div>
+    <div class="pb tight">
+      <div class="tblwrap"><table>
+        <thead><tr><th>#</th><th>التاجر</th><th>المقاس</th><th>الكمية</th><th>الطباعة</th><th>اللون</th><th>الجرام</th><th>التصميم</th><th>سعر القطعة</th><th>الإجمالي</th><th>الموافقة</th></tr></thead>
+        <tbody id="reqBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="ph"><h2>حسابات التجار</h2>
+      <div class="tools" style="align-items:center">
+        <span class="muted">نسبة ربح لكل التجار:</span>
+        <input class="tin num" id="allMargin" type="number" min="0" step="5" value="25" style="width:90px">
+        <button class="btn btn-gold" type="button" onclick="czAdmin.applyAll()">طبّق على الكل</button>
+      </div>
+    </div>
+    <div class="pb tight">
+      <div class="tblwrap"><table>
+        <thead><tr><th>التاجر</th><th>اليوزر</th><th>نسبة الربح %</th><th>حد الائتمان</th><th>الحساب</th><th>باسورد جديد</th><th>حفظ</th></tr></thead>
+        <tbody id="accBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  var token=localStorage.getItem('token')||'';
+  var user=null; try{ user=JSON.parse(localStorage.getItem('user')||'null'); }catch(e){}
+  if(!token||!user){ location.href='login.html'; return; }
+  function el(id){ return document.getElementById(id); }
+  function money(v){ var n=Number(v||0); return n.toLocaleString('en-US',{minimumFractionDigits:(n%1?2:0),maximumFractionDigits:2}); }
+  function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];}); }
+  function show(id,msg){ var e=el(id); e.textContent=msg||''; e.classList.toggle('on',!!msg); }
+  function api(path,opts){
+    opts=opts||{};
+    opts.headers=Object.assign({'Content-Type':'application/json',Authorization:'Bearer '+token},opts.headers||{});
+    return fetch(path,opts).then(function(r){
+      return r.json().catch(function(){return {};}).then(function(d){
+        if(r.status===401){ localStorage.clear(); location.href='login.html'; throw new Error('unauth'); }
+        if(!r.ok) throw new Error(d && d.error ? d.error : 'حصل خطأ');
+        return d;
+      });
+    });
+  }
+  var accounts=[];
+  function loadRequests(){
+    return api('/trader-order-requests?status='+encodeURIComponent('بانتظار الموافقة')).then(function(d){
+      var rows=(d.requests||[]);
+      el('reqBody').innerHTML=rows.map(function(r){
+        return '<tr data-id="'+r.id+'">'
+          +'<td>#'+r.id+'</td><td>'+esc(r.trader_name||'-')+'</td>'
+          +'<td>'+esc(r.l)+'×'+esc(r.w)+'×'+esc(r.g)+'</td><td>'+money(r.qty)+'</td>'
+          +'<td>'+esc(r.print_type||'-')+(r.colors?(' / '+esc(r.colors)+' لون'):'')+'</td>'
+          +'<td><i class="sw-i" style="background:'+(r.bag_color==='أبيض'?'#f3ece0':'#b07a45')+'"></i> '+esc(r.bag_color||'-')+'</td>'
+          +'<td>'+esc(r.grammage||'-')+'</td>'
+          +'<td>'+(r.design?('<a class="btn" target="_blank" href="'+r.design+'?token='+encodeURIComponent(token)+'">فتح</a>'):'-')+'</td>'
+          +'<td><input class="tin num" style="width:110px" id="price-'+r.id+'" type="number" step="0.01" value="'+Number(r.quoted_unit_price||0)+'"></td>'
+          +'<td id="tot-'+r.id+'">'+money(r.quoted_total)+'</td>'
+          +'<td style="white-space:nowrap"><button class="btn btn-gold" onclick="czAdmin.approve('+r.id+')">اعتماد</button> <button class="btn btn-red" onclick="czAdmin.reject('+r.id+')">رفض</button></td>'
+          +'</tr>';
+      }).join('')||'<tr><td colspan="11"><div class="empty">مفيش طلبات مستنية</div></td></tr>';
+      rows.forEach(function(r){
+        var input=el('price-'+r.id);
+        if(input) input.oninput=function(){ el('tot-'+r.id).textContent=money(Number(this.value||0)*Number(r.qty||0)); };
+      });
+    });
+  }
+  function loadAccounts(){
+    return api('/trader-accounts').then(function(d){
+      accounts=d.traders||[];
+      el('accBody').innerHTML=accounts.map(function(t){
+        return '<tr data-trader="'+t.id+'">'
+          +'<td style="text-align:start"><b>'+esc(t.name||'-')+'</b>'+(t.is_active?'':' <span class="pill off">موقوف</span>')+'<div class="muted">'+esc(t.phone||'')+'</div></td>'
+          +'<td><input class="tin" id="user-'+t.id+'" value="'+esc(t.username||'')+'" placeholder="username" style="width:150px;direction:ltr;text-align:left"></td>'
+          +'<td><input class="tin num" id="margin-'+t.id+'" type="number" min="0" step="5" value="'+Number(t.margin_pct||0)+'" style="width:100px"></td>'
+          +'<td><input class="tin num" id="credit-'+t.id+'" type="number" min="0" step="500" value="'+Number(t.credit_limit||0)+'" style="width:110px"></td>'
+          +'<td>'+(t.has_account?'<span class="pill ok">عنده حساب</span>':'<span class="pill wait">مفيش حساب</span>')+'</td>'
+          +'<td><input class="tin" id="pass-'+t.id+'" type="password" placeholder="'+(t.has_account?'باسورد جديد (اختياري)':'الباسورد')+'" style="width:160px;direction:ltr;text-align:left"></td>'
+          +'<td><button class="btn btn-navy" onclick="czAdmin.save('+t.id+')">حفظ</button></td>'
+          +'</tr>';
+      }).join('')||'<tr><td colspan="7"><div class="empty">مفيش تجار مسجلين</div></td></tr>';
+    });
+  }
+  function save(id){
+    show('msg',''); show('ok','');
+    var body={
+      trader_id:id,
+      username:String(el('user-'+id).value||'').trim(),
+      password:String(el('pass-'+id).value||'').trim(),
+      margin_pct:Number(el('margin-'+id).value||0),
+      credit_limit:Number(el('credit-'+id).value||0),
+      account_active:1
+    };
+    if(!body.username){ show('msg','اكتب يوزر للتاجر'); return; }
+    api('/save-trader-account',{method:'POST',body:JSON.stringify(body)}).then(function(){
+      show('ok','اتحفظ: '+body.username+' — نسبة الربح '+body.margin_pct+'%');
+      el('pass-'+id).value='';
+      loadAccounts();
+    }).catch(function(e){ show('msg',e.message||'مش قادر أحفظ'); });
+  }
+  function approve(id){
+    show('msg',''); show('ok','');
+    var price=Number(el('price-'+id).value||0);
+    if(!(price>0)){ show('msg','اكتب سعر القطعة'); return; }
+    api('/approve-trader-order-request',{method:'POST',body:JSON.stringify({id:id,unit_price:price})}).then(function(d){
+      show('ok','اتعمد الطلب #'+id+' ودخل شغل كأوردر #'+d.order_id+' بسعر قطعة '+money(d.unit_price)+' ج');
+      loadRequests();
+    }).catch(function(e){ show('msg',e.message||'مش قادر أعتمد الطلب'); });
+  }
+  function reject(id){
+    show('msg',''); show('ok','');
+    if(!confirm('ترفض الطلب #'+id+'؟')) return;
+    api('/reject-trader-order-request',{method:'POST',body:JSON.stringify({id:id,note:'مرفوض من المصنع'})}).then(function(){
+      show('ok','اترفض الطلب #'+id);
+      loadRequests();
+    }).catch(function(e){ show('msg',e.message||'مش قادر أرفض الطلب'); });
+  }
+  function applyAll(){
+    show('msg',''); show('ok','');
+    var margin=Number(el('allMargin').value||0);
+    if(!confirm('تطبّق نسبة ربح '+margin+'% على كل التجار؟')) return;
+    api('/apply-trader-margin-all',{method:'POST',body:JSON.stringify({margin_pct:margin})}).then(function(d){
+      show('ok','اتطبقت '+margin+'% على '+d.updated+' تاجر');
+      loadAccounts();
+    }).catch(function(e){ show('msg',e.message||'مش قادر أطبق النسبة'); });
+  }
+  window.czAdmin={ save:save, approve:approve, reject:reject, applyAll:applyAll };
+  Promise.all([loadRequests(), loadAccounts()]).catch(function(e){
+    if(String(e.message||'').indexOf('unauth')>=0) return;
+    show('msg',e.message||'مش قادر أحمّل البيانات');
+  }).then(function(){
+    document.documentElement.classList.remove('auth-loading');
+    document.documentElement.classList.add('auth-ready');
+  });
+})();
+</script>
+</body>
+</html>
