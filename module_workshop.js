@@ -614,20 +614,23 @@ function register(ctx) {
   app.post('/save-workshop-worker', authRequired, canManage, async (req, res) => {
     try {
       const id = num(req.body?.id);
-      const name = clean(req.body?.name);
+      // تعديل جزئي: أي حقل مش مبعوت بيفضل زي ما هو، بدل ما يتمسح بصفر.
+      const current = id ? await getAsync(`SELECT * FROM workshop_workers WHERE id=?`, [id]) : null;
+      const pick = (value, fallback) => (value === undefined || value === null) ? fallback : value;
+      const name = clean(pick(req.body?.name, current?.name));
       if (!name) return res.status(400).json({ error: 'اكتب اسم الصنايعي' });
       const dup = await getAsync(`SELECT id FROM workshop_workers WHERE LOWER(name)=LOWER(?) AND id<>?`, [name, id]);
       if (dup) return res.status(400).json({ error: 'في صنايعي بنفس الاسم' });
-      const payType = payTypeOf(req.body?.pay_type);
-      const dailyWage = roundMoney(num(req.body?.daily_wage));
-      const hourlyRate = roundMoney(num(req.body?.hourly_rate));
-      const workerKind = clean(req.body?.worker_kind) === 'handle_mounter' ? 'handle_mounter' : 'craftsman';
-      const handleRate = roundMoney(num(req.body?.handle_rate));
-      const pieceRate = roundMoney(num(req.body?.piece_rate));
+      const payType = payTypeOf(pick(req.body?.pay_type, current?.pay_type));
+      const dailyWage = roundMoney(num(pick(req.body?.daily_wage, current?.daily_wage)));
+      const hourlyRate = roundMoney(num(pick(req.body?.hourly_rate, current?.hourly_rate)));
+      const workerKind = clean(pick(req.body?.worker_kind, current?.worker_kind)) === 'handle_mounter' ? 'handle_mounter' : 'craftsman';
+      const handleRate = roundMoney(num(pick(req.body?.handle_rate, current?.handle_rate)));
+      const pieceRate = roundMoney(num(pick(req.body?.piece_rate, current?.piece_rate)));
       // الأسعار مسموح تبدأ بصفر: محمد بيبعت سعر الساعة لكل واحد بعدين ويسجله من الصفحة.
-      const vals = [name, clean(req.body?.phone), clean(req.body?.national_id), clean(req.body?.job_title),
-        payType, dailyWage, hourlyRate, num(req.body?.default_hours, 8),
-        clean(req.body?.start_date) || today(), num(req.body?.is_active, 1) ? 1 : 0, clean(req.body?.notes),
+      const vals = [name, clean(pick(req.body?.phone, current?.phone)), clean(pick(req.body?.national_id, current?.national_id)), clean(pick(req.body?.job_title, current?.job_title)),
+        payType, dailyWage, hourlyRate, num(pick(req.body?.default_hours, current?.default_hours), 8),
+        clean(pick(req.body?.start_date, current?.start_date)) || today(), num(pick(req.body?.is_active, current ? num(current.is_active,1) : 1), 1) ? 1 : 0, clean(pick(req.body?.notes, current?.notes)),
         workerKind, handleRate, pieceRate];
       if (id) {
         await runAsync(`UPDATE workshop_workers SET name=?,phone=?,national_id=?,job_title=?,pay_type=?,daily_wage=?,hourly_rate=?,default_hours=?,start_date=?,is_active=?,notes=?,worker_kind=?,handle_rate=?,piece_rate=? WHERE id=?`, [...vals, id]);
