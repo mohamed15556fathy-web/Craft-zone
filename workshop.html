@@ -65,7 +65,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=10.0">
 <script src="mobile.js?v=10.0"></script>
-<link rel="stylesheet" href="assets/workshop-theme.css?v=1">
+<link rel="stylesheet" href="assets/workshop-theme.css?v=2">
 <script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"></head>
 <body class="workshop-page"><div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="header">
@@ -739,7 +739,7 @@ async function delWorker(id){ if(!confirm('تأكيد حذف الصنايعي؟'
 async function saveAdvance(){ try{
   await jpost('/save-workshop-advance',{worker_id:Number($('aWorker').value),amount:Number($('aAmount').value)||0,
     advance_date:$('aDate').value||today(),note:$('aNote').value});
-  $('aAmount').value='';$('aNote').value=''; await loadAll(); }catch(e){ alert(e.message); } }
+  $('aAmount').value='';$('aNote').value=''; await loadAll(); if(payoutSuggestion) await loadPayoutSuggestion(); }catch(e){ alert(e.message); } }
 
 let payoutSuggestion = null, payoutSuggestionSeq = 0, savingPayout = false;
 const payoutSelection = () => [$('pWorker').value, $('pFrom').value, $('pTo').value].join('|');
@@ -903,6 +903,7 @@ function showTab(name){
   document.querySelectorAll('.wk-tab').forEach(el=>el.classList.toggle('active',el.dataset.tab===name));
   try{ localStorage.setItem('wk_tab',name); }catch(e){}
   if(name==='statement'&&$('sWorker').value) loadStatement();
+  if(name==='money'&&D.can.approve&&$('pWorker').value) loadPayoutSuggestion();
 }
 
 /* ===================== المقاولة وتركيب اليد ===================== */
@@ -961,7 +962,7 @@ async function saveDeduction(){
   if(!reason) return alert('اكتب سبب الخصم');
   const body={id:Number($('ddId').value)||0,worker_id:Number($('ddWorker').value),ded_date:$('ddDate').value||today(),mode,reason,
     hours:mode==='hours'?(Number($('ddHours').value)||0):0, amount:Number($('ddAmount').value)||0};
-  try{ await jpost('/save-workshop-deduction',body); resetDeduction(); await loadAll(); }
+  try{ await jpost('/save-workshop-deduction',body); resetDeduction(); await loadAll(); if(payoutSuggestion) await loadPayoutSuggestion(); }
   catch(e){ alert(e.message); }
 }
 
