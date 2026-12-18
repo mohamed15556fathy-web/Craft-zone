@@ -63,6 +63,114 @@ window.czPerm=function(key){
   var list=map[key]||[key];for(var i=0;i<list.length;i++){if(Number(u[list[i]]||0)===1)return true;}return false;}catch(e){return false;};
 };
 
+  /* ---------- القوائم المنسدلة (مصدرها /app-lists) ----------
+     كل قائمة في الشاشات بتيجي من جدول القوائم في الداتا. أي <select data-cz-list="paper_types">
+     بيتملي تلقائيًا، ولو اتضاف عنصر جديد في الإعدادات بيظهر من غير تعديل في الـHTML.
+     خصائص اختيارية على نفس الـselect:
+       data-cz-placeholder="نص"            عنصر أول فاضي (زي «كل الأنواع»)
+       data-cz-placeholder-value="auto"    قيمة عنصر العنصر الأول لو مش فاضي
+       data-cz-extra='[{"value":"x","label":"y"}]'  عناصر إضافية ثابتة بعد العنصر الأول
+  */
+  var czListsPromise = null;
+  var czListsLast = null;
+  function czReadListCache() {
+    try {
+      var raw = localStorage.getItem('cz-lists');
+      if (!raw) return null;
+      var obj = JSON.parse(raw);
+      return obj && typeof obj === 'object' ? obj : null;
+    } catch (e) { return null; }
+  }
+  function czWriteListCache(lists) {
+    try { localStorage.setItem('cz-lists', JSON.stringify(lists)); } catch (e) {}
+  }
+  function czEsc(v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  window.czLists = function (force) {
+    if (!czListsPromise || force) {
+      var token = '';
+      try { token = localStorage.getItem('token') || ''; } catch (e) {}
+      czListsPromise = fetch('/app-lists', { headers: token ? { Authorization: 'Bearer ' + token } : {} })
+        .then(function (r) { if (!r.ok) throw new Error('app-lists ' + r.status); return r.json(); })
+        .then(function (lists) { if (lists) { czListsLast = lists; czWriteListCache(lists); } return lists; })
+        .catch(function () { czListsPromise = null; return null; });
+    }
+    return czListsPromise;
+  };
+  window.czListOptions = function (lists, key) {
+    var arr = (lists && lists[key]) || [];
+    return arr.map(function (x) {
+      if (typeof x === 'string') return { value: x, label: x };
+      return { value: String(x.key != null ? x.key : (x.value != null ? x.value : (x.name || ''))), label: String(x.label || x.key || x.name || '') };
+    }).filter(function (o) { return o.value; });
+  };
+  function fillOne(sel, lists) {
+    var opts = window.czListOptions(lists, sel.getAttribute('data-cz-list'));
+    if (!opts.length) return;
+    var current = sel.value;
+    var html = '';
+    var ph = sel.getAttribute('data-cz-placeholder');
+    if (ph !== null) {
+      var pv = sel.getAttribute('data-cz-placeholder-value');
+      html += '<option value="' + czEsc(pv === null ? '' : pv) + '">' + czEsc(ph) + '</option>';
+    }
+    var extras = [];
+    try { extras = JSON.parse(sel.getAttribute('data-cz-extra') || '[]') || []; } catch (e) { extras = []; }
+    extras.forEach(function (x) {
+      html += '<option value="' + czEsc(x.value == null ? '' : x.value) + '">' + czEsc(x.label == null ? x.value : x.label) + '</option>';
+    });
+    opts.forEach(function (o) { html += '<option value="' + czEsc(o.value) + '">' + czEsc(o.label) + '</option>'; });
+    sel.innerHTML = html;
+    var keep = false;
+    for (var i = 0; i < sel.options.length; i += 1) { if (sel.options[i].value === current) { keep = true; break; } }
+    if (current && keep) sel.value = current;
+    sel.setAttribute('data-cz-filled', '1');
+  }
+  window.czHydrateLists = function (root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    var nodes = [].slice.call(scope.querySelectorAll('select[data-cz-list]:not([data-cz-filled])'));
+    if (root && root.matches && root.matches('select[data-cz-list]:not([data-cz-filled])')) nodes.unshift(root);
+    if (!nodes.length) return Promise.resolve(null);
+    return window.czLists().then(function (lists) {
+      if (!lists) return null;
+      nodes.forEach(function (sel) { try { fillOne(sel, lists); } catch (e) {} });
+      try { document.dispatchEvent(new CustomEvent('cz-lists-ready', { detail: lists })); } catch (e) {}
+      return lists;
+    });
+  };
+  function czFillNow(root, lists) {
+    var scope = root && root.querySelectorAll ? root : document;
+    var nodes = [].slice.call(scope.querySelectorAll('select[data-cz-list]'));
+    nodes.forEach(function (sel) { try { fillOne(sel, lists); } catch (e) {} });
+    try { document.dispatchEvent(new CustomEvent('cz-lists-ready', { detail: lists })); } catch (e) {}
+  }
+  function czBootLists() {
+    // نسخة محفوظة من آخر تحميل: الشاشة بتظهر بالقوايم الصح فورًا، وبعدها بنحدّثها من السيرفر.
+    var cached = czReadListCache();
+    if (cached) czFillNow(document, cached);
+    window.czLists().then(function (lists) {
+      if (!lists) return;
+      var same = false;
+      try { same = JSON.stringify(cached || {}) === JSON.stringify(lists); } catch (e) { same = false; }
+      if (!same) czFillNow(document, lists);
+    });
+    // أي قايمة بتترسم بعد كده (صفوف أوردر جديدة، مودالات) بتتملي لوحدها.
+    if (window.MutationObserver) {
+      var pending = 0;
+      var observer = new MutationObserver(function () {
+        if (pending) return;
+        pending = setTimeout(function () {
+          pending = 0;
+          window.czHydrateLists(document);
+        }, 60);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', czBootLists, { once: true });
+  else czBootLists();
+
   function currentUser() {
     try { return JSON.parse(localStorage.getItem('user') || 'null') || {}; } catch (e) { return {}; }
   }

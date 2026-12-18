@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html dir="rtl">
 <head><link rel="stylesheet" href="sys.css?v=10.16-wa">
-<script src="shell.js?v=10.17-wb"></script>
+<script src="shell.js?v=10.22-lists"></script>
 <script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
 <meta charset="UTF-8">
 <title>احسب أوردر</title>
@@ -101,12 +101,12 @@ textarea{resize:vertical;min-height:82px}
         </div>
       </div>
       <div class="field"><label>الكمية</label><input id="qty" type="number" value="0"></div>
-      <div class="field"><label>نوع الورق</label><select id="paper_type" onchange="updateMaterialUI(); calculateAll()"><option>كرافت</option><option>ورق طبع</option><option>برستول كوشيه</option><option>كوشيه</option><option>ورق زبدة</option></select></div>
-      <div class="field" id="colorField"><label>لون الشنطة</label><select id="color"><option>بني</option><option>أبيض</option></select></div>
+      <div class="field"><label>نوع الورق</label><select id="paper_type" onchange="updateMaterialUI(); calculateAll()" data-cz-list="paper_types"></select></div>
+      <div class="field" id="colorField"><label>لون الشنطة</label><select id="color" data-cz-list="bag_colors"></select></div>
       <div class="field" id="handleField"><label>نوع اليد</label><select id="handle"><option value="بيد">بيد</option><option value="بدون يد">بدون يد</option></select></div>
-      <div class="field" id="handleTypeField"><label>نوع خامة اليد</label><select id="handle_type"><option>مجدول</option><option>دوباره</option><option>ستان</option></select></div>
-      <div class="field" id="handleColorField"><label>لون اليد</label><select id="handle_color"><option value="">تلقائي: نفس لون الشنطة</option><option>بني</option><option>أبيض</option></select></div>
-      <div class="field"><label>نوع الطباعة</label><select id="printType" onchange="updatePrintFields()"><option value="سادة">سادة</option><option value="سلك سكرين">سلك سكرين</option><option value="أوفست">أوفست</option></select></div>
+      <div class="field" id="handleTypeField"><label>نوع خامة اليد</label><select id="handle_type" data-cz-list="handle_types"></select></div>
+      <div class="field" id="handleColorField"><label>لون اليد</label><select id="handle_color" data-cz-list="handle_colors" data-cz-placeholder="تلقائي: نفس لون الشنطة" data-cz-placeholder-value=""></select></div>
+      <div class="field"><label>نوع الطباعة</label><select id="printType" onchange="updatePrintFields()" data-cz-list="print_types"></select></div>
       <div class="field" id="colorsField"><label>عدد الألوان</label><select id="colorsCount"><option value="1">لون</option><option value="2">لونين</option><option value="3">٣ ألوان</option><option value="4">٤ ألوان</option><option value="5">٥ ألوان</option></select></div>
       <div class="stage-toggle-card" id="bgInkCard" style="grid-column:1/-1;align-self:start"><div class="stage-toggle-head"><div class="stage-toggle-icon"><span data-ic="printer"></span></div><div class="stage-toggle-copy"><span class="stage-toggle-title">أرضية</span><small class="stage-toggle-preview" data-empty="تغطية كاملة: التصميم بيتفرّغ من لون الورق، والطباعة بضعف الحبر"></small></div><label class="stage-toggle-switch" aria-label="طباعة أرضية"><input id="background_ink" type="checkbox" onchange="calculateAll()"><span class="stage-toggle-slider"></span></label></div></div>
       <div class="field"><label>الزيادة على التكلفة % (اختياري)</label><input id="profitMargin" type="number" placeholder="من الإعدادات"></div>
@@ -121,7 +121,7 @@ textarea{resize:vertical;min-height:82px}
       <div class="field"><label>طول الفرخ</label><input id="virtual_length" type="number" value="70"></div>
       <div class="field"><label>عرض الفرخ</label><input id="virtual_width" type="number" value="100"></div>
       <div class="field"><label>الجرام</label><input id="virtual_grammage" type="number" value="100"></div>
-      <div class="field"><label>لون الفرخ</label><select id="virtual_color"><option value="">نفس لون الشنطة</option><option>بني</option><option>أبيض</option></select></div>
+      <div class="field"><label>لون الفرخ</label><select id="virtual_color" data-cz-list="bag_colors" data-cz-placeholder="نفس لون الشنطة" data-cz-placeholder-value=""></select></div>
       <div class="field"><label>سعر الكيلو المستخدم (شراء)</label><input id="virtual_buy_price_kg" type="number" placeholder="من أسعار المخزن"><div class="note" id="virtual_price_source" style="margin-top:4px"></div></div>
       <div class="field"><label>سعر كرافت بني الافتراضي</label><input id="default_price_kraft_brown" type="number" placeholder="من الإعدادات"></div>
       <div class="field"><label>سعر كرافت أبيض الافتراضي</label><input id="default_price_kraft_white" type="number" placeholder="من الإعدادات"></div>
@@ -174,7 +174,7 @@ textarea{resize:vertical;min-height:82px}
       </div>
       <div class="stage-toggle-card lamination">
         <div class="stage-toggle-head"><div class="stage-toggle-icon">✨</div><div class="stage-toggle-copy"><span class="stage-toggle-title">مرحلة السلوفان</span><small class="stage-toggle-preview" id="laminationHint" data-empty="حدد النوع ومقاس التشغيل لتظهر التكلفة"></small></div><label class="stage-toggle-switch" aria-label="إضافة السلوفان"><input id="has_lamination" type="checkbox"><span class="stage-toggle-slider"></span></label></div>
-        <div class="stage-toggle-details"><div class="field"><label>نوع السلوفان</label><select id="lamination_type"><option value="">النوع غير محدد</option><option value="لامع">لامع</option><option value="مط">مط</option></select></div><div class="field"><label>مقاس التشغيل</label><select id="lamination_sheet_class"><option value="auto">تلقائي حسب المقاس</option><option value="quarter">ربع فرخ</option><option value="half">نصف فرخ</option><option value="full">فرخ كامل</option></select></div><div class="field"><label>التكلفة المحسوبة</label><input class="stage-cost-input" id="cost_lamination" type="number" value="0" readonly></div></div>
+        <div class="stage-toggle-details"><div class="field"><label>نوع السلوفان</label><select id="lamination_type" data-cz-list="lamination_types" data-cz-placeholder="النوع غير محدد" data-cz-placeholder-value=""></select></div><div class="field"><label>مقاس التشغيل</label><select id="lamination_sheet_class"><option value="auto">تلقائي حسب المقاس</option><option value="quarter">ربع فرخ</option><option value="half">نصف فرخ</option><option value="full">فرخ كامل</option></select></div><div class="field"><label>التكلفة المحسوبة</label><input class="stage-cost-input" id="cost_lamination" type="number" value="0" readonly></div></div>
       </div>
     </div>
   </div>

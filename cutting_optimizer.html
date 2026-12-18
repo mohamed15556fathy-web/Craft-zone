@@ -33,7 +33,7 @@
   <div class="card">
     <div class="top"><div><h3>1) الخامة والمقاسات المطلوبة</h3><div class="note">المقاسات بالسنتيمتر، والكمية هي عدد الشنط وليست عدد قطع الورق.</div></div><button class="ghost" type="button" onclick="addItemRow()">+ إضافة مقاس</button></div>
     <div class="material-grid" style="margin-top:12px">
-      <div class="field"><label>نوع الورق</label><select id="paperType" onchange="onMaterialChanged()"><option>كرافت</option><option>ورق طبع</option><option>برستول كوشيه</option><option>كوشيه</option><option>ورق زبدة</option></select></div>
+      <div class="field"><label>نوع الورق</label><select id="paperType" onchange="onMaterialChanged()" data-cz-list="paper_types"></select></div>
       <div class="field"><label>اللون</label><select id="paperColor" onchange="onMaterialChanged()"><option>بني</option><option>أبيض</option><option>أسود</option></select></div>
       <div class="field"><label>الجرام</label><input id="grammage" type="number" min="1" value="100" oninput="syncManualMaterial()"></div>
       <div class="field"><label>سعر كيلو مقترح/افتراضي</label><input id="priceKg" type="number" min="0" step="0.01" placeholder="من المخزن" oninput="syncManualMaterial()"></div>
@@ -415,5 +415,5 @@ window.addEventListener('DOMContentLoaded',async()=>{try{const fresh=await authF
 </script>
 <script src="idle_guard.js"></script>
 <script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',done,{once:true});else done();setTimeout(done,1200);})();</script>
-<script src="shell.js?v=10.17-wb"></script></body>
+<script src="shell.js?v=10.22-lists"></script></body>
 </html>
