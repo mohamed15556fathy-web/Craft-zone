@@ -3415,6 +3415,15 @@ function normalizeRoleName(role) {
 // ورق الزبدة بيدخل طباعة أوفست بس، فتكلفته ورق + قص + تصميم + طباعة من غير تصنيع ولا يد.
 const BUTTER_PAPER_TYPE = 'ورق زبدة';
 const PAPER_TYPES = ['كرافت','ورق طبع','برستول كوشيه','كوشيه', BUTTER_PAPER_TYPE];
+/* أنواع الورق والطباعة والمنتجات مصدرها جدول القوائم في قاعدة البيانات.
+   الثوابت دي بتستخدم كقيمة أولية فقط لو الجدول فاضي. */
+async function catalogValues(catalogType, fallback = []) {
+  try {
+    const rows = await allAsync(`SELECT name FROM system_catalog_items WHERE catalog_type=? AND COALESCE(is_active,1)=1 ORDER BY sort_order, id`, [catalogType]);
+    const list = rows.map(r => String(r.name || '').trim()).filter(Boolean);
+    return list.length ? list : fallback;
+  } catch (_) { return fallback; }
+}
 function normalizePaperType(value) {
   const raw = String(value || '').trim();
   const low = raw.toLowerCase();
@@ -14702,7 +14711,7 @@ app.get('/calculator-stock-data', authRequired, requirePerm('perm_calculator'), 
     const handles = (await allAsync(`SELECT * FROM handles ORDER BY id DESC`)).map(row => handleWithPricingVisibility(row, req.user));
     const bags = (await allAsync(`SELECT * FROM bags ORDER BY id DESC`)).map(row => bagWithPricingVisibility(row, req.user));
     const forms = await allAsync(`SELECT id,form_name,form_code,product_type,form_family,construction_mode,product_length,product_width,product_depth,size_variant,gusset_style,piece_count,length,width,sheet_class FROM forms WHERE COALESCE(is_active,1)=1 ORDER BY form_code COLLATE NOCASE ASC`);
-    res.json({ paper, handles, bags, forms, stage_settings:stageSettingsPayload(), sheet_classes:SHEET_CLASS_LABELS, product_types:FORM_PRODUCT_TYPES, form_families:FORM_FAMILY_LABELS, size_variants:FORM_SIZE_VARIANTS, gusset_styles:FORM_GUSSET_STYLES, dimension_profiles:FORM_TYPE_DIMENSION_PROFILES, paper_types:PAPER_TYPES, butter_paper_type:BUTTER_PAPER_TYPE });
+    res.json({ paper, handles, bags, forms, stage_settings:stageSettingsPayload(), sheet_classes:SHEET_CLASS_LABELS, product_types:await catalogValues('product_types', FORM_PRODUCT_TYPES), paper_types:await catalogValues('paper_types', PAPER_TYPES), form_families:FORM_FAMILY_LABELS, size_variants:FORM_SIZE_VARIANTS, gusset_styles:FORM_GUSSET_STYLES, dimension_profiles:FORM_TYPE_DIMENSION_PROFILES, butter_paper_type:BUTTER_PAPER_TYPE });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
