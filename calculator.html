@@ -122,7 +122,7 @@ textarea{resize:vertical;min-height:82px}
       <div class="field"><label>عرض الفرخ</label><input id="virtual_width" type="number" value="100"></div>
       <div class="field"><label>الجرام</label><input id="virtual_grammage" type="number" value="100"></div>
       <div class="field"><label>لون الفرخ</label><select id="virtual_color"><option value="">نفس لون الشنطة</option><option>بني</option><option>أبيض</option></select></div>
-      <div class="field"><label>سعر الكيلو المستخدم (شراء)</label><input id="virtual_buy_price_kg" type="number" value="50"></div>
+      <div class="field"><label>سعر الكيلو المستخدم (شراء)</label><input id="virtual_buy_price_kg" type="number" placeholder="من أسعار المخزن"><div class="note" id="virtual_price_source" style="margin-top:4px"></div></div>
       <div class="field"><label>سعر كرافت بني الافتراضي</label><input id="default_price_kraft_brown" type="number" value="50"></div>
       <div class="field"><label>سعر كرافت أبيض الافتراضي</label><input id="default_price_kraft_white" type="number" value="60"></div>
       <div class="field"><label>سعر ورق طبع أبيض الافتراضي</label><input id="default_price_print_white" type="number" value="54"></div>
@@ -674,9 +674,25 @@ function useDefaultSheetMode(){
   refreshVirtualDefaultPrice();
   calculateAll();
 }
+/* سعر الكيلو الحقيقي من مخزن الورق لنفس النوع واللون والجرام،
+   ولو مفيش صنف مطابق نرجع لإعدادات الأسعار الافتراضية. */
+function bestInventoryKgPrice(type, colorValue, grammage){
+  const wantedType = normalizePaperType(type);
+  const wantedColor = String(colorValue || '').trim();
+  const wantedGram = Number(grammage) || 0;
+  const pool = (papers || []).filter(p => num(p?.buy_price_kg) > 0 && (!wantedType || normalizePaperType(p?.paper_type) === wantedType));
+  if(!pool.length) return 0;
+  const pick = (list) => list.length ? num(list[0].buy_price_kg) : 0;
+  return pick(pool.filter(p => wantedGram > 0 && Number(p.grammage) === wantedGram && (!wantedColor || String(p.color || '').trim() === wantedColor)))
+    || pick(pool.filter(p => wantedGram > 0 && Number(p.grammage) === wantedGram))
+    || pick(pool.filter(p => wantedColor && String(p.color || '').trim() === wantedColor))
+    || pick(pool);
+}
 function currentDefaultVirtualKgPrice(){
   const type = normalizePaperType(paper_type.value);
   const c = isWhiteFixedPaperType(type) ? 'أبيض' : String(color.value || virtual_color.value || '').trim();
+  const fromStock = bestInventoryKgPrice(type, c, num(virtual_grammage?.value));
+  if(fromStock > 0) return fromStock;
   if(type === 'ورق زبدة') return setting('default_price_butter_paper', 0);
   if(type === 'كوشيه') return setting('default_price_couche', 0);
   if(type === 'برستول كوشيه') return setting('default_price_bristol_couche', 0);
@@ -689,12 +705,29 @@ function refreshVirtualDefaultPrice(){
   if(!window.virtual_buy_price_kg) return;
   const def = currentDefaultVirtualKgPrice();
   if(def > 0 && document.activeElement !== virtual_buy_price_kg) virtual_buy_price_kg.value = def;
+  showVirtualPriceSource(def);
   if(isWhiteFixedPaperType(paper_type.value)){
     virtual_color.value = 'أبيض';
     virtual_color.disabled = true;
   }else{
     virtual_color.disabled = false;
   }
+}
+function showVirtualPriceSource(def){
+  const box = document.getElementById('virtual_price_source');
+  if(!box) return;
+  const kg = num(virtual_buy_price_kg?.value) || def || 0;
+  const length = num(virtual_length?.value), width = num(virtual_width?.value), grammage = num(virtual_grammage?.value);
+  const type = normalizePaperType(paper_type.value);
+  const c = isWhiteFixedPaperType(type) ? 'أبيض' : String(color.value || virtual_color.value || '').trim();
+  const fromStock = bestInventoryKgPrice(type, c, grammage);
+  if(!(kg > 0)){ box.textContent = 'مفيش سعر مسجل لصنف الورق ده — سجّل سعر الكيلو في المخزن أو اكتبه هنا.'; return; }
+  const sheet = (length > 0 && width > 0 && grammage > 0) ? (kg * (length * width * grammage) / 10000000) : 0;
+  let source;
+  if(fromStock > 0 && Math.abs(fromStock - kg) < 0.000001) source = 'سعر صنف الورق من المخزن';
+  else if(fromStock > 0) source = 'سعر مكتوب هنا (المخزن فيه ' + fromStock.toFixed(2) + ' ج)';
+  else source = 'السعر الافتراضي من الإعدادات — مفيش صنف ورق من النوع ده مسجل في المخزن';
+  box.textContent = type + ' ' + c + ' — المستخدم: ' + kg.toFixed(2) + ' ج/كيلو (' + source + ')' + (sheet > 0 ? ' — سعر الفرخ: ' + sheet.toFixed(2) + ' ج' : '');
 }
 function getBestVirtualKgPrice(length, width, grammage, colorValue){
   const normalizedColor = String(colorValue || '').trim();
@@ -1404,7 +1437,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
       const el = document.getElementById(id);
       if(!el) return;
       const evt = el.tagName === 'SELECT' ? 'change' : 'input';
-      el.addEventListener(evt, ()=>{ if(id.startsWith('default_price_')) refreshVirtualDefaultPrice(); if(virtualSheetEnabled) calculateAll(); });
+      el.addEventListener(evt, ()=>{ if(id.startsWith('default_price_')) refreshVirtualDefaultPrice(); else if(['virtual_length','virtual_width','virtual_grammage','virtual_color','virtual_buy_price_kg'].includes(id)) showVirtualPriceSource(num(virtual_buy_price_kg?.value)); if(virtualSheetEnabled) calculateAll(); });
     });
     color.addEventListener('change', ()=>{ syncHandleColorUI(); refreshVirtualDefaultPrice(); if(virtualSheetEnabled && !String(virtual_color.value||'').trim()) calculateAll(); });
     handle.addEventListener('change', syncHandleColorUI);
