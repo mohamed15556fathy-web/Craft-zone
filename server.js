@@ -19465,6 +19465,8 @@ app.post('/import-backup', authRequired, requirePerm('perm_restore_backup'), bac
     const fileSha256 = await sha256File(req.file.path);
     const result = await restoreFromBackupFile(req.file.path, req.file.originalname);
     await ensureSchema();
+    // الاسترجاع بيغيّر كل الجداول، فلازم كل عدّاد إصدار يزيد مش عدّاد واحد.
+    DATA_REVISION.markAll();
     await loadTrackedPartners();
     const reconciliation = await runFullSystemReconciliation({ reason: `backup-import-${result.type}` });
     const migration = reconciliation.migration || {};
