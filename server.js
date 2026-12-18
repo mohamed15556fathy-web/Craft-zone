@@ -513,6 +513,11 @@ async function seedDefaultAppSettings() {
     ['trader_grammages', getCachedSetting('trader_grammages', '100,120'), 'الجرامات المتاحة لطلب التاجر (مفصولة بفاصلة)', 'التجار'],
     ['trader_print_types', getCachedSetting('trader_print_types', 'أوفست,سلك سكرين,سادة'), 'أنواع الطباعة المتاحة لطلب التاجر (مفصولة بفاصلة)', 'التجار'],
     ['trader_default_margin_pct', getCachedSetting('trader_default_margin_pct', '25'), 'نسبة ربح التاجر الافتراضية %', 'التجار'],
+    ['bosta_open_package_fee', getCachedSetting('bosta_open_package_fee', '7'), 'رسوم فتح الشحنة في بوسطة (جنيه)', 'بوسطة'],
+    ['bosta_insurance_rate', getCachedSetting('bosta_insurance_rate', '0.01'), 'نسبة تأمين بوسطة من قيمة الشحنة', 'بوسطة'],
+    ['bosta_cod_rate', getCachedSetting('bosta_cod_rate', '0.01'), 'نسبة تحصيل الدفع عند الاستلام', 'بوسطة'],
+    ['bosta_cod_per_1000', getCachedSetting('bosta_cod_per_1000', '10'), 'رسم تحصيل الدفع عند الاستلام لكل 1000 جنيه', 'بوسطة'],
+    ['bosta_vat_rate', getCachedSetting('bosta_vat_rate', '0'), 'نسبة ضريبة القيمة المضافة على الشحن', 'بوسطة'],
     ['user_display_aliases', getCachedSetting('user_display_aliases', '{"admin":"محمد","abdelrahman":"بودا"}'), 'أسماء عرض حسابات المستخدمين (JSON: اسم الدخول ← الاسم الظاهر)', 'الأمان'],
     ['partner_share_mode_default', getCachedSetting('partner_share_mode_default', 'auto'), 'طريقة حساب نسبة الشريك الجديد (auto من رأس المال أو manual)', 'الشركاء'],
     ['partner_share_basis', getCachedSetting('partner_share_basis', 'after_expenses'), 'أساس نصيب الشريك: after_expenses (بعد المصاريف العمومية) أو before_expenses (قبلها)', 'الشركاء'],
@@ -2059,10 +2064,13 @@ const BOSTA_PACKAGE_TYPE_ADJUSTMENTS = {
   Parcel: 0,
   Bulky: 0
 };
-const BOSTA_OPEN_PACKAGE_FEE = 7;
-const BOSTA_INSURANCE_RATE = 0.01;
-const BOSTA_EXTRA_COD_RATE = 0.01;
-const BOSTA_EXTRA_COD_PER_1000 = 10;
+/* رسوم بوسطة الإضافية بقت إعدادات في قاعدة البيانات. القيم اللي تحت بتتزرع
+   أول تشغيل بس، وبعد كده التعديل من صفحة الإعدادات. */
+const bostaSetting = (key, def) => Number(getCachedNumberSetting(key, def, 0));
+const BOSTA_OPEN_PACKAGE_FEE_DEFAULT = 7;
+const BOSTA_INSURANCE_RATE_DEFAULT = 0.01;
+const BOSTA_EXTRA_COD_RATE_DEFAULT = 0.01;
+const BOSTA_EXTRA_COD_PER_1000_DEFAULT = 10;
 const BOSTA_VAT_RATE_DEFAULT = 0;
 const BOSTA_CITY_LABEL_ALIASES = {
   'القاهرة': ['cairo'],
@@ -2264,12 +2272,12 @@ function localBostaBaseFee(cityLabel='', zoneLabel='', packageType='Parcel') {
 function calcLocalBostaInsurance(productValue=0) {
   const val = Math.max(0, Number(productValue) || 0);
   if (!val) return 0;
-  return roundMoney(val * BOSTA_INSURANCE_RATE);
+  return roundMoney(val * bostaSetting('bosta_insurance_rate', BOSTA_INSURANCE_RATE_DEFAULT));
 }
 function calcLocalBostaExtraCod(cod=0) {
   const val = Math.max(0, Number(cod) || 0);
   if (!val) return 0;
-  return roundMoney(Math.ceil(val / 1000) * BOSTA_EXTRA_COD_PER_1000);
+  return roundMoney(Math.ceil(val / 1000) * bostaSetting('bosta_cod_per_1000', BOSTA_EXTRA_COD_PER_1000_DEFAULT));
 }
 function buildBostaBreakdownText(details={}) {
   const bits = [];
@@ -2321,7 +2329,7 @@ function normalizeBostaBreakdown(details={}, source='local') {
 function localBostaEstimateDetails({ cityLabel='', zone='', packageType='Parcel', productValue=0, allowOpen=false, cod=0 } = {}) {
   const shippingFee = localBostaBaseFee(cityLabel, zone, packageType);
   const insuranceFees = calcLocalBostaInsurance(productValue);
-  const openPackageFees = allowOpen ? BOSTA_OPEN_PACKAGE_FEE : 0;
+  const openPackageFees = allowOpen ? bostaSetting('bosta_open_package_fee', BOSTA_OPEN_PACKAGE_FEE_DEFAULT) : 0;
   const extraCodFee = calcLocalBostaExtraCod(cod);
   return normalizeBostaBreakdown({
     shippingFee,
@@ -13725,7 +13733,7 @@ app.post('/send-to-bosta/:id', authRequired, requirePerm('perm_order_shipping'),
     const finalShippingFee = roundMoney(estimateInfo.shippingFee || info.shippingFee || 0);
     const finalRawShippingFee = roundMoney(estimateInfo.rawShippingFee || info.rawShippingFee || info.shippingFee || 0);
     const finalInsuranceFees = roundMoney(estimateInfo.insuranceFees || info.insuranceFees || 0);
-    const finalOpenPackageFees = roundMoney(allowOpenSaved ? (estimateInfo.openPackageFees || info.openPackageFees || BOSTA_OPEN_PACKAGE_FEE) : 0);
+    const finalOpenPackageFees = roundMoney(allowOpenSaved ? (estimateInfo.openPackageFees || info.openPackageFees || bostaSetting('bosta_open_package_fee', BOSTA_OPEN_PACKAGE_FEE_DEFAULT)) : 0);
     const finalExtraCodFee = roundMoney(estimateInfo.extraCodFee || info.extraCodFee || 0);
     const finalBostaMaterialFee = roundMoney(estimateInfo.bostaMaterialFee || info.bostaMaterialFee || 0);
     const finalExpediteFee = roundMoney(estimateInfo.expediteFee || info.expediteFee || 0);
@@ -13956,7 +13964,7 @@ app.post('/send-to-bosta-group/:groupCode', authRequired, requirePerm('perm_orde
     const finalShippingFee = roundMoney(estimateInfo.shippingFee || info.shippingFee || 0);
     const finalRawShippingFee = roundMoney(estimateInfo.rawShippingFee || info.rawShippingFee || info.shippingFee || 0);
     const finalInsuranceFees = roundMoney(estimateInfo.insuranceFees || info.insuranceFees || 0);
-    const finalOpenPackageFees = roundMoney(allowOpenSaved ? (estimateInfo.openPackageFees || info.openPackageFees || BOSTA_OPEN_PACKAGE_FEE) : 0);
+    const finalOpenPackageFees = roundMoney(allowOpenSaved ? (estimateInfo.openPackageFees || info.openPackageFees || bostaSetting('bosta_open_package_fee', BOSTA_OPEN_PACKAGE_FEE_DEFAULT)) : 0);
     const finalExtraCodFee = roundMoney(estimateInfo.extraCodFee || info.extraCodFee || 0);
     const finalBostaMaterialFee = roundMoney(estimateInfo.bostaMaterialFee || info.bostaMaterialFee || 0);
     const finalExpediteFee = roundMoney(estimateInfo.expediteFee || info.expediteFee || 0);
