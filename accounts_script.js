@@ -33,9 +33,11 @@ let editingExpenseId = null,
 let PARTNER_OPTIONS = [];
 async function loadPartnerOptions() {
   try {
-    const rows = await authFetch("/financial-partners");
-    const names = (Array.isArray(rows) ? rows : []).map((r) => normalizePartnerName(r?.name || "")).filter(Boolean);
+    const payload = await authFetch("/financial-partners");
+    const rows = Array.isArray(payload) ? payload : (payload?.active_partners || payload?.partners || []);
+    const names = rows.map((r) => normalizePartnerName(r?.name || "")).filter(Boolean);
     PARTNER_OPTIONS = names;
+    window.PARTNER_OPTIONS = names;
     if (typeof renderPartnerDashboard === "function") { renderPartnerDashboard(); renderPartnerTable(); }
   } catch (_) { PARTNER_OPTIONS = []; }
 }

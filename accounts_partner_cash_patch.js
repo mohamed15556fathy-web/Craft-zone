@@ -1,14 +1,19 @@
 
 (function(){
   if (typeof authFetch !== 'function') return;
-  const PARTNERS = ['محمد'];
+  // أسماء الشركاء بتيجي من قاعدة البيانات عن طريق PARTNER_OPTIONS اللي بتتحمل من /financial-partners.
+  function partnerNames(){
+    if (Array.isArray(window.PARTNER_OPTIONS) && window.PARTNER_OPTIONS.length) return window.PARTNER_OPTIONS;
+    if (typeof PARTNER_OPTIONS !== 'undefined' && Array.isArray(PARTNER_OPTIONS)) return PARTNER_OPTIONS;
+    return [];
+  }
   let partnerFundRows = [];
   let editingPartnerFundId = null;
   let activePartnerFundFilter = 'all';
 
   function normPartner(v=''){
     const name = (typeof normalizePartnerName==='function' ? normalizePartnerName(v) : String(v||'').trim());
-    return PARTNERS.includes(name) ? name : '';
+    return partnerNames().includes(name) ? name : '';
   }
   function todayLocal(){ return typeof todayStr==='function' ? todayStr() : new Date().toISOString().slice(0,10); }
   function partnerFundRowsBy(name='all'){ const target = normPartner(name); return partnerFundRows.filter(r => target==='all' ? true : normPartner(r.partner_name)===target); }
@@ -57,7 +62,7 @@
     if (!wrap.classList.contains('hidden')) loadPartnerFundLog();
   };
   window.selectFundPartner = function(name){
-    const normalized = normPartner(name) || PARTNERS[0];
+    const normalized = normPartner(name) || partnerNames()[0];
     const hidden = document.getElementById('fund_partner_name');
     const label = document.getElementById('selectedFundPartnerLabel');
     if (hidden) hidden.value = normalized;
@@ -68,7 +73,7 @@
   function renderPartnerFundFilterTabs(){
     const wrap = document.getElementById('partnerFundFilterTabs');
     if (!wrap) return;
-    const tabs = [{key:'all',label:'الكل',total:partnerFundRows.reduce((a,r)=>a+Number(r.delta||0),0)}].concat(PARTNERS.map(name=>({key:name,label:name,total:partnerFundStats(name).balance})));
+    const tabs = [{key:'all',label:'الكل',total:partnerFundRows.reduce((a,r)=>a+Number(r.delta||0),0)}].concat(partnerNames().map(name=>({key:name,label:name,total:partnerFundStats(name).balance})));
     wrap.innerHTML = tabs.map(tab=>`<button type="button" class="partner-filter-btn ${activePartnerFundFilter===tab.key?'active':''}" onclick="setPartnerFundFilter('${tab.key}')">${esc(tab.label)} <small>(${money(tab.total)})</small></button>`).join('');
   }
   window.setPartnerFundFilter = function(name='all'){
@@ -78,15 +83,15 @@
   };
   function renderPartnerFundSummary(){
     const cards = document.getElementById('partnerFundCards');
-    if (cards) cards.innerHTML = PARTNERS.map(name=>{
+    if (cards) cards.innerHTML = partnerNames().map(name=>{
       const s = partnerFundStats(name);
       const lastText = s.last ? `${esc(s.last.entry_date||'-')} | ${partnerFundActionLabel(s.last.entry_kind)} | ${money(s.last.delta||0)}` : '-';
       return `<div class="partner-card"><h4>${esc(name)}</h4><div class="big">${money(s.balance)}</div><div class="partner-metric-grid"><div class="partner-metric"><small>إجمالي فلوس الشغل المستلمة</small><b>${money(s.received)}</b></div><div class="partner-metric"><small>إجمالي المصروف/الخصم</small><b>${money(s.spent)}</b></div><div class="partner-metric"><small>خصم اليوم</small><b>${money(s.todaySpent)}</b></div><div class="partner-metric"><small>آخر حركة</small><b>${lastText}</b></div></div></div>`;
     }).join('');
     const summary = document.getElementById('partnerFundSummary');
     if (!summary) return;
-    const allBalance = PARTNERS.reduce((sum,name)=>sum + Number(partnerFundStats(name).balance||0),0);
-    summary.innerHTML = `<span class="partner-pill">إجمالي عهدة الشغل<b>${money(allBalance)}</b></span>` + PARTNERS.map(name=>`<span class="partner-pill">${esc(name)} معه<b>${money(partnerFundStats(name).balance)}</b></span>`).join('');
+    const allBalance = partnerNames().reduce((sum,name)=>sum + Number(partnerFundStats(name).balance||0),0);
+    summary.innerHTML = `<span class="partner-pill">إجمالي عهدة الشغل<b>${money(allBalance)}</b></span>` + partnerNames().map(name=>`<span class="partner-pill">${esc(name)} معه<b>${money(partnerFundStats(name).balance)}</b></span>`).join('');
   }
   
 function renderPartnerFundTable(){
@@ -119,7 +124,7 @@ function renderPartnerFundTable(){
   }
   window.savePartnerFundEntry = async function(){
     const body = partnerFundPayload();
-    if (!PARTNERS.includes(body.partner_name)) return alert('اختار شريك نشط');
+    if (!partnerNames().includes(body.partner_name)) return alert('اختار شريك نشط');
     if (Number(body.amount||0) <= 0) return alert('اكتب مبلغ صحيح');
     if (editingPartnerFundId) {
       await authFetch('/update-partner-fund-entry/'+editingPartnerFundId,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -149,7 +154,7 @@ function renderPartnerFundTable(){
   };
   window.cancelPartnerFundEdit = function(){
     editingPartnerFundId = null;
-    selectFundPartner(PARTNERS[0]);
+    selectFundPartner(partnerNames()[0]);
     const amountEl = document.getElementById('fund_amount');
     const dateEl = document.getElementById('fund_date');
     const noteEl = document.getElementById('fund_note');
@@ -205,6 +210,6 @@ function renderPartnerFundTable(){
 
   const fundDate = document.getElementById('fund_date');
   if (fundDate) fundDate.value = todayLocal();
-  selectFundPartner(PARTNERS[0]);
+  selectFundPartner(partnerNames()[0]);
   cancelPartnerFundEdit();
 })();

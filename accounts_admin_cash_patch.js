@@ -31,13 +31,8 @@
   function qsSafe(){ return typeof qs === 'function' ? qs() : ''; }
   function toNum(v){ const n = Number(v); return Number.isFinite(n) ? n : 0; }
   function parseMoneyFromText(text){ const s=String(text||'').replace(/,/g,'').replace(/[^\d.-]/g,''); const n=Number(s); return Number.isFinite(n)?n:0; }
-  function aliasName(name=''){
-    const s = String(name || '').trim();
-    if (!s) return '';
-    if (s.includes('boda') || s.includes('Boda') || s.toLowerCase()==='abdelrahman') return 'بودا';
-    if (s.includes('محمد') || s.toLowerCase()==='admin') return 'محمد';
-    return s;
-  }
+  // الأسماء بتيجي من السيرفر (full_name) ومن إعداد user_display_aliases، مفيش أسماء في الكود.
+  function aliasName(name=''){ return String(name || '').trim(); }
   function actorLabel(row){
     if (!row) return '-';
     const username = actorUsername(row);
