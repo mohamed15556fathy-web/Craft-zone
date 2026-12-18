@@ -441,3 +441,5 @@ body.cz-has-side > .side{position:fixed;inset-inline-end:0;top:0;bottom:0;width:
   .app{grid-template-columns:minmax(0,1fr)}
   .page{padding-top:6px}
 }
+
+.side .ni.ni-sub{margin-inline-start:16px;font-size:12px}

@@ -71,6 +71,7 @@
     { href: 'reports.html',          ic: '📊', lb: 'التقارير',      tab: 'التقارير', perm: 'perm_view_reports' },
     { href: 'artisans.html',         ic: '🧑‍🏭', lb: 'الصنايعية والتنفيذ الخارجي', tab: 'الصنايعية', perm: 'perm_view_artisans' },
     { href: 'workshop.html',         ic: '🛠️', lb: 'الورشة (يومية وسلف)', tab: 'الورشة',   permAny: 'perm_view_workshop,perm_manage_workshop' },
+    { href: 'workshop_history.html', ic: '📋', lb: 'سجل الورشة', tab: 'سجل الورشة', permAny: 'perm_view_workshop_totals,perm_manage_workshop' },
     { href: 'users.html',            ic: '👥', lb: 'المستخدمين',    tab: 'المستخدمين', perm: 'perm_users' },
     { href: 'activity_logs.html',    ic: '🛡️', lb: 'سجل الأدمن',    tab: 'السجل',    perm: 'perm_activity_logs' },
     { href: 'settings.html',         ic: '⚙️', lb: 'إعدادات السيستم', tab: 'الإعدادات', perm: 'perm_system_config' }

@@ -1,4 +1,6 @@
 'use strict';
+const { ensureWorkshopActivity, workshopWrite, stripMeta } = require('./lib/workshop_activity');
+const { makeActivityQueries } = require('./lib/workshop_activity_queries');
 /* ============================================================================
    Craft Zone — وحدة الورشة (v10.0)
    ----------------------------------------------------------------------------
@@ -62,6 +64,7 @@ function register(ctx) {
     attachDisplayNoForRows,
   } = ctx;
 
+  const tracked = (req, sql, params) => workshopWrite(runAsync, req, sql, params);
   const actorName = (req) => String(req?.user?.full_name || req?.user?.username || 'system');
   const today = () => new Date().toISOString().slice(0, 10);
   const clean = (v) => String(v ?? '').trim();
@@ -280,6 +283,7 @@ function register(ctx) {
     await migrateLegacyCosts();
     await migrateLegacyDeductions();
     await seedRealRoster();
+    await ensureWorkshopActivity({ runAsync, addColumnIfMissing, runOnce });
   }
 
   /* بيشغّل خطوة ترحيل مرة واحدة بس، ومش بيرجّعها تاني لو اتعملت. */
@@ -388,7 +392,7 @@ function register(ctx) {
     return roundMoney(num(row?.bal));
   }
 
-  async function addWorkshopCashEntry({ kind, amount, date, note = '', sourceType = 'manual', sourceRef = '', isAuto = 0, createdBy = 'system' }) {
+  async function addWorkshopCashEntry({ kind, amount, date, note = '', sourceType = 'manual', sourceRef = '', isAuto = 0, createdBy = 'system', req = null }) {
     const def = WORKSHOP_CASH_KINDS[kind];
     if (!def) throw new Error('نوع حركة غير معروف في خزنة الورشة');
     const value = roundMoney(Math.abs(num(amount)));
@@ -396,7 +400,8 @@ function register(ctx) {
     const delta = roundMoney(def.sign * value);
     const before = await workshopCashBalance();
     const after = roundMoney(before + delta);   // ممكن يطلع سالب عادي
-    const ins = await runAsync(
+    const writeCash = req ? (sql, params) => tracked(req, sql, params) : runAsync;
+    const ins = await writeCash(
       `INSERT INTO workshop_cash_ledger (entry_date,entry_kind,amount,delta,balance_before,balance_after,note,source_type,source_ref,is_auto,created_by)
        VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
       [clean(date) || today(), kind, value, delta, before, after, clean(note), clean(sourceType) || 'manual', clean(sourceRef), isAuto ? 1 : 0, clean(createdBy)]);
@@ -470,6 +475,10 @@ function register(ctx) {
   const canApprove = requireAnyPerm('perm_workshop_approve', 'perm_manage_workshop_payouts', 'perm_manage_workshop');
   const canPay = canApprove;
   const canCapital = requireAnyPerm('perm_manage_workshop_capital', 'perm_manage_workshop');
+  const canHistory = requireAnyPerm('perm_view_workshop_totals', 'perm_manage_workshop');
+  const history=makeActivityQueries({ getAsync,allAsync });
+  app.get('/workshop-activity', authRequired, canHistory, history.list);
+  app.get('/workshop-activity/export', authRequired, canHistory, history.exportCsv);
 
   /* ===================== 5) المسارات ===================== */
 
@@ -581,7 +590,9 @@ function register(ctx) {
       };
 
       const payload = {
-        workers, summary, attendance, advances, payouts, deductions, costs, production, cash_log: cashLog, totals,
+        workers: workers.map(stripMeta), summary, attendance: attendance.map(stripMeta), advances: advances.map(stripMeta),
+        payouts: payouts.map(stripMeta), deductions: deductions.map(stripMeta), costs: costs.map(stripMeta),
+        production: production.map(stripMeta), cash_log: cashLog.map(stripMeta), totals,
         cost_types: costTypes,
         pay_types: PAY_TYPES,
         settings: {
@@ -634,7 +645,7 @@ function register(ctx) {
         clean(pick(req.body?.start_date, current?.start_date)) || today(), num(pick(req.body?.is_active, current ? num(current.is_active,1) : 1), 1) ? 1 : 0, clean(pick(req.body?.notes, current?.notes)),
         workerKind, handleRate, pieceRate];
       if (id) {
-        const updated = await runAsync(`UPDATE workshop_workers SET name=?,phone=?,national_id=?,job_title=?,pay_type=?,daily_wage=?,hourly_rate=?,default_hours=?,start_date=?,is_active=?,notes=?,worker_kind=?,handle_rate=?,piece_rate=? WHERE id=?`, [...vals, id]);
+        const updated = await tracked(req, `UPDATE workshop_workers SET name=?,phone=?,national_id=?,job_title=?,pay_type=?,daily_wage=?,hourly_rate=?,default_hours=?,start_date=?,is_active=?,notes=?,worker_kind=?,handle_rate=?,piece_rate=? WHERE id=?`, [...vals, id]);
         if (!updated.changes) return res.status(404).json({ error: 'الصنايعي غير موجود' });
         await runAsync(`UPDATE workshop_attendance SET worker_name=? WHERE worker_id=?`, [name, id]);
         await runAsync(`UPDATE workshop_advances SET worker_name=? WHERE worker_id=?`, [name, id]);
@@ -642,7 +653,7 @@ function register(ctx) {
         await recordAudit({ req, action: 'save-workshop-worker', entity_type: 'workshop_worker', entity_id: id, details: `تعديل صنايعي: ${name}` });
         return res.json({ success: true, id });
       }
-      const ins = await runAsync(`INSERT INTO workshop_workers (name,phone,national_id,job_title,pay_type,daily_wage,hourly_rate,default_hours,start_date,is_active,notes,worker_kind,handle_rate,piece_rate,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [...vals, actorName(req)]);
+      const ins = await tracked(req, `INSERT INTO workshop_workers (name,phone,national_id,job_title,pay_type,daily_wage,hourly_rate,default_hours,start_date,is_active,notes,worker_kind,handle_rate,piece_rate,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [...vals, actorName(req)]);
       await recordAudit({ req, action: 'save-workshop-worker', entity_type: 'workshop_worker', entity_id: ins.lastID, details: `إضافة صنايعي: ${name} (${PAY_TYPES[payType]})` });
       res.json({ success: true, id: ins.lastID });
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -657,7 +668,7 @@ function register(ctx) {
                 (SELECT COUNT(*) FROM workshop_payouts WHERE worker_id=?) c`, [id, id, id]);
       if (num(used?.a) + num(used?.b) + num(used?.c) > 0)
         return res.status(400).json({ error: 'مينفعش تحذف الصنايعي لأن له حركات مسجلة. وقّفه من التعديل بدل الحذف.' });
-      await runAsync(`DELETE FROM workshop_workers WHERE id=?`, [id]);
+      await tracked(req, `DELETE FROM workshop_workers WHERE id=?`, [id]);
       await recordAudit({ req, action: 'delete-workshop-worker', entity_type: 'workshop_worker', entity_id: id, details: 'حذف صنايعي' });
       res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -689,11 +700,11 @@ function register(ctx) {
       const note = clean(row?.note);
       const editId = num(row?.id);
       if (editId) {
-        await runAsync(`UPDATE workshop_attendance SET worker_id=?,worker_name=?,work_date=?,amount=?,note=?,piece_qty=?,piece_rate=? WHERE id=? AND COALESCE(entry_kind,'work')<>'work'`,
+        await tracked(req, `UPDATE workshop_attendance SET worker_id=?,worker_name=?,work_date=?,amount=?,note=?,piece_qty=?,piece_rate=? WHERE id=? AND COALESCE(entry_kind,'work')<>'work'`,
           [workerId, worker.name, workDate, amount, note, qty, rate, editId]);
         return { id: editId, updated: true, amount };
       }
-      const ins = await runAsync(
+      const ins = await tracked(req,
         `INSERT INTO workshop_attendance (worker_id,worker_name,work_date,pay_type,day_fraction,daily_wage,hours,hourly_rate,amount,extra_amount,deduction_amount,note,entry_kind,piece_qty,piece_rate,created_by)
          VALUES (?,?,?,'piece',0,0,0,0,?,0,0,?,?,?,?,?)`,
         [workerId, worker.name, workDate, amount, note, entryKind, qty, rate, actorName(req)]);
@@ -722,11 +733,11 @@ function register(ctx) {
     if (validateOnly) return;
     const existing = await getAsync(`SELECT id FROM workshop_attendance WHERE worker_id=? AND work_date=? AND COALESCE(entry_kind,'work')='work'`, [workerId, workDate]);
     if (existing) {
-      await runAsync(`UPDATE workshop_attendance SET worker_name=?,pay_type=?,day_fraction=?,daily_wage=?,hours=?,hourly_rate=?,amount=?,extra_amount=?,deduction_amount=?,note=? WHERE id=?`,
+      await tracked(req, `UPDATE workshop_attendance SET worker_name=?,pay_type=?,day_fraction=?,daily_wage=?,hours=?,hourly_rate=?,amount=?,extra_amount=?,deduction_amount=?,note=? WHERE id=?`,
         [worker.name, payType, fraction, wage, hours, rate, amount, extra, deduction, clean(row?.note), existing.id]);
       return { id: existing.id, updated: true, amount };
     }
-    const ins = await runAsync(
+    const ins = await tracked(req,
       `INSERT INTO workshop_attendance (worker_id,worker_name,work_date,pay_type,day_fraction,daily_wage,hours,hourly_rate,amount,extra_amount,deduction_amount,note,entry_kind,created_by)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'work',?)`,
       [workerId, worker.name, workDate, payType, fraction, wage, hours, rate, amount, extra, deduction, clean(row?.note), actorName(req)]);
@@ -746,7 +757,7 @@ function register(ctx) {
       for (const row of rows) {
         if (!num(row?.worker_id)) continue;
         if (num(row?.absent) === 1) {   // غياب الشيت يخص اليومية فقط، مش المقاولة أو تركيب اليد.
-          await runAsync(`DELETE FROM workshop_attendance WHERE worker_id=? AND work_date=? AND COALESCE(entry_kind,'work')='work'`, [num(row.worker_id), clean(row?.work_date) || today()]);
+          await tracked(req, `DELETE FROM workshop_attendance WHERE worker_id=? AND work_date=? AND COALESCE(entry_kind,'work')='work'`, [num(row.worker_id), clean(row?.work_date) || today()]);
           continue;
         }
         out.push(await upsertAttendance(req, row));
@@ -797,7 +808,7 @@ function register(ctx) {
         if (clash) return res.status(409).json({ error: `${row.worker_name} عنده يومية مسجلة بالفعل في ${workDate}` });
       }
 
-      await runAsync(`UPDATE workshop_attendance SET work_date=?,pay_type=?,day_fraction=?,daily_wage=?,hours=?,hourly_rate=?,amount=?,extra_amount=?,deduction_amount=?,note=? WHERE id=?`,
+      await tracked(req, `UPDATE workshop_attendance SET work_date=?,pay_type=?,day_fraction=?,daily_wage=?,hours=?,hourly_rate=?,amount=?,extra_amount=?,deduction_amount=?,note=? WHERE id=?`,
         [workDate, payType, fraction, wage, hours, rate, amount, extra, deduction, note, id]);
 
       const changes = [];
@@ -808,14 +819,14 @@ function register(ctx) {
         details: `تعديل يومية ${row.worker_name}${changes.length ? ' | ' + changes.join(' | ') : ''}` });
 
       const updated = await getAsync(`SELECT * FROM workshop_attendance WHERE id=?`, [id]);
-      res.json({ success: true, row: updated, amount });
+      res.json({ success: true, row: stripMeta(updated), amount });
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
   app.delete('/delete-workshop-attendance/:id', authRequired, canManage, async (req, res) => {
     try {
       const id = num(req.params.id);
-      await runAsync(`DELETE FROM workshop_attendance WHERE id=?`, [id]);
+      await tracked(req, `DELETE FROM workshop_attendance WHERE id=?`, [id]);
       await recordAudit({ req, action: 'delete-workshop-attendance', entity_type: 'workshop_attendance', entity_id: id, details: 'حذف يومية' });
       res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -853,12 +864,12 @@ function register(ctx) {
       } else if (!(amount > 0)) return res.status(400).json({ error: 'اكتب مبلغ الخصم' });
 
       if (id) {
-        await runAsync(`UPDATE workshop_deductions SET worker_id=?,worker_name=?,ded_date=?,mode=?,hours=?,rate=?,amount=?,reason=? WHERE id=?`,
+        await tracked(req, `UPDATE workshop_deductions SET worker_id=?,worker_name=?,ded_date=?,mode=?,hours=?,rate=?,amount=?,reason=? WHERE id=?`,
           [workerId, worker.name, dedDate, mode, hours, rate, amount, reason, id]);
         await recordAudit({ req, action: 'save-workshop-deduction', entity_type: 'workshop_deduction', entity_id: id, details: `تعديل خصم ${worker.name}: ${amount}` });
         return res.json({ success: true, id, amount });
       }
-      const ins = await runAsync(`INSERT INTO workshop_deductions (worker_id,worker_name,ded_date,mode,hours,rate,amount,reason,source,created_by)
+      const ins = await tracked(req, `INSERT INTO workshop_deductions (worker_id,worker_name,ded_date,mode,hours,rate,amount,reason,source,created_by)
         VALUES (?,?,?,?,?,?,?,?,'manual',?)`, [workerId, worker.name, dedDate, mode, hours, rate, amount, reason, actorName(req)]);
       await recordAudit({ req, action: 'save-workshop-deduction', entity_type: 'workshop_deduction', entity_id: ins.lastID, details: `خصم ${worker.name}: ${amount} — ${reason}` });
       res.json({ success: true, id: ins.lastID, amount });
@@ -868,7 +879,7 @@ function register(ctx) {
   app.delete('/delete-workshop-deduction/:id', authRequired, canDeduct, async (req, res) => {
     try {
       const id = num(req.params.id);
-      await runAsync(`DELETE FROM workshop_deductions WHERE id=?`, [id]);
+      await tracked(req, `DELETE FROM workshop_deductions WHERE id=?`, [id]);
       await recordAudit({ req, action: 'delete-workshop-deduction', entity_type: 'workshop_deduction', entity_id: id, details: 'حذف خصم' });
       res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -884,7 +895,7 @@ function register(ctx) {
       if (!from || !to) return res.status(400).json({ error: 'اختار بداية ونهاية الأسبوع' });
       const totals = await workerTotals(workerId, { from, to });
       const snapshot = JSON.stringify({ ...totals, approved_from: from, approved_to: to });
-      await runAsync(`INSERT INTO workshop_week_approvals (worker_id,worker_name,week_from,week_to,status,totals_json,note,approved_by)
+      await tracked(req, `INSERT INTO workshop_week_approvals (worker_id,worker_name,week_from,week_to,status,totals_json,note,approved_by)
         VALUES (?,?,?,?, 'approved', ?, ?, ?)
         ON CONFLICT(worker_id, week_from, week_to) DO UPDATE SET status='approved', totals_json=excluded.totals_json, note=excluded.note, approved_by=excluded.approved_by, approved_at=CURRENT_TIMESTAMP`,
         [workerId, worker.name, from, to, snapshot, clean(req.body?.note), actorName(req)]);
@@ -898,7 +909,7 @@ function register(ctx) {
     try {
       const workerId = num(req.body?.worker_id);
       const from = clean(req.body?.week_from), to = clean(req.body?.week_to);
-      await runAsync(`DELETE FROM workshop_week_approvals WHERE worker_id=? AND week_from=? AND week_to=?`, [workerId, from, to]);
+      await tracked(req, `DELETE FROM workshop_week_approvals WHERE worker_id=? AND week_from=? AND week_to=?`, [workerId, from, to]);
       await recordAudit({ req, action: 'unapprove-workshop-week', entity_type: 'workshop_worker', entity_id: workerId, details: `إلغاء اعتماد كشف ${from} → ${to}` });
       res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -917,14 +928,14 @@ function register(ctx) {
       const date = clean(req.body?.advance_date) || today();
       const note = clean(req.body?.note);
       if (id) {
-        await runAsync(`UPDATE workshop_advances SET worker_id=?,worker_name=?,advance_date=?,amount=?,note=? WHERE id=?`, [workerId, worker.name, date, amount, note, id]);
+        await tracked(req, `UPDATE workshop_advances SET worker_id=?,worker_name=?,advance_date=?,amount=?,note=? WHERE id=?`, [workerId, worker.name, date, amount, note, id]);
         await deleteWorkshopCashBySource('workshop_advance', id);
         await addWorkshopCashEntry({ kind: 'advance', amount, date, note: `سلفة ${worker.name}${note ? ' — ' + note : ''}`, sourceType: 'workshop_advance', sourceRef: id, isAuto: 1, createdBy: actorName(req) });
         await rebuildWorkshopCashBalances();
         await recordAudit({ req, action: 'save-workshop-advance', entity_type: 'workshop_advance', entity_id: id, details: `تعديل سلفة ${worker.name}: ${amount}` });
         return res.json({ success: true, id });
       }
-      const ins = await runAsync(`INSERT INTO workshop_advances (worker_id,worker_name,advance_date,amount,note,created_by) VALUES (?,?,?,?,?,?)`, [workerId, worker.name, date, amount, note, actorName(req)]);
+      const ins = await tracked(req, `INSERT INTO workshop_advances (worker_id,worker_name,advance_date,amount,note,created_by) VALUES (?,?,?,?,?,?)`, [workerId, worker.name, date, amount, note, actorName(req)]);
       await addWorkshopCashEntry({ kind: 'advance', amount, date, note: `سلفة ${worker.name}${note ? ' — ' + note : ''}`, sourceType: 'workshop_advance', sourceRef: ins.lastID, isAuto: 1, createdBy: actorName(req) });
       await rebuildWorkshopCashBalances();
       await recordAudit({ req, action: 'save-workshop-advance', entity_type: 'workshop_advance', entity_id: ins.lastID, details: `سلفة ${worker.name}: ${amount}` });
@@ -935,7 +946,7 @@ function register(ctx) {
   app.delete('/delete-workshop-advance/:id', authRequired, canPay, async (req, res) => {
     try {
       const id = num(req.params.id);
-      await runAsync(`DELETE FROM workshop_advances WHERE id=?`, [id]);
+      await tracked(req, `DELETE FROM workshop_advances WHERE id=?`, [id]);
       await deleteWorkshopCashBySource('workshop_advance', id);
       await recordAudit({ req, action: 'delete-workshop-advance', entity_type: 'workshop_advance', entity_id: id, details: 'حذف سلفة' });
       res.json({ success: true });
@@ -986,14 +997,14 @@ function register(ctx) {
       const note = clean(req.body?.note);
       const vals = [workerId, worker.name, from, to, date, earned, advancesAmount, bonus, deduction, net, note];
       if (id) {
-        await runAsync(`UPDATE workshop_payouts SET worker_id=?,worker_name=?,period_from=?,period_to=?,payout_date=?,earned_amount=?,advances_amount=?,bonus_amount=?,deduction_amount=?,net_amount=?,note=? WHERE id=?`, [...vals, id]);
+        await tracked(req, `UPDATE workshop_payouts SET worker_id=?,worker_name=?,period_from=?,period_to=?,payout_date=?,earned_amount=?,advances_amount=?,bonus_amount=?,deduction_amount=?,net_amount=?,note=? WHERE id=?`, [...vals, id]);
         await deleteWorkshopCashBySource('workshop_payout', id);
         await addWorkshopCashEntry({ kind: 'payout', amount: net, date, note: `قبض ${worker.name}`, sourceType: 'workshop_payout', sourceRef: id, isAuto: 1, createdBy: actorName(req) });
         await rebuildWorkshopCashBalances();
         await recordAudit({ req, action: 'save-workshop-payout', entity_type: 'workshop_payout', entity_id: id, details: `تعديل قبض ${worker.name}: ${net}` });
         return res.json({ success: true, id });
       }
-      const ins = await runAsync(`INSERT INTO workshop_payouts (worker_id,worker_name,period_from,period_to,payout_date,earned_amount,advances_amount,bonus_amount,deduction_amount,net_amount,note,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, [...vals, actorName(req)]);
+      const ins = await tracked(req, `INSERT INTO workshop_payouts (worker_id,worker_name,period_from,period_to,payout_date,earned_amount,advances_amount,bonus_amount,deduction_amount,net_amount,note,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, [...vals, actorName(req)]);
       await addWorkshopCashEntry({ kind: 'payout', amount: net, date, note: `قبض ${worker.name}`, sourceType: 'workshop_payout', sourceRef: ins.lastID, isAuto: 1, createdBy: actorName(req) });
       await rebuildWorkshopCashBalances();
       await recordAudit({ req, action: 'save-workshop-payout', entity_type: 'workshop_payout', entity_id: ins.lastID, details: `قبض ${worker.name}: ${net}` });
@@ -1004,7 +1015,7 @@ function register(ctx) {
   app.delete('/delete-workshop-payout/:id', authRequired, canPay, async (req, res) => {
     try {
       const id = num(req.params.id);
-      await runAsync(`DELETE FROM workshop_payouts WHERE id=?`, [id]);
+      await tracked(req, `DELETE FROM workshop_payouts WHERE id=?`, [id]);
       await deleteWorkshopCashBySource('workshop_payout', id);
       await recordAudit({ req, action: 'delete-workshop-payout', entity_type: 'workshop_payout', entity_id: id, details: 'حذف قبض' });
       res.json({ success: true });
@@ -1027,14 +1038,14 @@ function register(ctx) {
     const vals = [date, costType, itemName, qty, clean(body?.unit), unitPrice, total, clean(body?.supplier_name), clean(body?.note)];
     const label = `${costType}${itemName && itemName !== costType ? ' — ' + itemName : ''}`;
     if (id) {
-      await runAsync(`UPDATE workshop_costs SET cost_date=?,cost_type=?,item_name=?,qty=?,unit=?,unit_price=?,total_amount=?,supplier_name=?,note=? WHERE id=?`, [...vals, id]);
+      await tracked(req, `UPDATE workshop_costs SET cost_date=?,cost_type=?,item_name=?,qty=?,unit=?,unit_price=?,total_amount=?,supplier_name=?,note=? WHERE id=?`, [...vals, id]);
       await deleteWorkshopCashBySource('workshop_cost', id);
       await addWorkshopCashEntry({ kind: 'cost', amount: total, date, note: label, sourceType: 'workshop_cost', sourceRef: id, isAuto: 1, createdBy: actorName(req) });
       await rebuildWorkshopCashBalances();
       await recordAudit({ req, action: 'save-workshop-cost', entity_type: 'workshop_cost', entity_id: id, details: `تعديل مصروف ورشة: ${label} بـ ${total}` });
       return { success: true, id };
     }
-    const ins = await runAsync(`INSERT INTO workshop_costs (cost_date,cost_type,item_name,qty,unit,unit_price,total_amount,supplier_name,note,created_by) VALUES (?,?,?,?,?,?,?,?,?,?)`, [...vals, actorName(req)]);
+    const ins = await tracked(req, `INSERT INTO workshop_costs (cost_date,cost_type,item_name,qty,unit,unit_price,total_amount,supplier_name,note,created_by) VALUES (?,?,?,?,?,?,?,?,?,?)`, [...vals, actorName(req)]);
     await addWorkshopCashEntry({ kind: 'cost', amount: total, date, note: label, sourceType: 'workshop_cost', sourceRef: ins.lastID, isAuto: 1, createdBy: actorName(req) });
     await rebuildWorkshopCashBalances();
     await recordAudit({ req, action: 'save-workshop-cost', entity_type: 'workshop_cost', entity_id: ins.lastID, details: `مصروف ورشة: ${label} بـ ${total}` });
@@ -1049,7 +1060,7 @@ function register(ctx) {
   app.delete('/delete-workshop-cost/:id', authRequired, canManage, async (req, res) => {
     try {
       const id = num(req.params.id);
-      await runAsync(`DELETE FROM workshop_costs WHERE id=?`, [id]);
+      await tracked(req, `DELETE FROM workshop_costs WHERE id=?`, [id]);
       await deleteWorkshopCashBySource('workshop_cost', id);
       await recordAudit({ req, action: 'delete-workshop-cost', entity_type: 'workshop_cost', entity_id: id, details: 'حذف مصروف ورشة' });
       res.json({ success: true });
@@ -1130,12 +1141,12 @@ function register(ctx) {
       };
 
       if (id) {
-        await runAsync(`UPDATE workshop_production SET prod_date=?,job_name=?,order_id=?,order_ref=?,customer_name=?,qty=?,unit_price=?,total_amount=?,cost_amount=?,profit_amount=?,status=?,collected=?,note=? WHERE id=?`, [...vals, id]);
+        await tracked(req, `UPDATE workshop_production SET prod_date=?,job_name=?,order_id=?,order_ref=?,customer_name=?,qty=?,unit_price=?,total_amount=?,cost_amount=?,profit_amount=?,status=?,collected=?,note=? WHERE id=?`, [...vals, id]);
         await syncCash(id);
         await recordAudit({ req, action: 'save-workshop-production', entity_type: 'workshop_production', entity_id: id, details: `تعديل شغلانة ورشة: ${jobName} (${qty} شنطة)` });
         return res.json({ success: true, id });
       }
-      const ins = await runAsync(`INSERT INTO workshop_production (prod_date,job_name,order_id,order_ref,customer_name,qty,unit_price,total_amount,cost_amount,profit_amount,status,collected,note,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [...vals, actorName(req)]);
+      const ins = await tracked(req, `INSERT INTO workshop_production (prod_date,job_name,order_id,order_ref,customer_name,qty,unit_price,total_amount,cost_amount,profit_amount,status,collected,note,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [...vals, actorName(req)]);
       await syncCash(ins.lastID);
       await recordAudit({ req, action: 'save-workshop-production', entity_type: 'workshop_production', entity_id: ins.lastID, details: `شغلانة ورشة: ${jobName} (${qty} شنطة) بمكسب ${profit}` });
       res.json({ success: true, id: ins.lastID });
@@ -1145,7 +1156,7 @@ function register(ctx) {
   app.delete('/delete-workshop-production/:id', authRequired, canManage, async (req, res) => {
     try {
       const id = num(req.params.id);
-      await runAsync(`DELETE FROM workshop_production WHERE id=?`, [id]);
+      await tracked(req, `DELETE FROM workshop_production WHERE id=?`, [id]);
       await deleteWorkshopCashBySource('workshop_production', id);
       await recordAudit({ req, action: 'delete-workshop-production', entity_type: 'workshop_production', entity_id: id, details: 'حذف شغلانة ورشة' });
       res.json({ success: true });
@@ -1162,7 +1173,7 @@ function register(ctx) {
       if (!(amount > 0)) return res.status(400).json({ error: 'اكتب المبلغ' });
       const id = await addWorkshopCashEntry({
         kind, amount, date: clean(req.body?.entry_date) || today(),
-        note: clean(req.body?.note), sourceType: 'manual', isAuto: 0, createdBy: actorName(req),
+        note: clean(req.body?.note), sourceType: 'manual', isAuto: 0, createdBy: actorName(req), req,
       });
       await rebuildWorkshopCashBalances();
       await recordAudit({ req, action: 'save-workshop-cash-entry', entity_type: 'workshop_cash', entity_id: id, details: `${WORKSHOP_CASH_KINDS[kind].label}: ${amount}` });
@@ -1176,7 +1187,7 @@ function register(ctx) {
       const row = await getAsync(`SELECT * FROM workshop_cash_ledger WHERE id=?`, [id]);
       if (!row) return res.status(404).json({ error: 'الحركة مش موجودة' });
       if (num(row.is_auto) === 1) return res.status(400).json({ error: 'الحركة دي تلقائية — امسحها من مكانها الأصلي (سلفة/قبض/مصروف/إنتاج).' });
-      await runAsync(`DELETE FROM workshop_cash_ledger WHERE id=?`, [id]);
+      await tracked(req, `DELETE FROM workshop_cash_ledger WHERE id=?`, [id]);
       await rebuildWorkshopCashBalances();
       res.json({ success: true, balance: await workshopCashBalance() });
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -1268,7 +1279,7 @@ function register(ctx) {
           handle_rate: roundMoney(num(worker.handle_rate)), phone: worker.phone,
         },
         period_from: from, period_to: to, opening_balance: opening, rows, closing_balance: roundMoney(running),
-        approval: approval || null,
+        approval: stripMeta(approval) || null,
         totals: {
           earned, hourly_earn: hourlyEarn, piece_earn: pieceEarn, handle_earn: handleEarn,
           hours, days, pieces, handles,

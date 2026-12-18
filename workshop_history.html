@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>سجل الورشة | كرافت زون</title><link rel="stylesheet" href="sys.css?v=10.16-wa"><link rel="stylesheet" href="mobile.css?v=10.0">
+<script defer src="mobile.js?v=10.16-wa"></script><script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3">
+<link rel="stylesheet" href="assets/workshop-history.css?v=1"><script defer src="shell.js?v=10.16-wa"></script>
+<script defer src="assets/workshop-history.js?v=1"></script><script defer src="assets/live-data.js?v=2"></script>
+</head><body class="workshop-history-page"><div class="app">
+<aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div>
+<main class="page wa-page">
+<header class="wa-header"><div><p class="wa-eyebrow">الورشة</p><h1>سجل الورشة</h1>
+<p class="wa-copy">شوف حركة الشغل والخزنة والخصومات، ومين سجّل أو عدّل كل حركة. الإلغاء بيتسجل لوحده.</p></div>
+<a class="wa-back" href="workshop.html">رجوع للورشة</a></header>
+<form class="wa-panel wa-controls" id="waFilters" role="search" hidden>
+  <div class="wa-grid">
+    <label>الصنايعي<select id="waFilterWorker"><option value="">كل الصنايعية</option><option value="none">حركة من غير صنايعي</option></select></label>
+    <label>نوع الحركة<select id="waFilterKind"><option value="">كل الحركات</option></select></label>
+    <label>المستخدم<select id="waFilterActor"><option value="">كل المستخدمين</option></select></label>
+    <label>من تاريخ التسجيل<input id="waFilterFrom" type="date"></label>
+    <label>إلى تاريخ التسجيل<input id="waFilterTo" type="date"></label>
+    <label class="wa-search">بحث<input id="waFilterSearch" type="search" maxlength="150" placeholder="اسم، سبب، أو نوع حركة"></label>
+  </div>
+  <div class="wa-actions"><button type="submit" class="wa-gold">بحث</button><button id="waReset" type="reset">مسح الفلاتر</button><button id="waCsv" type="button">تصدير CSV</button></div>
+</form>
+<p class="wa-hint" id="waNote" hidden>وقت التسجيل بتوقيت القاهرة. البيانات القديمة لقطة من السجلات اللي لسه موجودة، من غير تاريخ التعديلات اللي حصلت قبل تشغيل السجل. المستخدم أو المصدر ما بيظهرش لو ما كانش متسجل. سجلات اتشالت قبل تشغيل السجل مش هتظهر هنا.</p>
+<section class="wa-panel wa-results" aria-label="حركات الورشة"><div class="wa-results-head"><h2>الحركات</h2><span id="waCount" class="wa-count"></span></div>
+<p id="waStatus" class="wa-status" role="status" aria-live="polite">جاري تحميل سجل الورشة…</p>
+<div id="waTableWrap" class="wa-table-wrap" hidden><table data-cz="off">
+<thead><tr><th>وقت التسجيل</th><th>الصنايعي</th><th>الحركة</th><th>المبلغ / الساعات</th><th>السبب</th><th>المستخدم / المصدر</th><th>قبل / بعد</th></tr></thead><tbody id="waRows"></tbody></table></div>
+<div class="wa-pager" id="waPager" hidden><button type="button" id="waPrev">السابق</button><span id="waPage"></span><button type="button" id="waNext">التالي</button></div></section>
+</main></div></div><script defer src="idle_guard.js"></script></body></html>

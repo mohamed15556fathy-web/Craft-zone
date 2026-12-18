@@ -44,6 +44,7 @@
     ['inventory.html', 'المخزن', 'ruler', 'perm_view_inventory', 'التشغيل', ['bags.html', 'handles.html', 'bags_history.html', 'history.html', 'cutting_optimizer.html']],
     ['paper_consumed.html', 'الورق المستهلك', 'box', 'perm_view_inventory', 'التشغيل'],
     ['workshop.html', 'الورشة', 'users', 'perm_view_workshop', 'التشغيل', ['artisans.html']],
+    ['workshop_history.html', 'سجل الورشة', 'clock', ['perm_view_workshop_totals','perm_manage_workshop'], 'التشغيل', [], true],
     ['accounts.html', 'الحسابات', 'cash', 'perm_view_accounts', 'المالية', ['debts.html', 'purchases.html', 'suppliers.html', 'traders.html']],
     ['partners.html', 'الشركاء', 'users', 'perm_view_partners', 'المالية'],
     ['reports.html', 'التقارير', 'chart', 'perm_view_reports', 'المالية', ['customers.html']],
@@ -70,11 +71,11 @@
     var group = '';
     NAV.forEach(function (item) {
       var href = item[0], label = item[1], ic = item[2], perm = item[3], grp = item[4], extra = item[5] || [];
-      if (!can(u, perm)) return;
+      if (Array.isArray(perm) ? !perm.some(function(p){ return can(u,p); }) : !can(u, perm)) return;
       if (grp !== group) { group = grp; html += '<div class="ng">' + grp + '</div>'; }
       var page = href.split('#')[0];
       var on = here() === href || (here().split('#')[0] === page && href.indexOf('#') < 0);
-      html += '<a class="ni' + (on ? ' on' : '') + '" href="' + href + '"><span data-ic="' + ic + '"></span> ' + label + '</a>';
+      html += '<a class="ni' + (on ? ' on' : '') + (item[6] ? ' ni-sub' : '') + '" href="' + href + '"><span data-ic="' + ic + '"></span> ' + label + '</a>';
     });
     html += '<div class="who"><div class="av">' + String(u.full_name || u.username || '?').trim().charAt(0) + '</div><div><b>' + (u.full_name || u.username || '') + '</b><span>' + (u.role || '') + '</span></div><a class="out" href="login.html" onclick="try{localStorage.clear()}catch(e){}" title="خروج"><span data-ic="back"></span></a></div>';
     return html;
