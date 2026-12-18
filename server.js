@@ -503,6 +503,7 @@ async function seedDefaultAppSettings() {
     ['bosta_default_package_type', 'Parcel', 'نوع باكدج بوسطة الافتراضي', 'بوسطة'],
     ['bosta_allow_open_default', '0', 'فتح الشحنة افتراضيًا في بوسطة', 'بوسطة'],
     ['workshop_default_daily_wage', getCachedSetting('workshop_default_daily_wage', '0'), 'اليومية الافتراضية لصنايعي الورشة', 'الورشة'],
+    ['workshop_default_hours', getCachedSetting('workshop_default_hours', '8'), 'ساعات يوم العمل المعتادة في الورشة', 'الورشة'],
     ['workshop_week_start', getCachedSetting('workshop_week_start', 'السبت'), 'أول يوم في أسبوع الورشة', 'الورشة'],
     ['workshop_payout_cycle', getCachedSetting('workshop_payout_cycle', 'أسبوعي'), 'دورة قبض الصنايعية', 'الورشة'],
     ['traders_isolated_accounting', getCachedSetting('traders_isolated_accounting', '1'), 'حسابات التجار مستقلة عن حسابات المصنع', 'التجار'],
@@ -550,6 +551,7 @@ async function seedDefaultAppSettings() {
     ['ready_bag_make_unit', '1.2', 'تكلفة تصنيع القطعة في أمر تشغيل الشنط الجاهزة', 'تكاليف التصنيع واليد'],
     ['ready_bag_handle_unit', '1', 'تكلفة اليد للقطعة في أمر تشغيل الشنط الجاهزة', 'تكاليف التصنيع واليد'],
     ['ready_bag_handle_fix_unit', '0.10', 'تكلفة تركيب اليد للقطعة في أمر تشغيل الشنط الجاهزة', 'تكاليف التصنيع واليد'],
+    ['default_profit_margin', '35', 'نسبة الزيادة الافتراضية على التكلفة %', 'أسعار الورق الافتراضية'],
     ['default_price_kraft_brown', '50', 'سعر كيلو الكرافت البني الافتراضي', 'أسعار الورق الافتراضية'],
     ['default_price_kraft_white', '60', 'سعر كيلو الكرافت الأبيض الافتراضي', 'أسعار الورق الافتراضية'],
     ['default_price_print_white', '54', 'سعر كيلو ورق الطبع الأبيض الافتراضي', 'أسعار الورق الافتراضية'],
@@ -17269,7 +17271,7 @@ const STAGE_SETTING_DEFAULTS = {
   make_unit_kraft:1.2, make_unit_coated_small:1.5, make_unit_coated_large:2, make_coated_small_max_cm:30,
   hand_fix_price_per_1000:100,
   ready_bag_cut_price:50, ready_bag_make_unit:1.2, ready_bag_handle_unit:1, ready_bag_handle_fix_unit:0.10,
-  default_price_kraft_brown:50, default_price_kraft_white:60, default_price_print_white:54,
+  default_profit_margin:35, default_price_kraft_brown:50, default_price_kraft_white:60, default_price_print_white:54,
   default_price_butter_paper:0, default_price_couche:0, default_price_bristol_couche:0
 };
 function stageSettingsPayload() {

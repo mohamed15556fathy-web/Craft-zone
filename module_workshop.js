@@ -51,10 +51,8 @@ const WORKSHOP_CASH_KINDS = {
 
 // البنود الجاهزة اللي بتظهر في قائمة المصروف. أي بند جديد بيتكتب مرة واحدة
 // وبيتضاف للقائمة أوتوماتيك في المرات الجاية.
-const WORKSHOP_DEFAULT_COST_TYPES = [
-  'خامات', 'غراء ولزق', 'ورق وكرتون', 'كهربا', 'مياه', 'إيجار', 'نقل ومواصلات',
-  'صيانة وإصلاح', 'عدد وأدوات', 'بوفيه وضيافة', 'تليفون وانترنت', 'نظافة', 'متنوع',
-];
+// بنود المصروف بتتجمع من اللي المستخدم سجله فعلًا في قاعدة البيانات.
+const WORKSHOP_DEFAULT_COST_TYPES = [];
 
 const PAY_TYPES = { daily: 'باليومية', hourly: 'بالساعة' };
 
@@ -316,36 +314,11 @@ function register(ctx) {
     });
   }
 
-  /* ---- قائمة الصنايعية الحقيقية ----
-     أسماء محمد نفسه (16 ديسمبر 2026): سبع صنايعية ورشة + تلات حريم بيركّبوا يد
-     وبيتحاسبوا على كل 1000 يد. الأسعار بتتسجل من الصفحة (صفر لحد ما يبعتها). */
-  const REAL_ROSTER = {
-    craftsmen: ['ياسر', 'عبده', 'عبده العفيري', 'صبحي', 'نونو', 'محمد سعد', 'بودي'],
-    mounters: ['أم عبير', 'أم ياسين', 'أم إسلام'],
-  };
-
+  /* أسماء الصنايعية وأجورهم بتتسجل في جدول workshop_workers من الشاشة،
+     مفيش أي اسم متثبت في الكود. الترحيل القديم اتقفل مرة واحدة على القواعد
+     اللي اتنفذ عليها، والقواعد الجديدة بتبدأ فاضية لحد ما المستخدم يضيف. */
   async function seedRealRoster() {
-    await runOnce('real_roster_v1', async () => {
-      const norm = (v) => clean(v).replace(/\s+/g, ' ').toLowerCase();
-      const existing = await allAsync(`SELECT id, name FROM workshop_workers`);
-      const byName = new Map(existing.map(w => [norm(w.name), w.id]));
-      for (const name of REAL_ROSTER.mounters) {
-        const id = byName.get(norm(name));
-        if (id) await runAsync(`UPDATE workshop_workers SET worker_kind='handle_mounter', job_title=CASE WHEN TRIM(COALESCE(job_title,''))='' THEN 'تركيب يد' ELSE job_title END WHERE id=?`, [id]);
-      }
-      for (const name of REAL_ROSTER.craftsmen) {
-        const id = byName.get(norm(name));
-        if (id) { await runAsync(`UPDATE workshop_workers SET worker_kind='craftsman' WHERE id=?`, [id]); continue; }
-        await runAsync(`INSERT OR IGNORE INTO workshop_workers (name, job_title, pay_type, daily_wage, hourly_rate, default_hours, is_active, worker_kind, handle_rate, created_by)
-          VALUES (?, 'تصنيع', 'hourly', 0, 0, 8, 1, 'craftsman', 0, 'system')`, [name]);
-      }
-      for (const name of REAL_ROSTER.mounters) {
-        const id = byName.get(norm(name));
-        if (id) continue;
-        await runAsync(`INSERT OR IGNORE INTO workshop_workers (name, job_title, pay_type, daily_wage, hourly_rate, default_hours, is_active, worker_kind, handle_rate, created_by)
-          VALUES (?, 'تركيب يد', 'hourly', 0, 0, 8, 1, 'handle_mounter', 0, 'system')`, [name]);
-      }
-    });
+    await runOnce('real_roster_v1', async () => {});
   }
 
   /* ---- ترحيل الخامات والمصاريف القديمة لجدول المصروفات الموحّد ----
@@ -625,6 +598,7 @@ function register(ctx) {
         settings: {
           default_daily_wage: num(getCachedSetting('workshop_default_daily_wage', '0')),
           default_hourly_rate: num(getCachedSetting('workshop_default_hourly_rate', '0')),
+          workshop_default_hours: num(getCachedSetting('workshop_default_hours', '0')),
           week_start: clean(getCachedSetting('workshop_week_start', 'السبت')),
           payout_cycle: clean(getCachedSetting('workshop_payout_cycle', 'أسبوعي')),
         },

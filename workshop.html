@@ -147,7 +147,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
         <div id="wRateBox" class="hidden"><label>سعر الساعة (جنيه)</label><input id="wRate" type="number" min="0" step="0.5"></div>
         <div id="wHandleBox" class="hidden"><label>سعر الألف يد (جنيه)</label><input id="wHandleRate" type="number" min="0" step="1"></div>
         <div id="wPieceBox" class="hidden"><label>سعر الشنطة في المقاولة (اختياري)</label><input id="wPieceRate" type="number" min="0" step="0.01"></div>
-        <div id="wHoursBox" class="hidden"><label>ساعات اليوم المعتادة</label><input id="wHours" type="number" min="0" step="0.5" value="8"></div>
+        <div id="wHoursBox" class="hidden"><label>ساعات اليوم المعتادة</label><input id="wHours" type="number" min="0" step="0.5" placeholder="من الإعدادات"></div>
         <div><label>التليفون</label><input id="wPhone" type="tel" dir="ltr" inputmode="numeric"></div>
         <div><label>تاريخ الاستلام</label><input id="wStart" type="date"></div>
         <div><label>الحالة</label><select id="wActive"><option value="1">شغّال</option><option value="0">موقوف</option></select></div>
@@ -1039,6 +1039,7 @@ async function loadAll(initialData){
     $('openWorkshopBooks').classList.toggle('hidden',!can.totals);
     renderCostTypes(); renderStats(); renderPnl(); renderWorkers(); renderTables(); renderAttendanceSheet();
     if($('pcKind')) onPieceKindChange();
+    if($('wHours')&&!Number($('wHours').value)&&D.settings&&Number(D.settings.workshop_default_hours)>0)$('wHours').value=D.settings.workshop_default_hours;
     if(can.wages&&$('sWorker').value) loadStatement();
   }catch(e){ alert('تعذر تحميل بيانات الورشة: '+e.message); }
 }

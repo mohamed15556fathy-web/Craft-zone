@@ -36,7 +36,7 @@
       <div class="field"><label>نوع الورق</label><select id="paperType" onchange="onMaterialChanged()"><option>كرافت</option><option>ورق طبع</option><option>برستول كوشيه</option><option>كوشيه</option><option>ورق زبدة</option></select></div>
       <div class="field"><label>اللون</label><select id="paperColor" onchange="onMaterialChanged()"><option>بني</option><option>أبيض</option><option>أسود</option></select></div>
       <div class="field"><label>الجرام</label><input id="grammage" type="number" min="1" value="100" oninput="syncManualMaterial()"></div>
-      <div class="field"><label>سعر كيلو مقترح/افتراضي</label><input id="priceKg" type="number" min="0" step="0.01" value="50" oninput="syncManualMaterial()"></div>
+      <div class="field"><label>سعر كيلو مقترح/افتراضي</label><input id="priceKg" type="number" min="0" step="0.01" placeholder="من المخزن" oninput="syncManualMaterial()"></div>
       <div class="field"><label>طريقة القص العامة</label><select id="globalMode"><option value="auto">تلقائي هجين (الأقل هدرًا)</option><option value="single">حتة واحدة فقط</option><option value="piece">حتة ف حتة فقط</option></select></div>
     </div>
     <div class="table-wrap"><table><thead><tr><th>اسم المقاس</th><th>الطول</th><th>العرض</th><th>الجنب</th><th>عدد الشنط</th><th>طريقة المقاس</th><th>حساب قطعة القص</th><th></th></tr></thead><tbody id="itemsBody"></tbody></table></div>
@@ -72,7 +72,7 @@
       <div class="field"><label>طول الفرخ</label><input id="manualLength" type="number" value="100"></div>
       <div class="field"><label>عرض الفرخ</label><input id="manualWidth" type="number" value="70"></div>
       <div class="field"><label>الجرام</label><input id="manualGram" type="number" value="100"></div>
-      <div class="field"><label>سعر الكيلو</label><input id="manualPrice" type="number" value="50" step="0.01"></div>
+      <div class="field"><label>سعر الكيلو</label><input id="manualPrice" type="number" step="0.01" placeholder="من المخزن"></div>
       <div class="field"><label>الأفرخ المتاحة</label><input id="manualAvailable" type="number" value="999999" min="1"></div>
     </div>
   </div>
@@ -399,6 +399,12 @@ async function refreshCuttingOptimizerLists(){
   const [data, templates]=await Promise.all([authFetch('/cutting-optimizer-stock-data'),authFetch('/cutting-optimizer-templates')]);
   if(window.czLiveCanRender&&!window.czLiveCanRender()) return;
   paperRows=Array.isArray(data.paper)?data.paper:[];
+  if(!num(priceKg.value)){
+    const withPrice=(paperRows||[]).filter(r=>num(r.buy_price_kg)>0);
+    const sameType=withPrice.find(r=>String(r.paper_type||'')===String(paperType.value||''));
+    const best=sameType||withPrice[0];
+    if(best){priceKg.value=num(best.buy_price_kg);manualPrice.value=num(best.buy_price_kg);}
+  }
   readyBagRows=Array.isArray(data.bags)?data.bags:[];
   handleRows=Array.isArray(data.handles)?data.handles:[];
   if(Array.isArray(templates)){const old=Number(savedTemplateSelect.value)||0;savedTemplates=templates;renderTemplateOptions(old);}
