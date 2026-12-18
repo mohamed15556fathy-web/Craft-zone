@@ -1359,9 +1359,19 @@ function register(ctx) {
       if (t.balance < -0.5) push('warn', 'صنايعي أخد أكتر من مستحقاته', `${w.name}: أخد بزيادة ${Math.abs(t.balance).toLocaleString('en-US')} جنيه (مستحق ${t.earned} — سلف ${t.advances} — قبض ${t.paid}).`, { repair_mode: 'manual', action_hint: 'راجع اليوميات أو سجّل يومية ناقصة للصنايعي ده.', worker_id: w.id });
     }
 
-    // صنايعي بالساعة من غير سعر ساعة (أو باليومية من غير يومية)
-    const badRate = await allAsync(`SELECT id, name, pay_type FROM workshop_workers WHERE is_active=1 AND ((pay_type='hourly' AND COALESCE(hourly_rate,0)<=0) OR (pay_type<>'hourly' AND COALESCE(daily_wage,0)<=0)) LIMIT 100`);
-    if (badRate.length) push('warn', 'صنايعية من غير سعر محدد', `${badRate.map(w => w.name).join('، ')} — محتاجين يومية أو سعر ساعة في ملفهم.`, { repair_mode: 'manual', action_hint: 'عدّل الصنايعي وحط اليومية أو سعر الساعة.' });
+    // تركيب اليد بيتحاسب بالألف، مش بالساعة أو باليومية.
+    const badRate = await allAsync(`SELECT id, name, worker_kind FROM workshop_workers
+      WHERE is_active=1 AND CASE
+        WHEN worker_kind='handle_mounter' THEN COALESCE(handle_rate,0)<=0
+        WHEN pay_type='hourly' THEN COALESCE(hourly_rate,0)<=0
+        ELSE COALESCE(daily_wage,0)<=0
+      END LIMIT 100`);
+    if (badRate.length) {
+      const names = (mounts) => badRate.filter(w => (w.worker_kind === 'handle_mounter') === mounts).map(w => w.name).join('، ');
+      const hourlyOrDaily = names(false), handleMounters = names(true);
+      const details = [hourlyOrDaily && `${hourlyOrDaily}: محتاجين يومية أو سعر ساعة.`, handleMounters && `${handleMounters}: محتاجين سعر الألف يد.`].filter(Boolean).join(' ');
+      push('warn', 'صنايعية من غير سعر محدد', details, { repair_mode: 'manual', action_hint: 'عدّل ملف الصنايعي وحط السعر المناسب لطريقة حسابه.' });
+    }
 
     // يومية بمبلغ صفر
     const zeroAtt = await allAsync(`SELECT id, worker_name, work_date FROM workshop_attendance WHERE amount<=0 LIMIT 100`);
