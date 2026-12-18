@@ -325,7 +325,7 @@ const user=JSON.parse(localStorage.getItem('user')||'null');
 if(!token||!user) location.href='login.html';
 if(user.username!=='admin'&&user.role!=='super_admin' && !Number(user.perm_view_orders||0)) location.href='index.html';
 // v10.21: صلاحية الطباعة — اللي مش معاه perm_print_orders ميشوفش أزرار الطباعة خالص
-(function(){const canPrint=user.username==='admin'||user.role==='super_admin'||Number(user.perm_print_orders||0);
+(function(){const canPrint=window.czPerm('perm_print_orders');
 function apply(){ if(canPrint) return; document.querySelectorAll('button,a').forEach(el=>{const h=(el.getAttribute('onclick')||'').toLowerCase(); if(h.includes('print')||h.includes('handleprintorders')||h.includes('printselectedas')) el.style.display='none';}); }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',apply); else apply(); setTimeout(apply,900); setTimeout(apply,2200);})();
 let ordersData=[], filteredOrders=[], currentOrderId=null, printMode=false, pendingStatusOrderId=null, activeOnlyFilter=false;
@@ -1307,7 +1307,7 @@ function bostaInfoHtml(o){
   if(Number(o?.bosta_price_after_vat||0)>0) bits.push(`بعد الضريبة: ${fmtMoney(o.bosta_price_after_vat)}`);
   return `<button class="btn dark" style="margin-top:8px;width:100%;justify-content:center" onclick="toggleOrderShippingDetails(${Number(o.id)})">📦 تفاصيل الشحن</button>${bits.length?`<div class="bosta-estimate" id="bosta-details-${Number(o.id)}" style="display:none">${bits.map(x=>`<small>${esc(x)}</small>`).join('')}</div>`:''}`;
 }
-function bostaActionButton(o){ const canSend = ((user.username==='admin'||user.role==='super_admin')||Number(user.perm_edit_order||0)); if(!canSend) return ''; if(String(o?.status||'').trim()!=='جاهز للشحن') return ''; if(isBostaOrder(o)) return ''; return `<button class="btn green" onclick="openBostaModal(${o.id})">🚚 إرسال إلى بوسطة</button>`; }
+function bostaActionButton(o){ const canSend = window.czPerm('perm_edit_order'); if(!canSend) return ''; if(String(o?.status||'').trim()!=='جاهز للشحن') return ''; if(isBostaOrder(o)) return ''; return `<button class="btn green" onclick="openBostaModal(${o.id})">🚚 إرسال إلى بوسطة</button>`; }
 function reshipBadge(o){
   const count=Math.max(0,Number(o?.reship_count||0));
   if(!count) return '';
@@ -1315,12 +1315,12 @@ function reshipBadge(o){
   return `<div class="tag reship-badge">🔁 إعادة شحن ${count>1?`${count} مرات`:'مرة واحدة'}${carrier?` | ${esc(carrier)}`:''}</div>`;
 }
 function reshipActionButton(o){
-  const canReship=((user.username==='admin'||user.role==='super_admin')||Number(user.perm_edit_order||0));
+  const canReship=window.czPerm('perm_edit_order');
   if(!canReship||normalizedStatusText(o?.status)!=='مرتجع') return '';
   return `<button class="btn green" onclick="openReshipModal(${Number(o.id)})">🔁 إعادة شحن</button>`;
 }
 function groupReshipActionButton(o){
-  const canReship=((user.username==='admin'||user.role==='super_admin')||Number(user.perm_edit_order||0));
+  const canReship=window.czPerm('perm_edit_order');
   const items=orderItems(o);
   if(!canReship||!items.length||items.some(item=>normalizedStatusText(item.status)!=='مرتجع')) return '';
   return `<button class="btn green" onclick="openGroupReshipModal(${jsAttrString(o.group_code)})">🔁 إعادة شحن الأوردر</button>`;
@@ -1330,7 +1330,7 @@ function groupRepresentativeItem(o){
   return items.find(item=>isBostaOrder(item) || String(item.bosta_business_reference||'').trim()) || items[0] || null;
 }
 function groupCanSendToBosta(o){
-  const canSend = ((user.username==='admin'||user.role==='super_admin')||Number(user.perm_edit_order||0));
+  const canSend = window.czPerm('perm_edit_order');
   if(!canSend) return false;
   const items=orderItems(o);
   if(!items.length) return false;
@@ -1443,36 +1443,36 @@ function openGroupItemsSummary(groupCode){
   document.getElementById('groupActionModal').style.display='block';
 }
 function orderActionButtonsHtml(o){
-  const canOpenCalculator = ((user.username==='admin'||user.role==='super_admin') || Number(user.perm_calculator||0));
+  const canOpenCalculator = window.czPerm('perm_calculator');
   return `
     <button class="btn cyan" onclick="openDirectionModal(${o.id})">🧭 توجيه</button>
     <button class="btn cyan" onclick="openCosts(${o.id})">💰 التكاليف</button>
     <button class="btn cyan" onclick="openOrderFinance(${o.id})">📊 حسابات الأوردر</button>
     ${canOpenCalculator?`<button class="btn cyan" onclick="goToCalculatorFromOrder(${o.id})">🧮 احسب أوردر</button>`:''}
     ${Number(o.useReadyStock||0)?'':`<button class="btn cyan" onclick="showDetails(${o.id})">📐 تفاصيل</button>`}
-    ${((user.username==='admin'||user.role==='super_admin')||Number(user.perm_edit_order||0))?`<button class="btn cyan" onclick="openEdit(${o.id})">✏️ تعديل</button>`:''}
+    ${window.czPerm('perm_edit_order')?`<button class="btn cyan" onclick="openEdit(${o.id})">✏️ تعديل</button>`:''}
     ${reshipActionButton(o)}
     ${bostaActionButton(o)}
-    ${((user.username==='admin'||user.role==='super_admin')||Number(user.perm_edit_order||0))?`<button class="btn green" onclick="openPaymentsModal(${o.id})">💵 دفعات</button>`:''}
-    ${((user.username==='admin'||user.role==='super_admin')||Number(user.perm_edit_order||0))?`<button class="btn gold" onclick="sendStorePaymentLink(${o.id})">🔗 لينك دفع العميل</button>`:''}
+    ${window.czPerm('perm_edit_order')?`<button class="btn green" onclick="openPaymentsModal(${o.id})">💵 دفعات</button>`:''}
+    ${window.czPerm('perm_edit_order')?`<button class="btn gold" onclick="sendStorePaymentLink(${o.id})">🔗 لينك دفع العميل</button>`:''}
     <button class="btn cyan" onclick="showHistory(${o.id})">📜 التاريخ</button>
-    ${((user.username==='admin'||user.role==='super_admin')||Number(user.perm_delete_order||0))?`<button class="btn red" onclick="delOrder(${o.id})">🗑️ حذف</button>`:''}
+    ${window.czPerm('perm_delete_order')?`<button class="btn red" onclick="delOrder(${o.id})">🗑️ حذف</button>`:''}
   `;
 }
 function groupActionButtonsHtml(o){
-  const canOpenCalculator = ((user.username==='admin'||user.role==='super_admin') || Number(user.perm_calculator||0));
+  const canOpenCalculator = window.czPerm('perm_calculator');
   return `
     <button class="btn cyan" onclick="openGroupActionPicker(${jsAttrString(o.group_code)},'direction')">🧭 توجيه</button>
     <button class="btn cyan" onclick="openGroupActionPicker(${jsAttrString(o.group_code)},'costs')">💰 التكاليف</button>
     ${canOpenCalculator?`<button class="btn cyan" onclick="openGroupActionPicker(${jsAttrString(o.group_code)},'calculator')">🧮 احسب أوردر</button>`:''}
     <button class="btn cyan" onclick="openGroupActionPicker(${jsAttrString(o.group_code)},'details')">📐 تفاصيل</button>
-    ${((user.username==='admin'||user.role==='super_admin')||Number(user.perm_edit_order||0))?`<button class="btn cyan" onclick="openGroupActionPicker(${jsAttrString(o.group_code)},'edit')">✏️ تعديل</button>`:''}
+    ${window.czPerm('perm_edit_order')?`<button class="btn cyan" onclick="openGroupActionPicker(${jsAttrString(o.group_code)},'edit')">✏️ تعديل</button>`:''}
     ${groupReshipActionButton(o)}
     ${groupBostaActionButton(o)}
-    ${((user.username==='admin'||user.role==='super_admin')||Number(user.perm_edit_order||0))?`<button class="btn green" onclick="openGroupActionPicker(${jsAttrString(o.group_code)},'payments')">💵 دفعات</button>`:''}
-    ${((user.username==='admin'||user.role==='super_admin')||Number(user.perm_edit_order||0))?`<button class="btn gold" onclick="sendStorePaymentLink(${Number(o.id)})">🔗 لينك دفع العميل</button>`:''}
+    ${window.czPerm('perm_edit_order')?`<button class="btn green" onclick="openGroupActionPicker(${jsAttrString(o.group_code)},'payments')">💵 دفعات</button>`:''}
+    ${window.czPerm('perm_edit_order')?`<button class="btn gold" onclick="sendStorePaymentLink(${Number(o.id)})">🔗 لينك دفع العميل</button>`:''}
     <button class="btn cyan" onclick="showGroupHistory(${jsAttrString(o.group_code)})">📜 التاريخ</button>
-    ${((user.username==='admin'||user.role==='super_admin')||Number(user.perm_delete_order||0))?`<button class="btn red" onclick="delGroupOrder(${jsAttrString(o.group_code)})">🗑️ حذف</button>`:''}
+    ${window.czPerm('perm_delete_order')?`<button class="btn red" onclick="delGroupOrder(${jsAttrString(o.group_code)})">🗑️ حذف</button>`:''}
   `;
 }
 const GROUP_ACTIONS={
@@ -1513,7 +1513,7 @@ function openGroupActionPicker(groupCode,actionKey){
   if(title) title.textContent=`${action.title} - اختر الصنف`;
   if(hint) hint.textContent= actionKey==='edit' ? 'اختَر تعديل لتعديل صنف معين، أو حذف لحذف الصنف فقط، أو إضافة صنف لإدخال صنف جديد لنفس الأوردر.' : 'الأوردر ظاهر كأوردر واحد، ولما الإجراء يخص صنف بعينه اختَر الصنف المطلوب من هنا فقط.';
   if(box){
-    const canDeleteItem=((user.username==='admin'||user.role==='super_admin')||Number(user.perm_delete_order||0));
+    const canDeleteItem=window.czPerm('perm_delete_order');
     box.innerHTML=items.map(item=>{
       const mainBtn=`<button class="btn cyan" onclick="runGroupActionOnItem(${jsAttrString(actionKey)},${Number(item.id)})">${action.title}</button>`;
       const deleteBtn=(actionKey==='edit'&&canDeleteItem)?`<button class="btn red" onclick="deleteGroupItem(${Number(item.id)}, ${jsAttrString(groupCode)})">حذف الصنف</button>`:'';

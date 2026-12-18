@@ -3292,8 +3292,11 @@ function legacyPermFallback(row, key) {
     case 'perm_delete_traders': return num(row?.perm_manage_traders, num(row?.perm_customers, 0));
     case 'perm_delete_partner_entries': return num(row?.perm_manage_partner_transactions, num(row?.perm_view_partners, 0));
     case 'perm_delete_trader_payments': return num(row?.perm_manage_trader_payments, num(row?.perm_manage_traders, 0));
-    case 'perm_export_activity_logs': return num(row?.perm_activity_logs, 0);
     case 'perm_export_design': return num(row?.perm_order_files, num(row?.perm_view_orders, 0));
+    case 'perm_create_production': return num(row?.perm_manage_production, num(row?.perm_manage_bags, 0));
+    case 'perm_complete_production': return num(row?.perm_manage_production, num(row?.perm_manage_bags, 0));
+    case 'perm_restore_backup': return num(row?.perm_backup_restore, 0);
+    case 'perm_store_sync_push': return num(row?.perm_store_settings, num(row?.perm_system_config, 0));
     case 'perm_view_debts': return num(row?.perm_accounts, 0);
     case 'perm_manage_debts': return num(row?.perm_accounts, 0);
     case 'perm_view_reports': return num(row?.perm_accounts, 0);
@@ -14460,7 +14463,7 @@ app.post('/order-paper-plan/:id/custom-split', authRequired, requireAnyPerm('per
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/production-plan', authRequired, requirePerm('perm_manage_production'), async (req, res) => {
+app.post('/production-plan', authRequired, requirePerm('perm_create_production'), async (req, res) => {
   try {
     const b = req.body || {};
     const safeQty = Math.max(1, num(b.qty));
@@ -14473,7 +14476,7 @@ app.post('/production-plan', authRequired, requirePerm('perm_manage_production')
 });
 
 
-app.post('/create-handle-install-production-order', authRequired, requirePerm('perm_manage_production'), async (req, res) => {
+app.post('/create-handle-install-production-order', authRequired, requirePerm('perm_create_production'), async (req, res) => {
   try {
     if (!canManageBags(req.user)) return res.status(403).json({ error: 'غير مصرح' });
     const b = req.body || {};
@@ -14546,7 +14549,7 @@ app.post('/create-handle-install-production-order', authRequired, requirePerm('p
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/create-production-order', authRequired, requirePerm('perm_manage_production'), async (req, res) => {
+app.post('/create-production-order', authRequired, requirePerm('perm_create_production'), async (req, res) => {
   try {
     const b = req.body || {};
     const qty = Math.max(1, num(b.qty));
@@ -16961,7 +16964,7 @@ app.get('/cutting-batches/:id', authRequired, requirePerm('perm_view_artisans'),
     res.json({ ...batch, items:Array.isArray(items)?items:[], plan:plan && typeof plan==='object'?plan:{}, jobs });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/complete-production-job/:id', authRequired, requirePerm('perm_manage_production'), async (req, res) => {
+app.post('/complete-production-job/:id', authRequired, requirePerm('perm_complete_production'), async (req, res) => {
   const jobId = num(req.params.id);
   const completionOpts = { finalQty: req.body?.final_qty, wasteQty: req.body?.waste_qty, updatePriceOnComplete: req.body?.update_price_on_complete };
   try {
@@ -19204,7 +19207,7 @@ app.get('/backup-import-status', authRequired, requirePerm('perm_backup_restore'
     res.status(500).json({ error: e.message });
   }
 });
-app.post('/import-backup', authRequired, requirePerm('perm_backup_restore'), backupImportUpload.single('backupFile'), async (req, res) => {
+app.post('/import-backup', authRequired, requirePerm('perm_restore_backup'), backupImportUpload.single('backupFile'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'ارفع ملف النسخة الاحتياطية أولاً' });
     if (STORE_SYNC_STATE.running) return res.status(409).json({ error: 'انتظر انتهاء مزامنة المتجر الحالية قبل استرجاع النسخة الاحتياطية' });
@@ -20568,7 +20571,7 @@ app.get('/store-sync-status', authRequired, requireAnyPerm('perm_store_settings'
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/store-sync-now', authRequired, requirePerm('perm_store_settings'), async (req, res) => {
+app.post('/store-sync-now', authRequired, requirePerm('perm_store_sync_push'), async (req, res) => {
   try {
     const cfg = storeConfig();
     if (!cfg.configured) return res.status(400).json({ error: 'الربط غير مكتمل. يكفي وضع CZ_INTEGRATION_KEY على الموقع والسيستم، ورابط الموقع الافتراضي مضبوط تلقائيًا.' });

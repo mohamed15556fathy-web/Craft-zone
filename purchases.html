@@ -214,9 +214,9 @@ table{width:100%;border-collapse:collapse}.table-wrap{overflow:auto}th,td{paddin
 const token = localStorage.getItem('token');
 const user = JSON.parse(localStorage.getItem('user') || 'null');
 if(!token || !user) location.href = 'login.html';
-const canManagePurchases = (user.username==='admin'||user.role==='super_admin') || Number(user.perm_purchases || 0) === 1;
+const canManagePurchases =window.czPerm('perm_purchases')=== 1;
 const canEditPurchases = (user.username==='admin'||user.role==='super_admin') || (user.perm_edit_purchases == null ? canManagePurchases : Number(user.perm_edit_purchases || 0) === 1);
-const canManageSuppliers = (user.username==='admin'||user.role==='super_admin') || Number(user.perm_suppliers || 0) === 1 || canManagePurchases;
+const canManageSuppliers =window.czPerm('perm_suppliers')=== 1 || canManagePurchases;
 if(!canManagePurchases && !canManageSuppliers) location.href = 'index.html';
 
 let suppliers = [], purchases = [], stockCache = { paper: [], handle: [], bag: [] }, currentPurchaseGroupKey = null;

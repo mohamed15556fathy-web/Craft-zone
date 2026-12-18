@@ -80,7 +80,7 @@ function applyDashboardButtonPerms(){ if(!hasPerm('perm_backup_restore')){backup
 // لينك إعدادات موقع البيع بيتاخد من إعدادات الربط، ولينك التطبيق من إعدادات تطبيق الموبايل.
 // زرار إعدادات الموقع للمدير العام والأدمن بس، وزرار التطبيق بيبان للكل لو اللينك متظبط.
 function renderQuickLinks(d={}){
-  const isAdmin = user.username==='admin' || user.role==='super_admin' || Number(user.perm_system_config||0)===1;
+  const isAdmin =window.czPerm('perm_system_config')===1;
   if(!isAdmin) storeAdminBtn.style.display='none';
   appDownloadBtn.style.display='none';
   if(d.storeAdminUrl) storeAdminBtn.href=d.storeAdminUrl;

@@ -209,6 +209,8 @@ const permMeta={
   perm_handles_history:{title:'سجل اليد',desc:'شوف كل حركات اليد.',group:'handles'},
   perm_view_production:{title:'عرض أوامر الإنتاج',desc:'شوف أوامر التشغيل وحالتها.',group:'production'},
   perm_manage_production:{title:'إدارة أوامر الإنتاج',desc:'إنشاء أمر إنتاج أو تسليمه وتعديله.',group:'production'},
+  perm_create_production:{title:'إنشاء أمر إنتاج',desc:'إنشاء أمر تشغيل من الأوردر أو من مخطط القص.',group:'production'},
+  perm_complete_production:{title:'تسليم أمر إنتاج',desc:'تسليم أمر تشغيل وتنزيله من التشغيل.',group:'production'},
   perm_view_workshop:{title:'عرض صفحة الورشة',desc:'فتح صفحة الورشة وشوف الصنايعية والسلف.',group:'workshop'},
   perm_manage_workshop:{title:'إدارة الورشة',desc:'إضافة وتعديل الصنايعية وأجورهم والشغل والمصروفات.',group:'workshop'},
   perm_workshop_deductions:{title:'تسجيل خصومات الصنايعية',desc:'إضافة وحذف خصم بالساعات أو بالفلوس مع سببه.',group:'workshop'},
@@ -284,7 +286,6 @@ const permMeta={
   perm_view_cost_logs:{title:'سجل التكاليف',desc:'شوف سجل التكاليف على الأوردرات.',group:'logs'},
   perm_view_sales_logs:{title:'سجل المبيعات',desc:'شوف سجل المبيعات والأرباح.',group:'logs'},
   perm_activity_logs:{title:'سجل الأدمن',desc:'فتح سجل النشاط والجلسات.',group:'logs'},
-  perm_export_activity_logs:{title:'تصدير سجل الأدمن',desc:'تنزيل سجل العمليات.',group:'logs'},
   perm_edit_activity_records:{title:'تعديل عمليات السيستم',desc:'تعديل وصف عملية داخل السجل.',group:'logs'},
   perm_delete_activity_records:{title:'حذف عمليات السيستم',desc:'حذف عملية من السجل.',group:'logs'},
   perm_users:{title:'صفحة المستخدمين',desc:'فتح صفحة المستخدمين وشوف الصلاحيات.',group:'users'},
@@ -295,8 +296,10 @@ const permMeta={
   perm_view_health:{title:'فحص النظام',desc:'فتح صفحة فحص صحة النظام.',group:'system'},
   perm_repair_health:{title:'إصلاح مشاكل النظام',desc:'تشغيل الإصلاح التلقائي للمشاكل المكتشفة.',group:'system'},
   perm_store_settings:{title:'إعدادات المتجر والربط',desc:'إعدادات الربط مع موقع البيع والمزامنة.',group:'system'},
+  perm_store_sync_push:{title:'دفع تحديثات للمتجر',desc:'تشغيل مزامنة فورية مع المتجر.',group:'system'},
   perm_app_settings:{title:'إعدادات الأبليكيشن',desc:'رابط تحميل الأبليكيشن وإعداداته العامة.',group:'system'},
   perm_backup_restore:{title:'النسخ الاحتياطي',desc:'تصدير واستيراد نسخة احتياطية.',group:'system'},
+  perm_restore_backup:{title:'استعادة نسخة احتياطية',desc:'رفع نسخة واستبدال بيانات النظام.',group:'system'},
   perm_act_as_other_admin:{title:'العمل باسم أدمن آخر',desc:'صلاحية قديمة عامة للعمل باسم مستخدم آخر.',group:'system'},
 };
 const permGroups=[
