@@ -407,6 +407,7 @@ function createMemoryRateLimiter({ windowMs = 60_000, max = 60, message = 'مح�
 app.use('/login', createMemoryRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, message: 'محاولات تسجيل دخول كثيرة، جرّب بعد ربع ساعة' }));
 app.use(['/import-backup','/backup-db','/backup-db-file','/system-backup-now'], createMemoryRateLimiter({ windowMs: 60 * 1000, max: 8 }));
 if (fs.existsSync(PUBLIC_DIR)) app.use(express.static(PUBLIC_DIR, { maxAge: '1h', etag: true, lastModified: true }));
+app.get('/favicon.ico', (req, res) => res.redirect('/assets/favicon-32.png'));
 function sendRootSafeFile(res, absolutePath) {
   const ext = path.extname(String(absolutePath || '')).toLowerCase();
   const forceFresh = ext === '.html' || path.basename(String(absolutePath || '')).toLowerCase() === 'cutting_optimizer.js';
@@ -8690,13 +8691,12 @@ function partnerTypeAllowedForStep(stepType, partnerType) {
 }
 
 async function refreshPurchaseRemaining(purchaseId) {
-  const purchase = await getAsync(`SELECT * FROM purchases WHERE id=?`, [num(purchaseId)]);
-  if (!purchase) return null;
-  const row = await getAsync(`SELECT COALESCE(SUM(amount),0) paid FROM purchase_payments WHERE purchase_id=?`, [num(purchaseId)]);
-  const paid = roundMoney(num(row?.paid));
-  const total = roundMoney(num(purchase.total_price));
-  const remaining = roundMoney(Math.max(0, total - paid));
-  await runAsync(`UPDATE purchases SET paid_amount=?, remaining_amount=? WHERE id=?`, [paid, remaining, num(purchaseId)]);
+  await runAsync(`WITH payment_total AS (
+      SELECT ROUND(COALESCE(SUM(amount),0),2) AS paid FROM purchase_payments WHERE purchase_id=?
+    )
+    UPDATE purchases SET paid_amount=(SELECT paid FROM payment_total),
+      remaining_amount=ROUND(MAX(0, ROUND(COALESCE(total_price,0),2) - (SELECT paid FROM payment_total)),2)
+    WHERE id=?`, [num(purchaseId), num(purchaseId)]);
   return await getAsync(`SELECT * FROM purchases WHERE id=?`, [num(purchaseId)]);
 }
 
@@ -8941,27 +8941,37 @@ async function assertPurchaseStockBalances(stockRefs = []) {
     }
   }
 }
+async function writePurchasePaymentsWithinBalance(purchaseIds, { amount, paymentDate, note, createdBy }) {
+  const ids = [...new Set(purchaseIds.map(id => num(id)))].filter(id => id > 0);
+  if (!ids.length) return [];
+  // احسب الباقي من الدفعات الفعلية وأدرج التوزيع كله مرة واحدة.
+  // الشرط يمنع دفع زيادة أو تسجيل جزء فقط لو فاتورة اتدفعت بالتوازي.
+  return await allAsync(`WITH balances AS (
+      SELECT p.id, p.supplier_id, MAX(0, ROUND(p.total_price - COALESCE(SUM(pp.amount),0),2)) AS due
+      FROM purchases p LEFT JOIN purchase_payments pp ON pp.purchase_id=p.id
+      WHERE p.id IN (${ids.map(() => '?').join(',')}) GROUP BY p.id
+    ), portions AS (
+      SELECT id, supplier_id, ROUND(MIN(due, ? - COALESCE(SUM(due) OVER (
+        ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+      ),0)),2) AS part FROM balances
+    )
+    INSERT INTO purchase_payments (purchase_id,supplier_id,amount,payment_date,note,created_by)
+    SELECT id,supplier_id,part,?,?,? FROM portions
+    WHERE part>0 AND ? <= (SELECT ROUND(COALESCE(SUM(due),0),2) FROM balances)
+    RETURNING id, purchase_id, amount`, [...ids, amount, paymentDate, note, createdBy, amount]);
+}
 async function addPaymentToPurchaseGroup(groupKey, { amount = 0, paymentDate = '', note = '', createdBy = '' } = {}) {
   const rows = await getPurchaseGroupRowsByKey(groupKey);
-  if (!rows.length) throw new Error('الفاتورة غير موجودة');
-  let remainingToAllocate = roundMoney(num(amount));
-  if (remainingToAllocate <= 0) throw new Error('المبلغ غير صحيح');
-  const paymentIds = [];
-  const ordered = rows.slice().sort((a, b) => num(a.id) - num(b.id));
-  for (const row of ordered) {
-    if (remainingToAllocate <= 0) break;
-    const currentRemaining = roundMoney(num(row.remaining_amount));
-    if (currentRemaining <= 0) continue;
-    const part = roundMoney(Math.min(currentRemaining, remainingToAllocate));
-    if (part <= 0) continue;
-    const ins = await runAsync(`INSERT INTO purchase_payments (purchase_id,supplier_id,amount,payment_date,note,created_by) VALUES (?,?,?,?,?,?)`, [num(row.id), num(row.supplier_id), part, String(paymentDate || today()).trim() || today(), String(note || '').trim(), String(createdBy || '').trim() || 'system']);
-    await syncPurchasePaymentAdminCash(ins.lastID, createdBy || 'system');
-    paymentIds.push(num(ins.lastID));
-    remainingToAllocate = roundMoney(remainingToAllocate - part);
-  }
-  if (!paymentIds.length) throw new Error('لا يوجد رصيد مستحق على هذه الفاتورة');
-  for (const row of ordered) await refreshPurchaseRemaining(row.id);
-  return { paymentIds, allocated: roundMoney(num(amount) - remainingToAllocate), group: await getPurchaseGroupPayload(groupKey) };
+  if (!rows.length) throw Object.assign(new Error('الفاتورة غير موجودة'), { statusCode:404 });
+  const value = roundMoney(num(amount));
+  if (value <= 0 || moneyTooLarge(value)) throw Object.assign(new Error('المبلغ غير صحيح'), { statusCode:400 });
+  const payments = await writePurchasePaymentsWithinBalance(rows.map(r => r.id), {
+    amount: value, paymentDate: String(paymentDate || today()).trim() || today(), note, createdBy
+  });
+  if (!payments.length) throw Object.assign(new Error('الدفعة أكبر من المبلغ المتبقي على الفاتورة. حدّث الصفحة وراجع الرصيد.'), { statusCode:409 });
+  for (const payment of payments) await syncPurchasePaymentAdminCash(payment.id, createdBy || 'system');
+  for (const row of rows) await refreshPurchaseRemaining(row.id);
+  return { paymentIds: payments.map(p => p.id), allocated: value, group: await getPurchaseGroupPayload(groupKey) };
 }
 async function deletePurchaseStockHistoryLogs(purchase) {
   const purchaseId = num(purchase?.id);
@@ -18656,7 +18666,7 @@ app.post('/add-purchase-group-payment/:groupKey', authRequired, requirePerm('per
     });
     await recordAudit({ req, action: 'add-purchase-group-payment', entity_type: 'purchase', entity_id: 0, details: `تسجيل دفعة على فاتورة شراء مجمعة بقيمة ${amount.toFixed(2)} ج` });
     res.json({ success: true, ...result });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { res.status(num(e?.statusCode, 500)).json({ error: e.message }); }
 });
 app.post('/add-purchase-payment/:id', authRequired, requirePerm('perm_manage_purchase_payments'), async (req, res) => {
   try {
@@ -18667,12 +18677,16 @@ app.post('/add-purchase-payment/:id', authRequired, requirePerm('perm_manage_pur
     if (amount <= 0) return res.status(400).json({ error: 'المبلغ غير صحيح' });
     if (moneyTooLarge(amount)) return res.status(400).json({ error: 'المبلغ أكبر من الحد المسموح' });
     const undoPayload = await buildUndoPayloadFromDefs(purchaseSnapshotDefs([purchaseId]));
-    const payment = await runAsync(`INSERT INTO purchase_payments (purchase_id,supplier_id,amount,payment_date,note,created_by) VALUES (?,?,?,?,?,?)`, [purchaseId, num(purchase.supplier_id), amount, String(req.body?.payment_date || today()).trim() || today(), String(req.body?.note || '').trim(), req.user.full_name || req.user.username]);
-    await syncPurchasePaymentAdminCash(payment.lastID, req.user.full_name || req.user.username);
+    const createdBy = req.user.full_name || req.user.username;
+    const [payment] = await writePurchasePaymentsWithinBalance([purchaseId], {
+      amount, paymentDate: String(req.body?.payment_date || today()).trim() || today(), note: String(req.body?.note || '').trim(), createdBy
+    });
+    if (!payment) return res.status(409).json({ error: 'الدفعة أكبر من المبلغ المتبقي على الفاتورة. حدّث الصفحة وراجع الرصيد.' });
+    await syncPurchasePaymentAdminCash(payment.id, createdBy);
     const refreshed = await refreshPurchaseRemaining(purchaseId);
     await recordAudit({ req, action: 'add-purchase-payment', entity_type: 'purchase', entity_id: purchaseId, details: `تسجيل دفعة مشتريات بقيمة ${amount.toFixed(2)} ج`, can_undo: 1, undo_type: 'add-purchase-payment', undo_payload: undoPayload, touch_refs: purchaseTouchRefs([purchaseId]) });
     res.json({ success: true, purchase: refreshed });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { res.status(num(e?.statusCode, 500)).json({ error: e.message }); }
 });
 app.delete('/purchase-payment/:id', authRequired, requirePerm('perm_manage_purchase_payments'), async (req, res) => {
   try {
