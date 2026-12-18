@@ -508,6 +508,11 @@ async function seedDefaultAppSettings() {
     ['workshop_payout_cycle', getCachedSetting('workshop_payout_cycle', 'أسبوعي'), 'دورة قبض الصنايعية', 'الورشة'],
     ['traders_isolated_accounting', getCachedSetting('traders_isolated_accounting', '1'), 'حسابات التجار مستقلة عن حسابات المصنع', 'التجار'],
     ['trader_default_credit_limit', getCachedSetting('trader_default_credit_limit', '0'), 'حد الائتمان الافتراضي للتاجر الجديد', 'التجار'],
+    ['trader_min_qty', getCachedSetting('trader_min_qty', '100'), 'أقل كمية للطلب من بوابة التاجر', 'التجار'],
+    ['trader_max_colors', getCachedSetting('trader_max_colors', '6'), 'أقصى عدد ألوان في طلب التاجر', 'التجار'],
+    ['trader_grammages', getCachedSetting('trader_grammages', '100,120'), 'الجرامات المتاحة لطلب التاجر (مفصولة بفاصلة)', 'التجار'],
+    ['trader_print_types', getCachedSetting('trader_print_types', 'أوفست,سلك سكرين,سادة'), 'أنواع الطباعة المتاحة لطلب التاجر (مفصولة بفاصلة)', 'التجار'],
+    ['trader_default_margin_pct', getCachedSetting('trader_default_margin_pct', '25'), 'نسبة ربح التاجر الافتراضية %', 'التجار'],
     ['partner_share_mode_default', getCachedSetting('partner_share_mode_default', 'auto'), 'طريقة حساب نسبة الشريك الجديد (auto من رأس المال أو manual)', 'الشركاء'],
     ['partner_share_basis', getCachedSetting('partner_share_basis', 'after_expenses'), 'أساس نصيب الشريك: after_expenses (بعد المصاريف العمومية) أو before_expenses (قبلها)', 'الشركاء'],
     ['auto_backup_enabled', getCachedSetting('auto_backup_enabled', '1'), 'تفعيل نسخة احتياطية تلقائية يوميًا', 'النسخ الاحتياطي'],
@@ -10531,11 +10536,23 @@ app.get('/trader/bags', authRequired, async (req, res) => {
    حساب لكل تاجر (يوزر/باسورد)، يشوف أوردراته ودفعاته ورصيده ومديونيته،
    وحاسبة «احسب أوردر» بترجّع السعر النهائي بس بعد هامش التاجر.
    الطلب بيوصل للمصنع بحالة «بانتظار الموافقة» لحد ما محمد يوافق أو يعدّل السعر. */
-const TRADER_PORTAL_PRINT_TYPES = ['أوفست', 'سلك سكرين', 'سادة'];
-const TRADER_PORTAL_GRAMMAGES = [100, 120];
-const TRADER_PORTAL_MIN_QTY = 100;
-const TRADER_DEFAULT_MARGIN_PCT = 25;
-const TRADER_PORTAL_MAX_COLORS = 6;
+/* إعدادات بوابة التاجر بقت في قاعدة البيانات. الأرقام اللي تحت دي بتتزرع
+   أول تشغيل بس وبعد كده التعديل من صفحة الإعدادات. */
+const TRADER_PORTAL_DEFAULTS = { print_types: ['أوفست', 'سلك سكرين', 'سادة'], grammages: [100, 120], min_qty: 100, margin_pct: 25, max_colors: 6 };
+const traderNumberList = (value, fallback) => {
+  const list = String(value || '').split(',').map(v => Number(String(v).trim())).filter(v => Number.isFinite(v) && v > 0);
+  return list.length ? list : fallback;
+};
+const traderConfig = () => ({
+  printTypes: (() => {
+    const list = String(getCachedSetting('trader_print_types', '') || '').split(',').map(v => v.trim()).filter(Boolean);
+    return list.length ? list : TRADER_PORTAL_DEFAULTS.print_types;
+  })(),
+  grammages: traderNumberList(getCachedSetting('trader_grammages', ''), TRADER_PORTAL_DEFAULTS.grammages),
+  minQty: Number(getCachedSetting('trader_min_qty', TRADER_PORTAL_DEFAULTS.min_qty)) || TRADER_PORTAL_DEFAULTS.min_qty,
+  marginPct: Number(getCachedSetting('trader_default_margin_pct', TRADER_PORTAL_DEFAULTS.margin_pct)) || 0,
+  maxColors: Number(getCachedSetting('trader_max_colors', TRADER_PORTAL_DEFAULTS.max_colors)) || TRADER_PORTAL_DEFAULTS.max_colors,
+});
 const TRADER_REQUEST_WAITING = 'بانتظار الموافقة';
 const TRADER_REQUEST_APPROVED = 'تمت الموافقة';
 const TRADER_REQUEST_REJECTED = 'مرفوض';
@@ -10605,15 +10622,16 @@ function traderPortalInput(body = {}) {
   if (g < 0) throw new Error('الجنب ما ينفعش يكون أقل من صفر');
   if (l > 120 || w > 120 || g > 60) throw new Error('المقاسات دي أكبر من مقاسات الشغل العادي، كلّم المصنع');
   if (!(qty > 0)) throw new Error('الكمية لازم تكون أكبر من صفر');
-  if (qty < TRADER_PORTAL_MIN_QTY) throw new Error(`أقل كمية للطلب ${TRADER_PORTAL_MIN_QTY} قطعة`);
-  if (!TRADER_PORTAL_PRINT_TYPES.includes(printType)) throw new Error('اختار نوع الطباعة');
+  const traderCfg = traderConfig();
+  if (qty < traderCfg.minQty) throw new Error(`أقل كمية للطلب ${traderCfg.minQty} قطعة`);
+  if (!traderCfg.printTypes.includes(printType)) throw new Error('اختار نوع الطباعة');
   if (!TRADER_BAG_COLORS.some(c => c.key === bagColor)) throw new Error('اختار لون الكرافت (بني أو أبيض)');
   if (!handleColor) throw new Error('اختار لون اليد');
-  if (!TRADER_PORTAL_GRAMMAGES.includes(grammage)) throw new Error('الجرام ١٠٠ أو ١٢٠ بس');
+  if (!traderCfg.grammages.includes(grammage)) throw new Error('اختار الجرام من المتاح');
   let colors = 0;
   if (printType === 'أوفست') {
     colors = colorsRaw;
-    if (!(colors >= 1 && colors <= TRADER_PORTAL_MAX_COLORS)) throw new Error(`عدد الألوان من ١ لـ ${TRADER_PORTAL_MAX_COLORS}`);
+    if (!(colors >= 1 && colors <= traderCfg.maxColors)) throw new Error(`عدد الألوان من ١ لـ ${traderCfg.maxColors}`);
   } else if (printType === 'سلك سكرين') {
     colors = Math.max(1, Math.min(2, colorsRaw || 1));
   }
@@ -10737,10 +10755,10 @@ app.get('/trader/options', authRequired, async (req, res) => {
       trader: traderPublicRow(row),
       bag_colors: TRADER_BAG_COLORS,
       handle_colors: handleColors,
-      grammages: TRADER_PORTAL_GRAMMAGES,
-      print_types: TRADER_PORTAL_PRINT_TYPES,
-      max_colors: TRADER_PORTAL_MAX_COLORS,
-      min_qty: TRADER_PORTAL_MIN_QTY
+      grammages: traderConfig().grammages,
+      print_types: traderConfig().printTypes,
+      max_colors: traderConfig().maxColors,
+      min_qty: traderConfig().minQty
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
