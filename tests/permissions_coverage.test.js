@@ -26,6 +26,7 @@ const SELF_SERVICE = new Set([
   'GET /trader/summary', 'GET /trader/orders', 'GET /trader/payments', 'GET /trader/payment-file/:id',
   'POST /trader/quote', 'POST /trader/order-request', 'GET /trader/design/:id',
   'POST /set-theme', 'POST /logout', 'POST /session-refresh', 'GET /session-refresh',
+  'POST /change-my-password', // الجلسة الحالية فقط، ويتأكد من كلمة السر الحالية.
   'GET /current-user', 'GET /auth/me', 'GET /session-settings', 'POST /session-ping',
   'POST /session-location', 'GET /permissions-catalog',
   // قوائم مشتركة بتغذي الفورمات والقوائم المنسدلة؛ كل مستخدم بيشوفها بعد ما

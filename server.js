@@ -1927,10 +1927,10 @@ function bostaPositiveInt(value, fallback = 1) {
 function isPasswordHashed(value='') {
   return String(value || '').startsWith(PASSWORD_HASH_PREFIX);
 }
-function hashPassword(password='') {
+function hashPassword(password='', { forcePlain = false } = {}) {
   const plain = String(password || '');
   if (!plain) return '';
-  if (isPasswordHashed(plain)) return plain;
+  if (!forcePlain && isPasswordHashed(plain)) return plain;
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(plain, salt, 64).toString('hex');
   return `${PASSWORD_HASH_PREFIX}${salt}$${hash}`;
@@ -4104,7 +4104,7 @@ function safeDownloadFilename(name='') {
 }
 /* عزل حساب التاجر (v10.16): الدور 'trader' بيشوف صفحته ومسارات /trader بس.
    أي مسار تاني بيترفض من السيرفر نفسه، مش من الواجهة. */
-const TRADER_ALLOWED_PATHS = new Set(['/auth/me', '/current-user', '/logout', '/set-theme', '/session-refresh', '/health',
+const TRADER_ALLOWED_PATHS = new Set(['/auth/me', '/current-user', '/logout', '/set-theme', '/session-refresh', '/health', '/change-my-password',
   '/trader/me', '/trader/bags', '/trader/price', '/trader/options', '/trader/summary', '/trader/orders', '/trader/payments',
   '/trader/quote', '/trader/order-request', '/trader.html']);
 app.use((req, res, next) => {
@@ -11136,6 +11136,43 @@ app.get('/auth/me', authRequired, async (req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// المحاولات بتتعدّ للحساب المسجل، مش للتاب أو عنوان الشبكة.
+const ownPasswordFailures = new Map();
+const OWN_PASSWORD_WINDOW_MS = 15 * 60 * 1000;
+const OWN_PASSWORD_FAILURE_LIMIT = 5;
+app.post('/change-my-password', authRequired, async (req, res) => {
+  try {
+    const { current_password: current, new_password: next } = req.body || {};
+    if (typeof current !== 'string' || !current || current.length > 1024)
+      return res.status(400).json({ error: 'اكتب كلمة السر الحالية' });
+    if (typeof next !== 'string' || !next.trim() || next.length > 1024 || [...next].length < 8)
+      return res.status(400).json({ error: 'كلمة السر الجديدة لازم تكون ٨ حروف على الأقل' });
+    const id = Number(req.user.id);
+    const now = Date.now();
+    for (const [key, row] of ownPasswordFailures) if (row.until <= now) ownPasswordFailures.delete(key);
+    const blocked = row => res.set('Retry-After', String(Math.max(1,Math.ceil((row.until-now)/1000))))
+      .status(429).json({ error: 'محاولات كتير. استنى شوية وحاول تاني.' });
+    const row = await getAsync(`SELECT password FROM users WHERE id=? AND is_active=1`, [id]);
+    if (!row) return res.status(401).json({ error: 'سجّل الدخول مرة تانية' });
+    const failures = ownPasswordFailures.get(id) || { count:0, until:now + OWN_PASSWORD_WINDOW_MS };
+    if (failures.count >= OWN_PASSWORD_FAILURE_LIMIT) return blocked(failures);
+    if (!verifyPassword(current, row.password)) {
+      failures.count++;
+      ownPasswordFailures.set(id, failures);
+      if (failures.count >= OWN_PASSWORD_FAILURE_LIMIT) return blocked(failures);
+      return res.status(400).json({ error: 'كلمة السر الحالية مش صحيحة' });
+    }
+    if (current === next) return res.status(400).json({ error: 'اختار كلمة سر جديدة مختلفة' });
+    const result = await runAsync(`UPDATE users SET password=? WHERE id=? AND is_active=1 AND password=?`, [hashPassword(next, { forcePlain:true }), id, row.password]);
+    if (!result.changes) return res.status(409).json({ error: 'كلمة السر اتغيّرت بالفعل. راجع كلمة السر الحالية وحاول تاني.' });
+    ownPasswordFailures.delete(id);
+    await recordAudit({ req, action:'change-my-password', entity_type:'user', entity_id:id, details:'تغيير كلمة سر الحساب الحالي' });
+    res.json({ success:true });
+  } catch (error) {
+    console.error('change-my-password failed:', error?.code || 'unexpected');
+    res.status(500).json({ error: 'تعذر تغيير كلمة السر' });
+  }
+});
 app.get('/session-settings', authRequired, async (req, res) => {
   try {
     res.json({
