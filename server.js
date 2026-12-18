@@ -12436,7 +12436,7 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
         // أي أوردر. الفحص هنا للتسجيل بس: سعر المستخدم ما بيتغيّرش.
         expected = ORDER_PRICING.customPricing({
           costParts: item.calc_cost_parts,
-          marginPct: num(item.profit_margin ?? b.profit_margin, 35) || 35,
+          marginPct: num(item.profit_margin ?? b.profit_margin, getCachedNumberSetting('default_profit_margin', 0, 0)),
           qty: num(item.qty)
         }).totalPrice;
         source = 'calculator';
