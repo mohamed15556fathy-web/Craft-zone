@@ -1005,6 +1005,7 @@ async function fetchOrderFileBlob(fileId, mode='download'){
   return blob.type==='application/pdf' ? blob : new Blob([blob], { type:'application/pdf' });
 }
 async function downloadOrderFile(fileId, fileName){
+  if(!window.czPerm('perm_export_design')) return alert('مش مسموح لك تحمّل ملفات التصميم');
   try{
     const pdfBlob = await fetchOrderFileBlob(fileId, 'download');
     const url = URL.createObjectURL(pdfBlob);
