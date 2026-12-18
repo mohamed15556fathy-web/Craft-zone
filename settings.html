@@ -475,7 +475,18 @@ function editItem(id){
   $('itemId').value=r.id;$('itemType').value=r.catalog_type;$('itemName').value=r.name||'';$('itemCode').value=r.code||'';$('itemSort').value=r.sort_order||0;$('itemActive').value=Number(r.is_active||0)?'1':'0';$('itemExtra').value=r.extra_json||'';
   $('editTitle').textContent='تعديل عنصر — '+labelType(r.catalog_type);$('editSub').textContent='رقم العنصر #'+r.id;$('editBox').classList.remove('hidden');window.scrollTo({top:$('editBox').offsetTop-10,behavior:'smooth'});
 }
-async function saveSetting(key){const el=$('setting_'+key);if(!el)return;await authFetch('/system-setting',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({setting_key:key,setting_value:el.value})});await loadAll();alert('تم حفظ الإعداد');}
+async function saveSetting(key){
+  const el=$('setting_'+key);if(!el)return;
+  const label=settingByKey(key).label||key;
+  try{
+    const res=await authFetch('/system-setting',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({setting_key:key,setting_value:el.value})});
+    if(!res||res.success===false) throw new Error((res&&res.error)||'السيرفر رفض الحفظ');
+    await loadAll();
+    alert('تم حفظ الإعداد: '+label+' = '+el.value);
+  }catch(e){
+    alert('ماحصلش حفظ لـ «'+label+'»: '+(e.message||'خطأ غير معروف')+'\nالقيمة القديمة فضلت زي ما هي.');
+  }
+}
 async function saveItem(){
   const type=$('itemType').value.trim();
   if(!type)return alert('اختار نوع القائمة');
