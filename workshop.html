@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
-<head><link rel="stylesheet" href="sys.css?v=10.16-wa"><script src="shell.js?v=10.16-wa"></script><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
+<head><link rel="stylesheet" href="sys.css?v=10.16-wa"><script src="shell.js?v=10.17-wb"></script><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
 <meta charset="UTF-8">
 <title>الورشة</title>
 <style>
@@ -64,9 +64,9 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
 </style>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=10.0">
-<script src="mobile.js?v=10.16-wa"></script>
-<link rel="stylesheet" href="assets/workshop-theme.css?v=2">
-<script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"><script defer src="/assets/live-data.js?v=2"></script></head>
+<script src="mobile.js?v=10.17-wb"></script>
+<link rel="stylesheet" href="assets/workshop-theme.css?v=3">
+<script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"><script defer src="/assets/live-data.js?v=3"></script></head>
 <body class="workshop-page"><div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="header">
   <div>
@@ -74,6 +74,8 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
     <div class="muted">الصنايعية باليومية وبالساعة، السلف، القبض الأسبوعي، ومتابعة إنتاج الورشة ومصروفاتها.</div>
   </div>
   <div class="toolbar">
+    <a class="btn" href="workshop_output.html">الإنتاج اليومي</a>
+    <a class="btn hidden" id="openWorkshopBooks" href="workshop_accounts.html">حسابات الورشة</a>
     <a class="btn" href="index.html">🏠 الرئيسية</a>
     <button onclick="loadAll()">🔄 تحديث</button>
   </div>
@@ -86,7 +88,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
   <button type="button" class="wk-tab" data-tab="money" onclick="showTab('money')">💵 الخصومات والسلف</button>
   <button type="button" class="wk-tab" data-tab="statement" onclick="showTab('statement')">📄 كشف الأسبوع</button>
   <button type="button" class="wk-tab" data-tab="costs" onclick="showTab('costs')">🧰 المصروفات</button>
-  <button type="button" class="wk-tab" data-tab="production" onclick="showTab('production')">🧾 الإنتاج</button>
+  <button type="button" class="wk-tab" data-tab="production" onclick="showTab('production')">🧾 سجل إنتاج سابق</button>
   <button type="button" class="wk-tab" data-tab="cash" onclick="showTab('cash')">🏦 خزنة الورشة</button>
 </nav>
 <div class="panel" id="secRange">
@@ -202,24 +204,26 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
     <div class="section-actions"><span class="badge" id="pieceBadge">0</span></div>
   </div>
   <div class="section-body">
-    <div class="note-box">المقاولة = شغلانة بسعر متفق عليه (مثال: 1000 شنطة × 2 جنيه للشنطة). تركيب اليد بيتحاسب على كل 1000 يد. الاتنين بيتسجلوا جنب الساعات في نفس الأسبوع، وكلهم بيدخلوا كشف الحساب.</div>
+    <div class="note-box">في المقاولة اكتب الكمية والمبلغ الكلي اللي اتفقت عليه. المقاس اختياري ومش مربوط بقايمة. تركيب اليد لسه بيتحاسب بسعر الألف يد.</div>
     <div id="pieceForm">
-      <div class="form-grid">
+      <div class="form-grid"><input type="hidden" id="pcId">
         <div><label>النوع *</label><select id="pcKind" onchange="onPieceKindChange()">
-          <option value="piece">مقاولة (شنط)</option>
+          <option value="piece">مقاولة بمبلغ حر</option>
           <option value="handle">تركيب يد</option>
         </select></div>
         <div><label>الصنايعي *</label><select id="pcWorker" onchange="onPieceKindChange()"></select></div>
         <div><label>التاريخ</label><input type="date" id="pcDate"></div>
         <div><label id="pcQtyLabel">عدد الشنط *</label><input id="pcQty" type="number" min="0" step="1" oninput="calcPiece()"></div>
-        <div><label id="pcRateLabel">سعر الشنطة (جنيه) *</label><input id="pcRate" type="number" min="0" step="0.01" oninput="calcPiece()"></div>
+        <div id="pcRateBox" class="hidden"><label>سعر الألف يد (جنيه) *</label><input id="pcRate" type="number" min="0" step="0.01" oninput="calcPiece()"></div>
+        <div id="pcAmountBox"><label>مبلغ المقاولة (جنيه) *</label><input id="pcAmount" type="number" min="0.01" step="0.01" oninput="calcPiece()"></div>
+        <div id="pcSizeBox"><label>المقاس (اختياري)</label><input id="pcSize" maxlength="180" placeholder="اكتب أي مقاس أو سيبه فاضي"></div>
         <div><label>القيمة</label><input id="pcTotal" readonly></div>
         <div style="grid-column:1/-1"><label>ملاحظة / اسم الشغلانة</label><input id="pcNote" placeholder="مثال: شنط كرافت 25 لمحل النور"></div>
-        <div><label> </label><button class="filled" onclick="savePiece()">💾 سجّل</button></div>
+        <div><label> </label><button id="pcSave" class="filled" onclick="savePiece()">سجّل</button> <button class="hidden" id="pcCancel" onclick="resetPieceEdit()">إلغاء التعديل</button></div>
       </div>
     </div>
     <h3 class="mini-title">شغل المقاولة واليد في الفترة</h3>
-    <div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>الصنايعي</th><th>النوع</th><th>الكمية</th><th>السعر</th><th>القيمة</th><th>ملاحظة</th><th>تحكم</th></tr></thead><tbody id="pieceBody"></tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>الصنايعي</th><th>النوع</th><th>الكمية</th><th>السعر</th><th>القيمة</th><th>المقاس / الملاحظة</th><th>تحكم</th></tr></thead><tbody id="pieceBody"></tbody></table></div>
   </div>
 </div>
 
@@ -327,6 +331,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
     <div class="section-actions"><span class="badge" id="prodBadge">0</span><button class="tab" onclick="toggleSec('secProd')">طي / فتح</button></div>
   </div>
   <div class="section-body">
+    <div class="note-box">الإنتاج الجديد اللي بيدخل تقرير الأسبوع سجّله من <a href="workshop_output.html">صفحة الإنتاج اليومي</a>. القسم ده للسجل السابق.</div>
     <div id="prodForms" class="hidden">
       <div class="note-box">سجّل هنا كل شغلانة الورشة استلمتها: <b>اسم الشغلانة</b>، <b>عدد الشنط</b>، وقيمتها والمكسب فيها. لو الشغلانة ليها أوردر في صفحة الأوردرات اختار رقمه من القائمة — ده <b>مرجع للتوثيق بس</b>، مش هيغيّر أي حاجة في الأوردر ولا في حسابات المصنع. علّم «اتحصلت الفلوس» لو الفلوس دخلت خزنة الورشة فعلاً.</div>
       <div class="form-grid">
@@ -666,10 +671,10 @@ function renderTables(){
   if($('pieceBody')) $('pieceBody').innerHTML=rowsHtml(pieceRows,a=>`<tr>
     <td>${dmy(a.work_date)}</td><td>${esc(a.worker_name)}</td>
     <td>${a.entry_kind==='handle'?'<span class="pill handle">تركيب يد</span>':'<span class="pill piece">مقاولة</span>'}</td>
-    <td><b>${money(a.piece_qty)}</b> ${a.entry_kind==='handle'?'يد':'شنطة'}</td>
-    <td>${money(a.piece_rate)}${a.entry_kind==='handle'?' / 1000':' / شنطة'}</td>
-    <td><b>${money(a.amount)}</b></td><td>${esc(a.note||'')}</td>
-    <td>${D.can.manage?`<button class="danger" onclick="delRow('/delete-workshop-attendance/${a.id}')">حذف</button>`:''}</td></tr>`,'مفيش مقاولة أو تركيب يد في الفترة دي',8);
+    <td><b>${money(a.piece_qty)}</b> ${a.entry_kind==='handle'?'يد':'قطعة'}</td>
+    <td>${!D.can.wages?'—':a.fixed_amount!=null?'مبلغ حر':money(a.piece_rate)+(a.entry_kind==='handle'?' / 1000':' / قطعة')}</td>
+    <td><b>${D.can.wages?money(a.amount):'—'}</b></td><td>${esc([a.size_note,a.note].filter(Boolean).join(' · '))}</td>
+    <td>${D.can.manage?`<button onclick="editPiece(${a.id})">تعديل</button> <button class="danger" onclick="delRow('/delete-workshop-attendance/${a.id}')">حذف</button>`:''}</td></tr>`,'مفيش مقاولة أو تركيب يد في الفترة دي',8);
   if($('pieceBadge')) $('pieceBadge').textContent=pieceRows.length+' حركة';
 
   if($('dedBody')) $('dedBody').innerHTML=rowsHtml(D.deductions||[],d=>`<tr>
@@ -902,7 +907,7 @@ function showTab(name){
   document.querySelectorAll('.panel[data-tab]').forEach(el=>el.classList.toggle('on',el.dataset.tab===name));
   document.querySelectorAll('.wk-tab').forEach(el=>el.classList.toggle('active',el.dataset.tab===name));
   try{ localStorage.setItem('wk_tab',name); }catch(e){}
-  if(name==='statement'&&$('sWorker').value) loadStatement();
+  if(name==='statement'&&D.can.wages&&$('sWorker').value) loadStatement();
   if(name==='money'&&D.can.approve&&$('pWorker').value) loadPayoutSuggestion();
   if(name==='production'&&D.can.manage) loadOrders();
 }
@@ -910,33 +915,44 @@ function showTab(name){
 /* ===================== المقاولة وتركيب اليد ===================== */
 function onPieceKindChange(){
   const kind=$('pcKind').value==='handle'?'handle':'piece';
-  $('pcQtyLabel').textContent=kind==='handle'?'عدد اليد *':'عدد الشنط *';
-  $('pcRateLabel').textContent=kind==='handle'?'سعر الألف يد (جنيه) *':'سعر الشنطة (جنيه) *';
+  $('pcQtyLabel').textContent=kind==='handle'?'عدد اليد *':'الكمية *';
+  $('pcRateBox').classList.toggle('hidden',kind!=='handle');
+  $('pcAmountBox').classList.toggle('hidden',kind!=='piece');
+  $('pcSizeBox').classList.toggle('hidden',kind!=='piece');
   const sel=$('pcWorker'); const cur=sel.value;
   const workers=(D.workers||[]).filter(w=>Number(w.is_active??1)===1);
   const preferred=workers.filter(w=>kind==='handle'?w.worker_kind==='handle_mounter':w.worker_kind!=='handle_mounter');
   sel.innerHTML=(preferred.length?preferred:workers).map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
   if(cur&&[...sel.options].some(o=>o.value===cur)) sel.value=cur;
   const w=(D.workers||[]).find(x=>String(x.id)===String(sel.value))||{};
-  if(kind==='handle'&&Number(w.handle_rate)>0) $('pcRate').value=w.handle_rate;
+  if(kind==='handle'&&!$('pcId').value&&Number(w.handle_rate)>0) $('pcRate').value=w.handle_rate;
   calcPiece();
 }
 function calcPiece(){
   const kind=$('pcKind').value==='handle'?'handle':'piece';
   const q=Number($('pcQty').value)||0, r=Number($('pcRate').value)||0;
-  const total=kind==='handle'?Math.round((q/1000)*r*100)/100:Math.round(q*r*100)/100;
+  const total=kind==='handle'?Math.round((q/1000)*r*100)/100:Number($('pcAmount').value)||0;
   $('pcTotal').value=total||'';
+}
+function resetPieceEdit(){for(const id of ['pcId','pcQty','pcAmount','pcSize','pcNote','pcTotal'])$(id).value='';$('pcSave').textContent='سجّل';$('pcCancel').classList.add('hidden');}
+function editPiece(id){
+  const x=(D.attendance||[]).find(r=>r.id===id&&['piece','handle'].includes(r.entry_kind));if(!x)return;
+  $('pcId').value=x.id;$('pcKind').value=x.entry_kind;onPieceKindChange();$('pcWorker').value=x.worker_id;
+  $('pcDate').value=x.work_date;$('pcQty').value=x.piece_qty;$('pcRate').value=x.piece_rate;
+  $('pcAmount').value=x.fixed_amount??x.amount;$('pcSize').value=x.size_note||'';$('pcNote').value=x.note||'';
+  $('pcSave').textContent='حفظ التعديل';$('pcCancel').classList.remove('hidden');calcPiece();$('pieceForm').scrollIntoView({block:'start'});
 }
 async function savePiece(){
   const kind=$('pcKind').value==='handle'?'handle':'piece';
-  const q=Number($('pcQty').value)||0, r=Number($('pcRate').value)||0;
-  if(!(q>0)) return alert(kind==='handle'?'اكتب عدد اليد':'اكتب عدد الشنط');
-  if(!(r>0)) return alert(kind==='handle'?'اكتب سعر الألف يد':'اكتب سعر الشنطة');
+  const q=Number($('pcQty').value)||0, r=Number($('pcRate').value)||0, amount=Number($('pcAmount').value)||0;
+  if(!Number.isInteger(q)||q<=0) return alert('اكتب كمية صحيحة');
+  if(kind==='handle'&&!(r>0)) return alert('اكتب سعر الألف يد');
+  if(kind==='piece'&&!(amount>0)) return alert('اكتب مبلغ المقاولة');
   try{
-    await jpost('/save-workshop-work-entry',{worker_id:Number($('pcWorker').value),entry_kind:kind,
-      work_date:$('pcDate').value||today(),piece_qty:q,piece_rate:r,note:$('pcNote').value});
-    $('pcQty').value='';$('pcNote').value='';$('pcTotal').value='';
-    await loadAll();
+    await jpost('/save-workshop-work-entry',{id:Number($('pcId').value)||0,worker_id:Number($('pcWorker').value),entry_kind:kind,
+      work_date:$('pcDate').value||today(),piece_qty:q,piece_rate:kind==='handle'?r:undefined,
+      fixed_amount:kind==='piece'?amount:undefined,size_note:kind==='piece'?$('pcSize').value:undefined,note:$('pcNote').value});
+    resetPieceEdit(); await loadAll();
   }catch(e){ alert(e.message); }
 }
 
@@ -1008,6 +1024,8 @@ async function loadAll(initialData){
     if (window.czLiveCanRender && !window.czLiveCanRender()) return;
     D=next;
     const can=D.can||{};
+    const statementTab=document.querySelector('#wkTabs button[data-tab=statement]');if(statementTab)statementTab.classList.toggle('hidden',!can.wages);
+    if(!can.wages&&document.querySelector('#wkTabs button[data-tab=statement].active'))showTab('overview');
     $('workerForm').classList.toggle('hidden',!can.manage);
     $('costForms').classList.toggle('hidden',!can.manage);
     $('attForm').classList.toggle('hidden',!can.manage);
@@ -1018,9 +1036,10 @@ async function loadAll(initialData){
     if($('payPayoutBox')) $('payPayoutBox').classList.toggle('hidden',!can.approve);
     $('cashForm').classList.toggle('hidden',!can.capital);
     $('secPnl').classList.toggle('hidden',!can.totals);
+    $('openWorkshopBooks').classList.toggle('hidden',!can.totals);
     renderCostTypes(); renderStats(); renderPnl(); renderWorkers(); renderTables(); renderAttendanceSheet();
     if($('pcKind')) onPieceKindChange();
-    if($('sWorker').value) loadStatement();
+    if(can.wages&&$('sWorker').value) loadStatement();
   }catch(e){ alert('تعذر تحميل بيانات الورشة: '+e.message); }
 }
 

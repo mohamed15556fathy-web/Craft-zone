@@ -1,7 +1,7 @@
 {
   "name": "bag-orders-system",
   "version": "10.14.2",
-  "description": "Order and inventory system with server-side order pricing, per-item allocation of order totals, one combined factory cash figure that includes the workshop ledger, opening capital in cash summary, partner profit comparison after general expenses, a full data-integrity health page with per-check counts and deep links, two-way store sync, unified CZ order codes, branded login, quick link to the sales-site settings, and a configurable mobile app download link.",
+  "description": "Order and inventory system with server-side order pricing, per-item allocation of order totals, separate factory and workshop cash ledgers, opening capital in cash summary, partner profit comparison after general expenses, a full data-integrity health page with per-check counts and deep links, two-way store sync, unified CZ order codes, branded login, quick link to the sales-site settings, and a configurable mobile app download link.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

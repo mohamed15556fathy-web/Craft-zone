@@ -1,5 +1,6 @@
 'use strict';
 const { ensureWorkshopActivity, workshopWrite, stripMeta } = require('./lib/workshop_activity');
+const { ensureBooksSchema, makeBooksQueries } = require('./lib/workshop_books');
 const { makeActivityQueries } = require('./lib/workshop_activity_queries');
 /* ============================================================================
    Craft Zone — وحدة الورشة (v10.0)
@@ -34,7 +35,8 @@ const { makeActivityQueries } = require('./lib/workshop_activity_queries');
    ========================================================================== */
 
 const WORKSHOP_CASH_KINDS = {
-  capital_in:    { sign: +1, label: 'إضافة رأس مال' },
+  capital_in:    { sign: +1, label: 'إضافة تمويل للورشة' },
+  income_in:     { sign: +1, label: 'تحصيل شغل الورشة' },
   capital_out:   { sign: -1, label: 'سحب من رأس المال' },
   advance:       { sign: -1, label: 'سلفة صنايعي' },
   payout:        { sign: -1, label: 'قبض صنايعي' },
@@ -61,7 +63,7 @@ function register(ctx) {
     app, runAsync, getAsync, allAsync, addColumnIfMissing,
     authRequired, requirePerm, requireAnyPerm,
     num, roundMoney, recordAudit, hasPerm, getCachedSetting,
-    attachDisplayNoForRows,
+    attachDisplayNoForRows, summarizeStoredGroupFinancials, getOrderIdsForDisplayNo,
   } = ctx;
 
   const tracked = (req, sql, params) => workshopWrite(runAsync, req, sql, params);
@@ -283,6 +285,9 @@ function register(ctx) {
     await migrateLegacyCosts();
     await migrateLegacyDeductions();
     await seedRealRoster();
+    await addColumnIfMissing('workshop_attendance','fixed_amount','REAL');
+    await addColumnIfMissing('workshop_attendance','size_note',"TEXT DEFAULT ''");
+    await ensureBooksSchema(runAsync);
     await ensureWorkshopActivity({ runAsync, addColumnIfMissing, runOnce });
   }
 
@@ -476,9 +481,20 @@ function register(ctx) {
   const canPay = canApprove;
   const canCapital = requireAnyPerm('perm_manage_workshop_capital', 'perm_manage_workshop');
   const canHistory = requireAnyPerm('perm_view_workshop_totals', 'perm_manage_workshop');
+  const canWages = requireAnyPerm('perm_view_workshop_totals','perm_manage_workshop','perm_workshop_approve','perm_manage_workshop_payouts');
+  const seesWages = u=>['perm_view_workshop_totals','perm_manage_workshop','perm_workshop_approve','perm_manage_workshop_payouts'].some(p=>hasPerm(u,p));
   const history=makeActivityQueries({ getAsync,allAsync });
   app.get('/workshop-activity', authRequired, canHistory, history.list);
   app.get('/workshop-activity/export', authRequired, canHistory, history.exportCsv);
+  const books=makeBooksQueries({runAsync,getAsync,allAsync,hasPerm,getCachedSetting,attachDisplayNoForRows,summarizeStoredGroupFinancials,getOrderIdsForDisplayNo});
+  app.get('/workshop-books', authRequired, canHistory, books.accounts);
+  app.get('/workshop-daily-output', authRequired, canView, books.output);
+  app.get('/workshop-output-prices', authRequired, canHistory, books.prices);
+  app.get('/workshop-output-order-options', authRequired, canView, books.orderOptions);
+  app.post('/save-workshop-daily-output', authRequired, canManage, books.saveOutput);
+  app.delete('/delete-workshop-daily-output/:id', authRequired, canManage, books.deleteOutput);
+  app.post('/save-workshop-output-price', authRequired, canManage, books.savePrice);
+
 
   /* ===================== 5) المسارات ===================== */
 
@@ -486,6 +502,8 @@ function register(ctx) {
     try {
       const from = clean(req.query.from), to = clean(req.query.to);
       const showTotals = hasPerm(req.user, 'perm_view_workshop_totals') || hasPerm(req.user, 'perm_manage_workshop');
+      const showWages=seesWages(req.user);
+      const wageSafe=(items,fields)=>items.map(row=>{const out={...row};for(const k of fields)out[k]=null;return out;});
 
       const workers = await allAsync(`SELECT * FROM workshop_workers ORDER BY is_active DESC, name ASC`);
 
@@ -609,8 +627,21 @@ function register(ctx) {
           pay: hasPerm(req.user, 'perm_workshop_approve') || hasPerm(req.user, 'perm_manage_workshop_payouts') || hasPerm(req.user, 'perm_manage_workshop'),
           capital: hasPerm(req.user, 'perm_manage_workshop_capital') || hasPerm(req.user, 'perm_manage_workshop'),
           totals: showTotals,
+          wages: showWages,
         },
       };
+      if(!showWages){
+        const workerRates=['hourly_rate','daily_wage','handle_rate','piece_rate'];
+        payload.workers=wageSafe(payload.workers,workerRates);
+        payload.summary=wageSafe(payload.summary,[...workerRates,'period_earned','period_paid','total_earned','total_paid','balance']);
+        payload.attendance=wageSafe(payload.attendance,['hourly_rate','daily_wage','piece_rate','fixed_amount','amount','extra_amount','deduction_amount']);
+        payload.payouts=[];
+        payload.deductions=wageSafe(payload.deductions,['rate']);
+      }
+      if(!showTotals){
+        payload.costs=[];payload.cash_log=[];
+        payload.production=wageSafe(payload.production,['unit_price','total_amount','cost_amount','profit_amount']);
+      }
       if (!showTotals) {
         payload.totals = { ...payload.totals, costs_by_type: {} };
         for (const k of ['earned', 'advances', 'payouts', 'costs', 'operating_cost', 'revenue', 'revenue_collected',
@@ -691,23 +722,27 @@ function register(ctx) {
 
     /* ---- مقاولة أو تركيب يد: كمية × سعر، مفيش ساعات ولا يومية ---- */
     if (entryKind !== 'work') {
-      const qty = Math.max(0, num(row?.piece_qty !== undefined ? row.piece_qty : row?.qty));
-      const rate = roundMoney(num(row?.piece_rate !== undefined ? row.piece_rate : row?.rate));
-      if (!(qty > 0)) throw new Error(entryKind === 'handle' ? 'اكتب عدد اليد' : 'اكتب عدد الشنط');
-      if (!(rate > 0)) throw new Error(entryKind === 'handle' ? 'اكتب سعر الألف يد' : 'اكتب سعر الشنطة');
-      const amount = roundMoney(entryKind === 'handle' ? (qty / 1000) * rate : qty * rate);
+      const qty = Number(row?.piece_qty ?? row?.qty);
+      if (!Number.isSafeInteger(qty) || qty <= 0 || qty > 100000000) throw new Error(entryKind === 'handle' ? 'اكتب عدد اليد' : 'اكتب الكمية');
+      const fixed = entryKind==='piece' && row?.fixed_amount!==undefined && row.fixed_amount!==null && clean(row.fixed_amount)!=='' ? Number(row.fixed_amount) : null;
+      if (fixed!==null && (!Number.isFinite(fixed)||fixed<=0||fixed>100000000)) throw new Error('اكتب مبلغ المقاولة أكبر من صفر');
+      const rate = fixed===null?roundMoney(num(row?.piece_rate ?? row?.rate)):Math.round(fixed/qty*1000000)/1000000;
+      if (fixed===null && !(rate > 0)) throw new Error(entryKind === 'handle' ? 'اكتب سعر الألف يد' : 'اكتب مبلغ المقاولة');
+      const amount = roundMoney(fixed??(entryKind === 'handle' ? (qty / 1000) * rate : qty * rate));
+      if(!Number.isFinite(amount)||amount<=0||amount>100000000) throw new Error('المبلغ خارج الحد المسموح');
       if (validateOnly) return;
-      const note = clean(row?.note);
+      const note = clean(row?.note), size=entryKind==='piece'?clean(row?.size_note).slice(0,180):'';
       const editId = num(row?.id);
       if (editId) {
-        await tracked(req, `UPDATE workshop_attendance SET worker_id=?,worker_name=?,work_date=?,amount=?,note=?,piece_qty=?,piece_rate=? WHERE id=? AND COALESCE(entry_kind,'work')<>'work'`,
-          [workerId, worker.name, workDate, amount, note, qty, rate, editId]);
+        const updated=await tracked(req, `UPDATE workshop_attendance SET worker_id=?,worker_name=?,work_date=?,amount=?,note=?,piece_qty=?,piece_rate=?,fixed_amount=?,size_note=? WHERE id=? AND entry_kind=?`,
+          [workerId, worker.name, workDate, amount, note, qty, rate, fixed, size, editId, entryKind]);
+        if(!updated.changes)throw new Error('سطر الشغل مش موجود');
         return { id: editId, updated: true, amount };
       }
       const ins = await tracked(req,
-        `INSERT INTO workshop_attendance (worker_id,worker_name,work_date,pay_type,day_fraction,daily_wage,hours,hourly_rate,amount,extra_amount,deduction_amount,note,entry_kind,piece_qty,piece_rate,created_by)
-         VALUES (?,?,?,'piece',0,0,0,0,?,0,0,?,?,?,?,?)`,
-        [workerId, worker.name, workDate, amount, note, entryKind, qty, rate, actorName(req)]);
+        `INSERT INTO workshop_attendance (worker_id,worker_name,work_date,pay_type,day_fraction,daily_wage,hours,hourly_rate,amount,extra_amount,deduction_amount,note,entry_kind,piece_qty,piece_rate,fixed_amount,size_note,created_by)
+         VALUES (?,?,?,'piece',0,0,0,0,?,0,0,?,?,?,?,?,?,?)`,
+        [workerId, worker.name, workDate, amount, note, entryKind, qty, rate,fixed,size, actorName(req)]);
       return { id: ins.lastID, updated: false, amount };
     }
 
@@ -916,7 +951,7 @@ function register(ctx) {
   });
 
   /* ---------- السلف ---------- */
-  app.post('/save-workshop-advance', authRequired, canPay, async (req, res) => {
+  app.post('/save-workshop-advance', authRequired, canAdvance, async (req, res) => {
     try {
       const id = num(req.body?.id);
       const workerId = num(req.body?.worker_id);
@@ -943,7 +978,7 @@ function register(ctx) {
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
-  app.delete('/delete-workshop-advance/:id', authRequired, canPay, async (req, res) => {
+  app.delete('/delete-workshop-advance/:id', authRequired, canAdvance, async (req, res) => {
     try {
       const id = num(req.params.id);
       await tracked(req, `DELETE FROM workshop_advances WHERE id=?`, [id]);
@@ -1167,10 +1202,10 @@ function register(ctx) {
   app.post('/save-workshop-cash-entry', authRequired, canCapital, async (req, res) => {
     try {
       const kind = clean(req.body?.entry_kind) || 'capital_in';
-      if (!['capital_in', 'capital_out', 'adjust_in', 'adjust_out'].includes(kind))
+      if (!['capital_in', 'capital_out', 'income_in', 'adjust_in', 'adjust_out'].includes(kind))
         return res.status(400).json({ error: 'الحركات التلقائية بتتظبط من مكانها مش من هنا' });
       const amount = roundMoney(num(req.body?.amount));
-      if (!(amount > 0)) return res.status(400).json({ error: 'اكتب المبلغ' });
+      if (!(amount > 0) || amount > 100000000) return res.status(400).json({ error: 'اكتب مبلغ صحيح في الحد المسموح' });
       const id = await addWorkshopCashEntry({
         kind, amount, date: clean(req.body?.entry_date) || today(),
         note: clean(req.body?.note), sourceType: 'manual', isAuto: 0, createdBy: actorName(req), req,
@@ -1194,7 +1229,7 @@ function register(ctx) {
   });
 
   /* ---------- كشف حساب صنايعي ---------- */
-  app.get('/workshop-worker-statement/:id', authRequired, canView, async (req, res) => {
+  app.get('/workshop-worker-statement/:id', authRequired, canWages, async (req, res) => {
     try {
       const id = num(req.params.id);
       const worker = await getAsync(`SELECT * FROM workshop_workers WHERE id=?`, [id]);

@@ -8,8 +8,11 @@
     'add_order.html': [['customers','stock','settings','traders'], () => Promise.all([loadCustomersList(true),loadOrderStageOptions(),loadTraderOrderOptions(),loadPaymentActorOptions()])],
     'calculator.html': [['stock','settings'], () => refreshCalculatorStock()],
     'cutting_optimizer.html': [['stock','settings'], () => refreshCuttingOptimizerLists()],
-    'accounts.html': [['money','orders','stock','workshop','settings'], () => reloadAll()],
+    'accounts.html': [['money','orders','stock','settings'], () => reloadAll()],
     'workshop_history.html': [['workshop','activity'], () => window.loadWorkshopHistory()],
+    'workshop_output.html': [['workshop','orders'], () => window.loadWorkshopBooks()],
+    'workshop_accounts.html': [['workshop','orders','settings'], () => window.loadWorkshopBooks()],
+    'workshop_rates.html': [['workshop'], () => window.loadWorkshopBooks()],
     'workshop.html': [['workshop','orders','settings'], () => Promise.all([loadAll(), typeof ORDERS !== 'undefined' && document.querySelector('.wk-tab.active[data-tab="production"]') ? loadOrders() : null])],
     'inventory.html': [['stock','orders','settings'], () => load()],
     'bags.html': [['stock','orders','settings'], () => loadAll()],
@@ -17,7 +20,7 @@
     'history.html': [['stock','orders'], () => loadH()],
     'bags_history.html': [['stock','orders'], () => loadH()],
     'paper_consumed.html': [['stock','orders'], () => load()],
-    'reports.html': [['money','orders','stock','workshop','settings'], () => load()],
+    'reports.html': [['money','orders','stock','settings'], () => load()],
     'customers.html': [['orders','customers','settings'], () => loadCustomers()],
     'purchases.html': [['money','stock','settings'], () => reloadAll()],
     'debts.html': [['money','orders','settings'], () => reloadAll()],
@@ -42,7 +45,7 @@
   const original = new WeakMap();
   let action = null;
   const editField = 'input:not([type=hidden]):not([type=button]):not([type=submit]):not([readonly]), select:not([disabled]), textarea:not([readonly]), [contenteditable=true]';
-  const readControl = /^(?:wafilter|filter|search|sort|q$|showempty|attdate$|sfrom$|sto$|fromdate$|todate$|datefrom$|dateto$|reportfrom$|reportto$|pageno$)/i;
+  const readControl = /^(?:wboutputfilter|wbweekfilter|wafilter|filter|search|sort|q$|showempty|attdate$|sfrom$|sto$|fromdate$|todate$|datefrom$|dateto$|reportfrom$|reportto$|pageno$)/i;
   const container = e => e?.closest('form, .form-grid, .modal, dialog, details, tr, .form-row, .panel');
   const value = e => e.matches('input[type=checkbox],input[type=radio]') ? e.checked : String(e.value ?? e.textContent ?? '');
   const isVisible = e => !!e?.isConnected && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).opacity !== '0';

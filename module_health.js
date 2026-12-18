@@ -491,37 +491,7 @@ function register(ctx) {
         { repair_mode: 'auto', repair_key: 'accounting_group_alloc_sync', order_id: leaderId, order_label: `مجموعة ${String(row.g || '').trim()}`, group_code: String(row.g || '').trim() });
     }
 
-    /* --- 4) تحويل ورشة متسجل من ناحية واحدة --- */
-    // بيكشف: حركة رأس مال في الورشة من غير حركة خارجة مقابلة في المصنع خلال 7 أيام.
-    // مش بيصلح: الفلوس دي محتاجة قرار — إما تتسجل خارجة من المصنع أو تتشال من الورشة.
-    const oneSided = await safe('تحويلات الورشة من ناحية واحدة', allAsync(
-      `SELECT w.id, w.entry_date, w.amount, w.note FROM workshop_cash_ledger w
-        WHERE w.entry_kind='capital_in'
-          AND NOT EXISTS (
-            SELECT 1 FROM expenses e
-             WHERE ABS(COALESCE(e.amount,0) - COALESCE(w.amount,0)) < 0.01
-               AND ABS(julianday(e.expense_date) - julianday(w.entry_date)) <= 7)
-        ORDER BY w.id DESC LIMIT 200`), []);
-    if ((oneSided || []).length) {
-      push('error', 'تحويل ورشة من غير حركة مقابلة في المصنع',
-        `${oneSided.length} حركة رأس مال في الورشة ملهاش حركة خارجة مقابلة. أولهم: ${oneSided.slice(0, 3).map(r => `${r.entry_date} — ${num(r.amount).toFixed(2)} ج${String(r.note || '').trim() ? ` (${String(r.note).trim()})` : ''}`).join(' | ')}`,
-        { repair_mode: 'manual', affected_count: oneSided.length, action_hint: 'لو التحويل جاي من المصنع، سجّله حركة خارجة في المصنع. لو مش جاي منه، شيله من الورشة. مفيش إصلاح تلقائي هنا.' });
-    }
-
-    /* --- 5) مصروف مكرر بين الورشة والمصنع --- */
-    // بيكشف: نفس المبلغ في مصاريف الورشة ومصاريف المصنع خلال 3 أيام.
-    // مش بيصلح: مفيش حذف تلقائي لمصروف حقيقي.
-    const duplicates = await safe('مصاريف مكررة بين الورشة والمصنع', allAsync(
-      `SELECT w.id workshop_cost_id, w.cost_date, w.total_amount, w.item_name, e.id expense_id, e.expense_date
-         FROM workshop_costs w JOIN expenses e
-           ON ABS(COALESCE(e.amount,0) - COALESCE(w.total_amount,0)) < 0.01
-          AND ABS(julianday(e.expense_date) - julianday(w.cost_date)) <= 3
-        ORDER BY w.cost_date DESC LIMIT 100`), []);
-    if ((duplicates || []).length) {
-      push('warn', 'مصروف متسجل في الورشة والمصنع',
-        `${duplicates.length} مصروف ليه صف مطابق في الطرف التاني. أولهم: ${duplicates.slice(0, 3).map(r => `${r.cost_date} — ${num(r.total_amount).toFixed(2)} ج (${String(r.item_name || '').trim() || 'بدون اسم'})`).join(' | ')}`,
-        { repair_mode: 'manual', affected_count: duplicates.length, action_hint: 'راجع الصفين وامسح اللي مش صح — مفيش حذف تلقائي.' });
-    }
+    // الورشة مستقلة ماليًا. وجود مبلغ مماثل أو تمويل لخزنتها مش معناه حركة مطلوبة في المصنع.
 
     /* --- 6) ربط متجر مكرر --- */
     const dupRefs = await safe('ربط المتجر المكرر', allAsync(

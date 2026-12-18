@@ -12,8 +12,8 @@ test('scheduled session traffic and quote reads never invalidate business data',
 test('order, inventory and workshop writes invalidate dependent pages without touching unrelated topics', () => {
   const rev = dataRevision();
   rev.mark('/save-workshop-advance');
-  assert.deepEqual(rev.snapshot(['workshop','money','stock','settings']).topics,{workshop:1,money:1,stock:0,settings:0});
+  assert.deepEqual(rev.snapshot(['workshop','money','stock','settings']).topics,{workshop:1,money:0,stock:0,settings:0});
   rev.mark('/save-order'); rev.mark('/add-paper');
-  assert.deepEqual(rev.snapshot(['workshop','orders','money','stock','all']).topics,{workshop:1,orders:2,money:3,stock:2,all:0});
+  assert.deepEqual(rev.snapshot(['workshop','orders','money','stock','all']).topics,{workshop:1,orders:2,money:2,stock:2,all:0});
   assert.deepEqual(topicsForChange('/import-backup'),['all']);
 });

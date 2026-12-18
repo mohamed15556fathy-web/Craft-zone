@@ -11,7 +11,7 @@ body.workshop-page{margin:0;padding:0;background:#f4f1ea;color:#0f1c2b;font-fami
 .workshop-page .page :is(button,a.btn){background:#fff;border:1px solid #e7e0d2;border-radius:9px;padding:5px 9px;min-height:30px;color:#243d56;font:800 12px Cairo,system-ui,sans-serif;height:auto}
 .workshop-page .page .filled{background:#d59a38;border-color:#d59a38;color:#31210a}
 html:not([data-theme="dark"]) body.workshop-page .page .mini-title{color:var(--text)}
-html:not([data-theme="dark"]) body.workshop-page #savePayoutBtn.filled{background:#d59a38;border-color:#d59a38;color:#31210a}
+html:not([data-theme="dark"]) body.workshop-page :is(#savePayoutBtn,#pcSave).filled{background:#d59a38;border-color:#d59a38;color:#31210a}
 .workshop-page .page .danger{background:#fdeceb;border-color:#edc7c2;color:#9d312a}
 .workshop-page .page .ok{background:#e7f6ec;border-color:#bcdfc7;color:#175232}
 .workshop-page .page .warn{background:#fbf1de;border-color:#ead4a8;color:#734807}

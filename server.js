@@ -1617,9 +1617,7 @@ async function getCashSummary({ from='', to='' } = {}) {
   // صفر، فمفيش أي رقم بيتحرك لحد ما يحط قيمة بنفسه.
   const openingCapitalRow = await getAsync(`SELECT opening_capital FROM capital_settings WHERE id=1`).catch(() => null);
   const openingCapital = roundMoney(Math.max(0, num(openingCapitalRow?.opening_capital)));
-  // خزنة الورشة بقت جوه سيولة المصنع (v10.8): كل حركة في دفتر الورشة بتتحسب
-  // مرة واحدة، والتحويل من المصنع للورشة بيتقاصّ مع الحركة الخارجة في المصنع.
-  const workshopCash = await WORKSHOP_CASH.summarizeWorkshopCash(getAsync, { from, to });
+  // خزنة الورشة مستقلة: حركاتها لا تدخل في سيولة المصنع أو رأس ماله.
   const paidCostMap = {};
   for (const row of (ordersForCashCosts || [])) paidCostMap[String(row.order_cost_field || '').trim()] = roundMoney(num(row.total));
 
@@ -1646,8 +1644,8 @@ async function getCashSummary({ from='', to='' } = {}) {
   const partnerCapitalNet = roundMoney(num(partnerCapitalIn?.total));
   const totalPartnerCapitalIn = roundMoney(Math.max(0, partnerCapitalNet));
   const totalPartnerCapitalOut = roundMoney(Math.max(0, -partnerCapitalNet));
-  const totalInflows = roundMoney(totalSalesPaid + totalReceivablesCollected + totalPartnerCapitalIn + num(workshopCash.inflows));
-  const totalOutflows = roundMoney(totalPurchases + totalExpenses + totalOperationalPaid + totalDebtPaid + totalPartnerDraws + totalFixedAssetPurchases + totalPartnerCapitalOut + num(workshopCash.outflows));
+  const totalInflows = roundMoney(totalSalesPaid + totalReceivablesCollected + totalPartnerCapitalIn);
+  const totalOutflows = roundMoney(totalPurchases + totalExpenses + totalOperationalPaid + totalDebtPaid + totalPartnerDraws + totalFixedAssetPurchases + totalPartnerCapitalOut);
   const currentCash = roundMoney(openingCapital + totalAdjustments + totalManualAdminCash + totalInflows - totalOutflows);
   const totalAssets = roundMoney(
     currentCash +
@@ -1692,11 +1690,6 @@ async function getCashSummary({ from='', to='' } = {}) {
     totalAdjustments,
     totalInflows,
     totalOutflows,
-    // تفصيل خزنة الورشة الداخل في السيولة
-    workshopCashIn: num(workshopCash.inflows),
-    workshopCashOut: num(workshopCash.outflows),
-    workshopCashNet: num(workshopCash.net),
-    workshopCashBreakdown: workshopCash,
     paperValue: inventory.paperValue,
     handlesValue: inventory.handlesValue,
     bagsValue: inventory.bagsValue,
@@ -17960,47 +17953,14 @@ app.post('/assign-outflow-custody', authRequired, requirePerm('perm_manage_admin
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// تقرير مطابقة خزنة الورشة مع المصنع (قراءة فقط، v10.8).
-// بيرجّع: سيولة المصنع لوحده، صافي الورشة، الرقم المجمع، وكل حركة رأس مال في
-// الورشة مع هل ليها حركة خارجة مقابلة في المصنع ولا لأ، وأي مصروف ورشة متسجل
-// كمان في مصاريف المصنع (احتمال عد مزدوج).
-app.get('/workshop-cash-reconciliation', authRequired, requirePerm('perm_view_cash_reconciliation'), async (req, res) => {
+// Keep the old read path usable for authorized staff, but never merge the books.
+app.get('/workshop-cash-reconciliation', authRequired, requirePerm('perm_view_cash_reconciliation'), requireAnyPerm('perm_view_workshop_totals','perm_manage_workshop'), async (req, res) => {
   try {
-    const from = String(req.query.from || '').trim();
-    const to = String(req.query.to || '').trim();
-    const workshop = await WORKSHOP_CASH.summarizeWorkshopCash(getAsync, { from, to });
-    const cash = await getCashSummary({ from, to });
-    const filter = WORKSHOP_CASH.buildDateFilter(from, to);
-    let transfers = [];
-    try {
-      transfers = await allAsync(`SELECT id, entry_date, amount, note, created_by FROM workshop_cash_ledger WHERE entry_kind='capital_in'${filter.sql} ORDER BY id DESC LIMIT 500`, filter.params);
-    } catch (_) { transfers = []; }
-    const unmatched = [];
-    for (const row of transfers) {
-      const match = await getAsync(`SELECT id, expense_date, amount, notes FROM expenses WHERE ABS(COALESCE(amount,0) - ?) < 0.01 AND ABS(julianday(expense_date) - julianday(?)) <= 7 ORDER BY id DESC LIMIT 1`, [num(row.amount), String(row.entry_date || '').trim()]).catch(() => null);
-      if (!match) unmatched.push({ id: num(row.id), date: row.entry_date || '', amount: num(row.amount), note: String(row.note || '') });
-    }
-    let duplicates = [];
-    try {
-      duplicates = await allAsync(`SELECT w.id workshop_cost_id, w.cost_date, w.total_amount, w.item_name, w.cost_type, e.id expense_id, e.expense_date, e.amount, e.notes
-        FROM workshop_costs w JOIN expenses e
-          ON ABS(COALESCE(e.amount,0) - COALESCE(w.total_amount,0)) < 0.01
-         AND ABS(julianday(e.expense_date) - julianday(w.cost_date)) <= 3
-        WHERE 1=1${from ? " AND COALESCE(w.cost_date,'')>=?" : ''} ORDER BY w.cost_date DESC LIMIT 50`, from ? [from] : []);
-    } catch (_) { duplicates = []; }
-    const workshopNet = num(workshop.net);
-    const combined = roundMoney(num(cash.currentCash));
-    res.json({
-      from, to,
-      factoryOnlyCash: roundMoney(combined - workshopNet),
-      workshopNet,
-      combinedCash: combined,
-      workshop,
-      factory: { totalInflows: num(cash.totalInflows), totalOutflows: num(cash.totalOutflows), openingCapital: num(cash.openingCapital) },
-      transfers: { count: transfers.length, total: roundMoney(transfers.reduce((sum, row) => sum + num(row.amount), 0)), unmatched },
-      possibleDuplicates: duplicates,
-      note: 'التحويل من المصنع للورشة لازم يكون متسجل مرة خارجة في المصنع ومرة داخلة في الورشة؛ كده بيتقاصّ ومحدش بيتحسب مرتين. أي حركة رأس مال ورشة من غير حركة مقابلة في المصنع هتظهر في unmatched.'
-    });
+    const from = String(req.query.from || '').trim(), to = String(req.query.to || '').trim();
+    const [workshop,cash]=await Promise.all([WORKSHOP_CASH.summarizeWorkshopCash(getAsync,{from,to}),getCashSummary({from,to})]);
+    res.json({from,to,separate:true,factoryOnlyCash:num(cash.currentCash),workshopNet:num(workshop.net),workshop,
+      factory:{totalInflows:num(cash.totalInflows),totalOutflows:num(cash.totalOutflows),openingCapital:num(cash.openingCapital)},
+      note:'خزنة الورشة مستقلة وحركاتها مش داخلة في سيولة المصنع.'});
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -20706,7 +20666,7 @@ try {
     app, runAsync, getAsync, allAsync, addColumnIfMissing,
     authRequired, requirePerm, requireAnyPerm,
     num, roundMoney, recordAudit, hasPerm, getCachedSetting,
-    attachDisplayNoForRows,
+    attachDisplayNoForRows, summarizeStoredGroupFinancials, getOrderIdsForDisplayNo,
   };
   CZ_MODULES.traders = require('./module_traders_finance.js').register(moduleContext);
   CZ_MODULES.partners = require('./module_partners_equity.js').register(moduleContext);

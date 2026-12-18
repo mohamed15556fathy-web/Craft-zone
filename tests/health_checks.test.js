@@ -113,32 +113,15 @@ test('مجموعة متوزعة صح مبقتش مشكلة', async () => {
   assert.equal(byTitle['توزيع أصناف المجموعة مش مساوي إجماليها'], undefined);
 });
 
-test('بيكشف تحويل ورشة من غير حركة مقابلة ومبيمسحهوش', async () => {
+test('تمويل الورشة وتطابق مبالغ الورشة والمصنع لا يحتاجان قيودًا مقابلة', async () => {
   const db = buildDb();
-  db.prepare(`INSERT INTO workshop_cash_ledger (entry_date,entry_kind,amount,delta,note) VALUES ('2026-12-10','capital_in',700,700,'تحويل من المصنع')`).run();
-  const { byTitle } = await runChecks(db);
-  const hit = byTitle['تحويل ورشة من غير حركة مقابلة في المصنع'];
-  assert.ok(hit);
-  assert.equal(hit.issues[0].data.repair_mode, 'manual', 'مفيش إصلاح تلقائي لفلوس');
-});
-
-test('التحويل المقابل في المصنع بيخلي الفحص يعدي', async () => {
-  const db = buildDb();
-  db.prepare(`INSERT INTO workshop_cash_ledger (entry_date,entry_kind,amount,delta,note) VALUES ('2026-12-10','capital_in',700,700,'تحويل من المصنع')`).run();
-  db.prepare(`INSERT INTO expenses (expense_date,amount,notes) VALUES ('2026-12-10',700,'تحويل للورشة')`).run();
+  db.prepare(`INSERT INTO workshop_cash_ledger (entry_date,entry_kind,amount,delta,note) VALUES ('2026-12-10','capital_in',700,700,'تمويل الورشة')`).run();
+  db.prepare(`INSERT INTO workshop_costs (cost_date,cost_type,item_name,total_amount) VALUES ('2026-12-11','غراء','غراء',800)`).run();
+  db.prepare(`INSERT INTO expenses (expense_date,amount,notes) VALUES ('2026-12-11',800,'مصروف المصنع')`).run();
   const { byTitle } = await runChecks(db);
   assert.equal(byTitle['تحويل ورشة من غير حركة مقابلة في المصنع'], undefined);
-});
-
-test('بيكشف مصروف مكرر بين الورشة والمصنع ومبيحذفوش', async () => {
-  const db = buildDb();
-  db.prepare(`INSERT INTO workshop_costs (cost_date,cost_type,item_name,total_amount) VALUES ('2026-12-11','غراء','غراء',800)`).run();
-  db.prepare(`INSERT INTO expenses (expense_date,amount,notes) VALUES ('2026-12-11',800,'مصروف ورشة')`).run();
-  const { byTitle } = await runChecks(db);
-  const hit = byTitle['مصروف متسجل في الورشة والمصنع'];
-  assert.ok(hit);
-  assert.equal(hit.issues[0].data.repair_mode, 'manual');
-  assert.equal(db.prepare('SELECT COUNT(*) c FROM expenses').get().c, 1, 'مفيش حذف');
+  assert.equal(byTitle['مصروف متسجل في الورشة والمصنع'], undefined);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM expenses').get().c, 1);
 });
 
 test('بيكشف سعر أوردر جاهز مختلف عن سعر المخزن ويوري الرقمين', async () => {
