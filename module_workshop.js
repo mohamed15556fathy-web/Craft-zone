@@ -478,7 +478,6 @@ function register(ctx) {
   const canDeduct = requireAnyPerm('perm_workshop_deductions', 'perm_manage_workshop');
   const canAdvance = requireAnyPerm('perm_workshop_advances', 'perm_manage_workshop_payouts', 'perm_manage_workshop');
   const canApprove = requireAnyPerm('perm_workshop_approve', 'perm_manage_workshop_payouts', 'perm_manage_workshop');
-  const canPay = canApprove;
   const canCapital = requireAnyPerm('perm_manage_workshop_capital', 'perm_manage_workshop');
   const canHistory = requireAnyPerm('perm_view_workshop_totals', 'perm_manage_workshop');
   const canWages = requireAnyPerm('perm_view_workshop_totals','perm_manage_workshop','perm_workshop_approve','perm_manage_workshop_payouts');
@@ -1009,7 +1008,7 @@ function register(ctx) {
   });
 
   /* ---------- القبض ---------- */
-  app.get('/workshop-payout-suggestion', authRequired, canPay, async (req, res) => {
+  app.get('/workshop-payout-suggestion', authRequired, canApprove, async (req, res) => {
     try {
       const workerId = num(req.query.worker_id);
       const from = clean(req.query.from), to = clean(req.query.to);
@@ -1034,7 +1033,7 @@ function register(ctx) {
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
-  app.post('/save-workshop-payout', authRequired, canPay, async (req, res) => {
+  app.post('/save-workshop-payout', authRequired, canApprove, async (req, res) => {
     try {
       const id = num(req.body?.id);
       const workerId = num(req.body?.worker_id);
@@ -1067,7 +1066,7 @@ function register(ctx) {
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
-  app.delete('/delete-workshop-payout/:id', authRequired, canPay, async (req, res) => {
+  app.delete('/delete-workshop-payout/:id', authRequired, canApprove, async (req, res) => {
     try {
       const id = num(req.params.id);
       await tracked(req, `DELETE FROM workshop_payouts WHERE id=?`, [id]);
