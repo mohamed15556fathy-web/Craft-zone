@@ -3283,6 +3283,13 @@ function legacyPermFallback(row, key) {
     case 'perm_workshop_costs': return num(row?.perm_manage_workshop, 0);
     case 'perm_workshop_costs_delete': return num(row?.perm_workshop_costs, num(row?.perm_manage_workshop, 0));
     case 'perm_workshop_export': return num(row?.perm_view_workshop_totals, num(row?.perm_manage_workshop, 0));
+    case 'perm_delete_paper': return num(row?.perm_manage_paper, num(row?.perm_view_inventory, 0));
+    case 'perm_paper_adjust': return num(row?.perm_manage_paper, num(row?.perm_view_inventory, 0));
+    case 'perm_delete_bags': return num(row?.perm_manage_bags, num(row?.perm_view_bags, 0));
+    case 'perm_delete_handles': return num(row?.perm_manage_handles, num(row?.perm_view_handles, 0));
+    case 'perm_pay_debts': return num(row?.perm_manage_debts, num(row?.perm_view_debts, 0));
+    case 'perm_delete_debts': return num(row?.perm_manage_debts, num(row?.perm_view_debts, 0));
+    case 'perm_delete_traders': return num(row?.perm_manage_traders, num(row?.perm_customers, 0));
     case 'perm_view_debts': return num(row?.perm_accounts, 0);
     case 'perm_manage_debts': return num(row?.perm_accounts, 0);
     case 'perm_view_reports': return num(row?.perm_accounts, 0);
@@ -15210,7 +15217,7 @@ app.post('/add-bag', authRequired, requirePerm('perm_manage_bags'), async (req, 
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.delete('/delete-bag/:id', authRequired, requirePerm('perm_manage_bags'), async (req, res) => { try { if (!canManageBags(req.user)) return res.status(403).json({ error: 'غير مصرح' }); const bag = await getAsync(`SELECT * FROM bags WHERE id=?`, [num(req.params.id)]); if (!bag) return res.status(404).json({ error: 'الصنف غير موجود' }); const undoPayload = await buildUndoPayloadFromDefs([{ table:'bags', criteria: criteriaEq('id', num(req.params.id)) }, { table:'bags_history', criteria: criteriaEq('bag_id', num(req.params.id)) }]); await runAsync(`DELETE FROM bags WHERE id=?`, [num(req.params.id)]); await recordAudit({ req, action: 'delete-bag', entity_type: 'bag', entity_id: num(req.params.id), details: bag ? `حذف صنف شنط ${bag.length}×${bag.width}×${bag.gusset} | ${bag.color} | ${bag.handle}` : 'حذف صنف شنط', can_undo: 1, undo_type: 'delete-bag', undo_payload: undoPayload, touch_refs: bagTouchRefs([num(req.params.id)]) }); res.json({ success: true }); } catch (e) { res.status(500).json({ error: e.message }); } });
+app.delete('/delete-bag/:id', authRequired, requirePerm('perm_delete_bags'), async (req, res) => { try { if (!canManageBags(req.user)) return res.status(403).json({ error: 'غير مصرح' }); const bag = await getAsync(`SELECT * FROM bags WHERE id=?`, [num(req.params.id)]); if (!bag) return res.status(404).json({ error: 'الصنف غير موجود' }); const undoPayload = await buildUndoPayloadFromDefs([{ table:'bags', criteria: criteriaEq('id', num(req.params.id)) }, { table:'bags_history', criteria: criteriaEq('bag_id', num(req.params.id)) }]); await runAsync(`DELETE FROM bags WHERE id=?`, [num(req.params.id)]); await recordAudit({ req, action: 'delete-bag', entity_type: 'bag', entity_id: num(req.params.id), details: bag ? `حذف صنف شنط ${bag.length}×${bag.width}×${bag.gusset} | ${bag.color} | ${bag.handle}` : 'حذف صنف شنط', can_undo: 1, undo_type: 'delete-bag', undo_payload: undoPayload, touch_refs: bagTouchRefs([num(req.params.id)]) }); res.json({ success: true }); } catch (e) { res.status(500).json({ error: e.message }); } });
 app.get('/get-bags-history', authRequired, requirePerm('perm_bags_history'), async (req, res) => {
   try {
     const rows = await allAsync(`SELECT * FROM bags_history ORDER BY id DESC LIMIT 500`);
@@ -15625,7 +15632,7 @@ app.post('/cut-paper', authRequired, requirePerm('perm_cut_paper'), async (req, 
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/update-paper-min', authRequired, requirePerm('perm_manage_paper'), async (req, res) => { try { if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' }); await runAsync(`UPDATE paper SET min_kg=?,min_sheets=? WHERE id=?`, [num(req.body.min_kg), num(req.body.min_sheets), num(req.body.id)]); await recordAudit({ req, action: 'update-paper-min', entity_type: 'paper', entity_id: num(req.body.id), details: `تعديل الحد الأدنى للورق إلى ${num(req.body.min_kg)} كجم / ${num(req.body.min_sheets)} فرخ` }); res.json({ success: true }); } catch (e) { res.status(500).json({ error: e.message }); } });
-app.delete('/delete-paper/:id', authRequired, requirePerm('perm_manage_paper'), async (req, res) => {
+app.delete('/delete-paper/:id', authRequired, requirePerm('perm_delete_paper'), async (req, res) => {
   if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' });
   try {
     const id = num(req.params.id);
@@ -15664,7 +15671,7 @@ app.get('/get-consumed-paper', authRequired, requirePerm('perm_view_inventory'),
     res.json(rows.map(row => paperWithPricingVisibility(row, req.user)));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/paper-consume/:id', authRequired, requirePerm('perm_manage_paper'), async (req, res) => {
+app.post('/paper-consume/:id', authRequired, requirePerm('perm_paper_adjust'), async (req, res) => {
   try {
     if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' });
     await ensurePaperConsumedSchema();
@@ -15688,7 +15695,7 @@ app.post('/paper-consume/:id', authRequired, requirePerm('perm_manage_paper'), a
     res.json({ success: true, paper: paperWithPricingVisibility(fresh, req.user) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/paper-restore/:id', authRequired, requirePerm('perm_manage_paper'), async (req, res) => {
+app.post('/paper-restore/:id', authRequired, requirePerm('perm_paper_adjust'), async (req, res) => {
   try {
     if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' });
     await ensurePaperConsumedSchema();
@@ -16198,7 +16205,7 @@ app.post('/save-trader', authRequired, requireAnyPerm('perm_manage_traders','per
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.delete('/delete-trader/:id', authRequired, requireAnyPerm('perm_manage_traders','perm_customers'), async (req, res) => {
+app.delete('/delete-trader/:id', authRequired, requireAnyPerm('perm_delete_traders','perm_manage_traders','perm_customers'), async (req, res) => {
   try { const id=num(req.params.id); const used=await getAsync(`SELECT (SELECT COUNT(*) FROM trader_batches WHERE trader_id=?) batches,(SELECT COUNT(*) FROM trader_payments WHERE trader_id=?) payments`,[id,id]); if(num(used?.batches)+num(used?.payments)>0) return res.status(400).json({error:'لا يمكن حذف التاجر لأن له طلبيات أو دفعات. يمكن تعطيله من التعديل.'}); await runAsync(`DELETE FROM traders WHERE id=?`,[id]); res.json({success:true}); } catch(e){ res.status(500).json({error:e.message}); }
 });
 
@@ -18312,7 +18319,7 @@ app.post('/pay-manual-receivable/:id', authRequired, requirePerm('perm_manage_de
     res.json({ success: true, id: ins.lastID });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.delete('/delete-manual-receivable/:id', authRequired, requirePerm('perm_manage_debts'), async (req, res) => {
+app.delete('/delete-manual-receivable/:id', authRequired, requirePerm('perm_delete_debts'), async (req, res) => {
   try {
     const row = await getAsync(`SELECT * FROM manual_receivables WHERE id=?`, [num(req.params.id)]);
     await runAsync(`DELETE FROM manual_receivable_payments WHERE receivable_id=?`, [num(req.params.id)]);
@@ -19692,7 +19699,7 @@ app.post('/pay-debt/:id', authRequired, requirePerm('perm_manage_debts'), async 
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.delete('/delete-debt/:id', authRequired, requirePerm('perm_manage_debts'), async (req, res) => {
+app.delete('/delete-debt/:id', authRequired, requirePerm('perm_delete_debts'), async (req, res) => {
   try {
     const debt = await getAsync(`SELECT * FROM debts WHERE id=?`, [num(req.params.id)]);
     if (!debt) return res.status(404).json({ error: 'المديونية غير موجودة' });
