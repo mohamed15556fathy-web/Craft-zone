@@ -616,6 +616,7 @@ function register(ctx) {
       const id = num(req.body?.id);
       // تعديل جزئي: أي حقل مش مبعوت بيفضل زي ما هو، بدل ما يتمسح بصفر.
       const current = id ? await getAsync(`SELECT * FROM workshop_workers WHERE id=?`, [id]) : null;
+      if (id && !current) return res.status(404).json({ error: 'الصنايعي غير موجود' });
       const pick = (value, fallback) => (value === undefined || value === null) ? fallback : value;
       const name = clean(pick(req.body?.name, current?.name));
       if (!name) return res.status(400).json({ error: 'اكتب اسم الصنايعي' });
@@ -633,7 +634,8 @@ function register(ctx) {
         clean(pick(req.body?.start_date, current?.start_date)) || today(), num(pick(req.body?.is_active, current ? num(current.is_active,1) : 1), 1) ? 1 : 0, clean(pick(req.body?.notes, current?.notes)),
         workerKind, handleRate, pieceRate];
       if (id) {
-        await runAsync(`UPDATE workshop_workers SET name=?,phone=?,national_id=?,job_title=?,pay_type=?,daily_wage=?,hourly_rate=?,default_hours=?,start_date=?,is_active=?,notes=?,worker_kind=?,handle_rate=?,piece_rate=? WHERE id=?`, [...vals, id]);
+        const updated = await runAsync(`UPDATE workshop_workers SET name=?,phone=?,national_id=?,job_title=?,pay_type=?,daily_wage=?,hourly_rate=?,default_hours=?,start_date=?,is_active=?,notes=?,worker_kind=?,handle_rate=?,piece_rate=? WHERE id=?`, [...vals, id]);
+        if (!updated.changes) return res.status(404).json({ error: 'الصنايعي غير موجود' });
         await runAsync(`UPDATE workshop_attendance SET worker_name=? WHERE worker_id=?`, [name, id]);
         await runAsync(`UPDATE workshop_advances SET worker_name=? WHERE worker_id=?`, [name, id]);
         await runAsync(`UPDATE workshop_payouts SET worker_name=? WHERE worker_id=?`, [name, id]);
