@@ -533,7 +533,7 @@ function renderWorkers(){
 /* ===================== شيت الشغل ===================== */
 function renderAttendanceSheet(){
   const d=$('attDate').value||today();
-  const done={}; (D.attendance||[]).filter(a=>a.work_date===d).forEach(a=>done[a.worker_id]=a);
+  const done={}; (D.attendance||[]).filter(a=>a.work_date===d && (a.entry_kind||'work')==='work').forEach(a=>done[a.worker_id]=a);
   $('attSheetBody').innerHTML=(D.workers||[]).filter(w=>Number(w.is_active??1)===1&&w.worker_kind!=='handle_mounter').map(w=>{
     const a=done[w.id];
     const pt=(a&&a.pay_type)?a.pay_type:(w.pay_type==='hourly'?'hourly':'daily');

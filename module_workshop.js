@@ -671,7 +671,7 @@ function register(ctx) {
     return roundMoney(Math.max(0, base + num(extra) - num(deduction)));
   }
 
-  async function upsertAttendance(req, row) {
+  async function upsertAttendance(req, row, { validateOnly = false } = {}) {
     const workerId = num(row?.worker_id);
     const worker = await getAsync(`SELECT * FROM workshop_workers WHERE id=?`, [workerId]);
     if (!worker) throw new Error('اختار صنايعي صحيح');
@@ -685,6 +685,7 @@ function register(ctx) {
       if (!(qty > 0)) throw new Error(entryKind === 'handle' ? 'اكتب عدد اليد' : 'اكتب عدد الشنط');
       if (!(rate > 0)) throw new Error(entryKind === 'handle' ? 'اكتب سعر الألف يد' : 'اكتب سعر الشنطة');
       const amount = roundMoney(entryKind === 'handle' ? (qty / 1000) * rate : qty * rate);
+      if (validateOnly) return;
       const note = clean(row?.note);
       const editId = num(row?.id);
       if (editId) {
@@ -718,6 +719,7 @@ function register(ctx) {
     const deduction = roundMoney(num(row?.deduction_amount));
     const amount = computeAttendanceAmount({ payType, fraction, wage, hours, rate, extra, deduction });
 
+    if (validateOnly) return;
     const existing = await getAsync(`SELECT id FROM workshop_attendance WHERE worker_id=? AND work_date=? AND COALESCE(entry_kind,'work')='work'`, [workerId, workDate]);
     if (existing) {
       await runAsync(`UPDATE workshop_attendance SET worker_name=?,pay_type=?,day_fraction=?,daily_wage=?,hours=?,hourly_rate=?,amount=?,extra_amount=?,deduction_amount=?,note=? WHERE id=?`,
@@ -734,11 +736,17 @@ function register(ctx) {
   app.post('/save-workshop-attendance', authRequired, canManage, async (req, res) => {
     try {
       const rows = Array.isArray(req.body?.rows) ? req.body.rows : [req.body];
+      // راجع الشيت بالكامل قبل أي حذف أو حفظ، عشان صف غلط ما يسيبش باقي الشيت محفوظ جزئيًا.
+      if (rows.length > 1) {
+        for (const row of rows) {
+          if (num(row?.worker_id) && num(row?.absent) !== 1) await upsertAttendance(req, row, { validateOnly:true });
+        }
+      }
       const out = [];
       for (const row of rows) {
         if (!num(row?.worker_id)) continue;
-        if (num(row?.absent) === 1) {   // غياب = مسح سطر اليوم لو موجود
-          await runAsync(`DELETE FROM workshop_attendance WHERE worker_id=? AND work_date=?`, [num(row.worker_id), clean(row?.work_date) || today()]);
+        if (num(row?.absent) === 1) {   // غياب الشيت يخص اليومية فقط، مش المقاولة أو تركيب اليد.
+          await runAsync(`DELETE FROM workshop_attendance WHERE worker_id=? AND work_date=? AND COALESCE(entry_kind,'work')='work'`, [num(row.worker_id), clean(row?.work_date) || today()]);
           continue;
         }
         out.push(await upsertAttendance(req, row));
@@ -759,6 +767,7 @@ function register(ctx) {
       const id = num(req.params.id);
       const row = await getAsync(`SELECT * FROM workshop_attendance WHERE id=?`, [id]);
       if (!row) return res.status(404).json({ error: 'السطر مش موجود' });
+      if (String(row.entry_kind || 'work') !== 'work') return res.status(400).json({ error: 'عدّل المقاولة أو تركيب اليد من القسم الخاص بيه' });
       const worker = await getAsync(`SELECT * FROM workshop_workers WHERE id=?`, [num(row.worker_id)]);
 
       const b = req.body || {};
@@ -770,7 +779,7 @@ function register(ctx) {
       const fraction = payType === 'hourly' ? 0
         : Math.max(0, given(b.day_fraction) ? num(b.day_fraction) : (num(row.day_fraction) || 1));
       const editHours = num(given(b.hours) ? b.hours : (num(row.hours) || num(worker?.default_hours, 8)));
-      if (payType === 'hourly' && (!Number.isFinite(editHours) || editHours < 0 || editHours > 24)) throw new Error('الساعات لازم تكون بين 0 و 24');
+      if (payType === 'hourly' && (!Number.isFinite(editHours) || editHours < 0 || editHours > 24)) return res.status(400).json({ error:'الساعات لازم تكون بين 0 و 24' });
       const hours = payType === 'hourly' ? Math.max(0, editHours) : 0;
       const wage = payType === 'hourly' ? 0
         : roundMoney(given(b.daily_wage) ? num(b.daily_wage) : (num(row.daily_wage) || num(worker?.daily_wage)));
@@ -782,9 +791,9 @@ function register(ctx) {
       const note = b.note === undefined ? clean(row.note) : clean(b.note);
       const amount = computeAttendanceAmount({ payType, fraction, wage, hours, rate, extra, deduction });
 
-      // في فهرس فريد على (worker_id, work_date)، فلازم نمنع التصادم برسالة مفهومة.
+      // ممكن يبقى في مقاولة في نفس اليوم، لكن اليومية ما ينفعش تتكرر.
       if (workDate !== clean(row.work_date)) {
-        const clash = await getAsync(`SELECT id FROM workshop_attendance WHERE worker_id=? AND work_date=? AND id<>?`, [num(row.worker_id), workDate, id]);
+        const clash = await getAsync(`SELECT id FROM workshop_attendance WHERE worker_id=? AND work_date=? AND id<>? AND COALESCE(entry_kind,'work')='work'`, [num(row.worker_id), workDate, id]);
         if (clash) return res.status(409).json({ error: `${row.worker_name} عنده يومية مسجلة بالفعل في ${workDate}` });
       }
 

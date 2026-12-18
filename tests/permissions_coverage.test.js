@@ -36,6 +36,7 @@ const SELF_SERVICE = new Set([
 
 const PUBLIC = new Set([
   'GET /health', 'GET /healthz', 'POST /login', 'GET /app-download',
+  'GET /favicon.ico', // تحويل إلى أيقونة ستاتيك عامة؛ لا يقرأ قاعدة البيانات.
   // صفحات HTML ستاتيك: مجرد هيكل فاضي، كل بياناتها بتيجي من APIs محمية،
   // وصفحة الدخول نفسها لازم تتفتح من غير تسجيل.
   'GET /', 'GET /:filename',
