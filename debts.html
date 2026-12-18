@@ -63,7 +63,7 @@ button,a.btn{background:#22d3ee;color:#06202a;text-decoration:none;border:none;f
       <div class="form-grid" style="margin-top:12px">
         <input id="debt_id" type="hidden">
         <div><label>اسم الجهة / الشخص</label><input id="creditor_name"></div>
-        <div><label>النوع</label><select id="debt_type"><option>ورق</option><option>يد</option><option>طباعة</option><option>نقل</option><option>صيانة</option><option>أخرى</option></select></div>
+        <div><label>النوع</label><select id="debt_type" data-cz-list="debt_types"></select></div>
         <div><label>بخصوص</label><input id="subject" placeholder="مثال: ورق 100×70 أبيض 200 كجم"></div>
         <div><label>إجمالي المبلغ</label><input id="total_amount" type="number"></div>
         <div><label>المدفوع حتى الآن</label><input id="paid_amount" type="number" value="0"></div>
@@ -99,7 +99,7 @@ button,a.btn{background:#22d3ee;color:#06202a;text-decoration:none;border:none;f
         <div class="form-grid">
           <input id="mr_id" type="hidden">
           <div><label>اسم الشخص / الجهة</label><input id="mr_name"></div>
-          <div><label>النوع</label><select id="mr_type"><option>سلفة</option><option>بيع خارجي</option><option>نقل</option><option>خدمة</option><option>أخرى</option></select></div>
+          <div><label>النوع</label><select id="mr_type" data-cz-list="murabaha_types"></select></div>
           <div><label>بخصوص</label><input id="mr_subject" placeholder="سبب الفلوس"></div>
           <div><label>إجمالي المبلغ</label><input id="mr_total" type="number"></div>
           <div><label>المتحصل حتى الآن</label><input id="mr_paid" type="number" value="0"></div>
@@ -200,5 +200,5 @@ function closePayModal(){ payModal.style.display='none'; }
 async function savePayment(){ const type=pay_target_type.value; const id=pay_target_id.value; const url = type==='debt' ? '/pay-debt/'+id : '/pay-manual-receivable/'+id; await authFetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:pay_amount.value,payment_date:pay_date.value,note:pay_note.value})}); closePayModal(); reloadAll(); }
 reloadAll().catch(e=>alert(e.message||'حدث خطأ'));
 </script>
-<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script><script src="shell.js?v=10.23-lists"></script></body>
+<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script><script src="shell.js?v=10.24-lists"></script></body>
 </html>

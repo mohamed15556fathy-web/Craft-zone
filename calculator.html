@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html dir="rtl">
 <head><link rel="stylesheet" href="sys.css?v=10.16-wa">
-<script src="shell.js?v=10.23-lists"></script>
+<script src="shell.js?v=10.24-lists"></script>
 <script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
 <meta charset="UTF-8">
 <title>احسب أوردر</title>
@@ -103,7 +103,7 @@ textarea{resize:vertical;min-height:82px}
       <div class="field"><label>الكمية</label><input id="qty" type="number" value="0"></div>
       <div class="field"><label>نوع الورق</label><select id="paper_type" onchange="updateMaterialUI(); calculateAll()" data-cz-list="paper_types"></select></div>
       <div class="field" id="colorField"><label>لون الشنطة</label><select id="color" data-cz-list="bag_colors"></select></div>
-      <div class="field" id="handleField"><label>نوع اليد</label><select id="handle"><option value="بيد">بيد</option><option value="بدون يد">بدون يد</option></select></div>
+      <div class="field" id="handleField"><label>نوع اليد</label><select id="handle" data-cz-list="handle_attachment_types"></select></div>
       <div class="field" id="handleTypeField"><label>نوع خامة اليد</label><select id="handle_type" data-cz-list="handle_types"></select></div>
       <div class="field" id="handleColorField"><label>لون اليد</label><select id="handle_color" data-cz-list="handle_colors" data-cz-placeholder="تلقائي: نفس لون الشنطة" data-cz-placeholder-value=""></select></div>
       <div class="field"><label>نوع الطباعة</label><select id="printType" onchange="updatePrintFields()" data-cz-list="print_types"></select></div>

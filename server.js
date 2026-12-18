@@ -156,7 +156,7 @@ const CATALOG_LIST_CACHE = Object.create(null);
 const PRIORITY_FALLBACK = Object.freeze(['عادي', 'مستعجل', 'عاجل']);
 const PAYMENT_TYPE_FALLBACK = Object.freeze(['لم يتم الدفع', 'عربون', 'آجل', 'مدفوع كامل']);
 const BAG_COLOR_FALLBACK = Object.freeze([{ key: 'بني', label: 'كرافت بني', hex: '#b07a45' }, { key: 'أبيض', label: 'كرافت أبيض', hex: '#f3ece0' }]);
-const HANDLE_COLOR_FALLBACK = Object.freeze(['بني', 'أبيض', 'أسود', 'ذهبي']);
+const HANDLE_COLOR_FALLBACK = Object.freeze(['بني', 'أبيض', 'أسود', 'ذهبي', 'كرافت', 'أحمر', 'أزرق', 'أخضر']);
 async function refreshCatalogListCache() {
   try {
     const rows = await allAsync(`SELECT catalog_type,name,code,extra_json FROM system_catalog_items WHERE COALESCE(is_active,1)=1 ORDER BY catalog_type, sort_order, id`);
@@ -634,16 +634,33 @@ async function seedDefaultCatalogItems() {
     print_types: ['سادة','سلك سكرين','أوفست'],
     lamination_types: ['لامع','مط'],
     order_statuses: (typeof ALL_ORDER_STATUSES !== 'undefined' ? ALL_ORDER_STATUSES : []),
-    expense_categories: ['مصاريف تشغيل','مصاريف إدارية','إيجار','مرتبات','شحن','صيانة','إعلانات','أخرى'],
+    // تصنيفات المصاريف: القايمة اللي كانت في شاشة الحسابات الأول، وبعدها تصنيفات
+    // عامة إضافية. أي تصنيف مستخدم في حركة قديمة موجود هنا فمش بيختفي.
+    expense_categories: ['بنزين','تروسيكل','توكتوك','أكل وشرب','كهرباء','إيجار','مرتبات','صيانة','نقل','أخرى','مصاريف تشغيل','مصاريف إدارية','شحن','إعلانات'],
     partner_account_types: ['شريك مستقل','أدمن من المستخدمين'],
     payment_types: (typeof PAYMENT_TYPE_FALLBACK !== 'undefined' ? PAYMENT_TYPE_FALLBACK.slice() : []),
     priorities: (typeof PRIORITY_FALLBACK !== 'undefined' ? PRIORITY_FALLBACK.slice() : []),
-    order_pages: (typeof ORDER_PAGE_NAMES !== 'undefined' ? ORDER_PAGE_NAMES.slice() : [])
+    order_pages: (typeof ORDER_PAGE_NAMES !== 'undefined' ? ORDER_PAGE_NAMES.slice() : []),
+    // قوايم كانت مكتوبة في الشاشات وبقت كاتالوج في الداتا.
+    purchase_types: ['ورق', 'يد', 'شنط', 'طباعة', 'نقل', 'خامة أخرى'],
+    supplier_types: ['ورق', 'يد', 'شنط', 'طباعة', 'نقل', 'أخرى'],
+    debt_types: ['ورق', 'يد', 'طباعة', 'نقل', 'صيانة', 'أخرى'],
+    murabaha_types: ['سلفة', 'بيع خارجي', 'نقل', 'خدمة', 'أخرى'],
+    artisan_types: ['صنايعي', 'مطبعة', 'زنكات', 'تكسير', 'سلوفان', 'تركيب يد', 'أخرى'],
+    paper_colors: ['بني', 'أبيض', 'أسود'],
+    // نوع اليد: بيد / بدون يد — قايمة عرض كانت ثابتة في الكود.
+    handle_attachment_types: ['بيد', 'بدون يد']
   };
   let idx = 1;
   for (const [type, values] of Object.entries(groups)) {
     idx = 1;
     for (const value of values) await seedCatalogItem(type, value, '', idx++);
+  }
+  // ترتيب تصنيفات المصاريف: القايمة القديمة بتاعة شاشة الحسابات الأول، عشان
+  // أول اختيار في الشاشة يفضل زي ما كان. ترتيب عرض بس، مش بيغيّر أي حركة.
+  let expenseOrder = 1;
+  for (const name of groups.expense_categories) {
+    await runAsync(`UPDATE system_catalog_items SET sort_order=? WHERE catalog_type='expense_categories' AND name=?`, [expenseOrder++, name]);
   }
   // ألوان الشنط واليد: اللون نفسه هو الاسم، وكود اللون (hex) بيتخزن في عمود code.
   idx = 1;
@@ -11360,7 +11377,14 @@ app.get('/app-lists', authRequired, async (req, res) => {
       bag_colors: colorItems('bag_colors', BAG_COLOR_FALLBACK),
       handle_colors: handleColors,
       payment_types: text('payment_types', PAYMENT_TYPE_FALLBACK),
-      priorities: text('priorities', PRIORITY_FALLBACK)
+      priorities: text('priorities', PRIORITY_FALLBACK),
+      purchase_types: text('purchase_types', []),
+      supplier_types: text('supplier_types', []),
+      debt_types: text('debt_types', []),
+      murabaha_types: text('murabaha_types', []),
+      artisan_types: text('artisan_types', []),
+      paper_colors: text('paper_colors', []),
+      handle_attachment_types: text('handle_attachment_types', ['بيد', 'بدون يد'])
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

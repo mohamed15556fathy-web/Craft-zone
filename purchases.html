@@ -82,7 +82,7 @@ table{width:100%;border-collapse:collapse}.table-wrap{overflow:auto}th,td{paddin
         <div class="panel" style="margin-top:14px;padding:14px">
           <div class="top" style="padding:0"><div><b>الصنف الحالي</b><div class="hint">اضغط إضافة صنف للفاتورة عشان تجمع أكتر من صنف مختلف في نفس الفاتورة.</div></div></div>
           <div class="grid" style="margin-top:10px">
-            <div><label>نوع الشراء</label><select id="p_type" onchange="refreshPurchaseTypeUI()"><option>ورق</option><option>يد</option><option>شنط</option><option>طباعة</option><option>نقل</option><option>خامة أخرى</option></select></div>
+            <div><label>نوع الشراء</label><select id="p_type" onchange="refreshPurchaseTypeUI()" data-cz-list="purchase_types"></select></div>
             <div><label>وحدة القياس</label><select id="p_unit" onchange="syncTotals()"></select></div>
 
             <div id="itemNameWrap" class="full"><label>اسم الصنف / البيان</label><input id="p_name" placeholder="مثال: خامة طباعة أو نقل"></div>
@@ -91,7 +91,7 @@ table{width:100%;border-collapse:collapse}.table-wrap{overflow:auto}th,td{paddin
               <div class="grid">
                 <div><label>نوع الورق</label><select id="p_paper_type" onchange="syncPurchasePaperTypeUI()" data-cz-list="paper_types"></select></div>
                 <div><label>جرام الورق</label><input id="p_paper_grammage" type="number" placeholder="مثال 70" oninput="syncDerivedPurchaseName()"></div>
-                <div><label>اللون (اختياري)</label><select id="p_paper_color" onchange="syncDerivedPurchaseName()"><option value="">بدون تحديد</option><option>بني</option><option>أبيض</option><option>أسود</option></select></div>
+                <div><label>اللون (اختياري)</label><select id="p_paper_color" onchange="syncDerivedPurchaseName()" data-cz-list="paper_colors" data-cz-placeholder="بدون تحديد"></select></div>
                 <div><label>الطول</label><input id="p_paper_length" type="number" placeholder="سم" oninput="syncDerivedPurchaseName()"></div>
                 <div><label>العرض</label><input id="p_paper_width" type="number" placeholder="سم" oninput="syncDerivedPurchaseName()"></div>
               </div>
@@ -101,7 +101,7 @@ table{width:100%;border-collapse:collapse}.table-wrap{overflow:auto}th,td{paddin
             <div id="handleFields" class="full hidden">
               <div class="grid">
                 <div><label>نوع اليد</label><select id="p_handle_type" onchange="syncDerivedPurchaseName()" data-cz-list="handle_types"></select></div>
-                <div><label>لون اليد (اختياري)</label><select id="p_handle_color" onchange="syncPurchaseHandleColorUI()"><option value="">بدون تحديد</option><option>أبيض</option><option>أسود</option><option>بني</option><option>كرافت</option><option>أحمر</option><option>أزرق</option><option>أخضر</option><option value="أخرى">أخرى</option></select></div>
+                <div><label>لون اليد (اختياري)</label><select id="p_handle_color" onchange="syncPurchaseHandleColorUI()" data-cz-list="handle_colors" data-cz-placeholder="بدون تحديد" data-cz-extra='[{"value": "أخرى", "label": "أخرى"}]' data-cz-extra-pos="after"></select></div>
                 <div id="p_handle_color_other_wrap" class="hidden"><label>لون آخر</label><input id="p_handle_color_other" placeholder="اكتب اللون" oninput="syncDerivedPurchaseName()"></div>
                 <div><label>الكمية</label><input id="p_qty_handle" type="number" oninput="syncHandleQtyToMain()"></div>
               </div>
@@ -184,7 +184,7 @@ table{width:100%;border-collapse:collapse}.table-wrap{overflow:auto}th,td{paddin
         <input id="s_id" type="hidden">
         <div class="grid">
           <div class="full"><label>اسم المورد</label><input id="s_name"></div>
-          <div><label>نوع المورد</label><select id="s_type"><option>ورق</option><option>يد</option><option>شنط</option><option>طباعة</option><option>نقل</option><option>أخرى</option></select></div>
+          <div><label>نوع المورد</label><select id="s_type" data-cz-list="supplier_types"></select></div>
           <div><label>التليفون</label><input id="s_phone"></div>
           <div class="full"><label>العنوان</label><input id="s_address"></div>
           <div><label>رصيد افتتاحي</label><input id="s_opening" type="number" placeholder="لو عليك مبلغ قديم"></div>
@@ -801,5 +801,5 @@ if(!canManageSuppliers){
 reloadAll();
 if(location.hash==='#suppliers' || location.hash==='#suppliersSection') setTimeout(()=>goToSuppliers(),120);
 </script>
-<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script><script src="shell.js?v=10.23-lists"></script></body>
+<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script><script src="shell.js?v=10.24-lists"></script></body>
 </html>
