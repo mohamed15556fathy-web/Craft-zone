@@ -9,6 +9,7 @@ const os = require('os');
 const archiver = require('archiver');
 const unzipper = require('unzipper');
 const ACCOUNTING_RULES = require('./lib/accounting_rules');
+const DATA_REVISION = require('./lib/data_revision').dataRevision();
 // سقف أمان لأي مبلغ بيتسجل في النظام (v10.22.2): قبل كده كان ممكن يتسجل مصروف
 // أو سحب شريك أو مديونية بمبلغ 10^12 ويلخبط كل الأرقام. السقف 100 مليون جنيه.
 const MAX_MONEY_AMOUNT = 100000000;
@@ -65,6 +66,14 @@ const ROOT = __dirname;
 
 const app = express();
 app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  if (['POST','PUT','PATCH','DELETE'].includes(req.method)) {
+    res.once('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) DATA_REVISION.mark(req.path);
+    });
+  }
+  next();
+});
 
 // Public health endpoint for Railway/load balancer: returns fast without auth or database work.
 app.get('/healthz', (req, res) => res.status(200).json({ ok: true, service: 'Craft-zone', time: new Date().toISOString() }));
@@ -3927,6 +3936,7 @@ async function recordAudit({ req=null, user=null, action='', entity_type='', ent
       payloadText || '[]',
       safeJsonStringify(refs, '[]')
     ]);
+    if (!req && action) DATA_REVISION.mark('/' + action);
   } catch (e) {
     if (num(strict) === 1) throw e;
   }
@@ -4083,14 +4093,18 @@ async function authRequired(req, res, next) {
     }
 
     const freshSafe = userSafe(freshRow);
+    // قراءة التحديث التلقائي لا تعد نشاطًا بشريًا ولا تكتب الجلسة في SQLite.
+    const passiveRead = req.method === 'GET' && (req.path === '/data-revision' || req.headers['x-cz-passive-refresh'] === '1');
     const nextSessionRow = {
       ...freshSafe,
       session_login_id: sessionRow.session_login_id,
       session_started_at: sessionRow.session_started_at,
-      session_last_seen_at: new Date().toISOString()
+      session_last_seen_at: passiveRead ? sessionRow.session_last_seen_at : new Date().toISOString()
     };
-    sessions.set(token, nextSessionRow);
-    saveSessionRow(token, nextSessionRow);
+    if (!passiveRead) {
+      sessions.set(token, nextSessionRow);
+      saveSessionRow(token, nextSessionRow);
+    }
     req.user = nextSessionRow;
     req.token = token;
     next();
@@ -4114,6 +4128,22 @@ app.use((req, res, next) => {
   const p = String(req.path || '');
   if (TRADER_ALLOWED_PATHS.has(p) || p === '/' || p.startsWith('/assets/')) return next();
   return res.status(403).json({ error: 'forbidden' });
+});
+app.get('/data-revision', authRequired, (req, res) => {
+  if (req.user.role === 'trader') return res.status(403).json({ error: 'forbidden' });
+  const topicPermissions = {
+    workshop:['perm_view_workshop','perm_manage_workshop','perm_view_accounts','perm_view_reports'],
+    orders:['perm_view_orders','perm_add_order','perm_view_accounts','perm_view_inventory','perm_view_bags','perm_view_reports','perm_view_artisans','perm_customers'],
+    money:['perm_view_accounts','perm_view_reports','perm_view_debts','perm_purchases','perm_suppliers','perm_view_partners','perm_view_traders','perm_view_artisans'],
+    stock:['perm_view_inventory','perm_view_bags','perm_view_handles','perm_view_orders','perm_view_reports','perm_view_accounts','perm_purchases','perm_view_artisans','perm_calculator','perm_cutting_optimizer'],
+    customers:['perm_customers','perm_view_orders','perm_add_order'],
+    settings:['perm_system_config','perm_users','perm_view_users','perm_view_orders','perm_view_inventory','perm_view_workshop','perm_view_accounts','perm_calculator','perm_cutting_optimizer'],
+    traders:['perm_view_traders','perm_manage_traders','perm_view_partners','perm_trader_order_requests'],
+    activity:['perm_activity_logs']
+  };
+  const allowed=['all',...Object.entries(topicPermissions).filter(([, perms])=>perms.some(p=>hasPerm(req.user,p))).map(([topic])=>topic)];
+  res.set('Cache-Control', 'private, no-store');
+  res.json(DATA_REVISION.snapshot(allowed));
 });
 app.get('/protected-file/:bucket/:name', downloadOrAuthRequired, (req, res) => {
   try {
@@ -20422,6 +20452,7 @@ async function storeSyncTick({ force = false } = {}) {
     const recordedPayments = await pullStorePayments();
     // الحذف الجاي من الموقع بيتنفذ قبل الإرسال، علشان ما نبعتش تاني أوردر المفروض يتمسح.
     const deletedFromStore = await pullStoreDeletions(25);
+    if (importedOrders || recordedPayments || deletedFromStore) DATA_REVISION.mark('/store-sync');
     // نصلّح الترقيم قبل الإرسال علشان الموقع يستقبل نفس أرقام المصنع بالظبط.
     const renumbered = await resyncStoreDisplayNumbers().catch(() => ({ drifted: 0 }));
     const pushedStatuses = await pushStoreOrderStatuses(renumbered.drifted ? Math.max(20, renumbered.drifted) : 20);

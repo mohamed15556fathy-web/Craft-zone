@@ -21,7 +21,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=9.9">
 <script src="mobile.js?v=9.9"></script>
-<link rel="stylesheet" href="sys.css?v=10.15"><script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/cutting-theme.css?v=1"><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"></head>
+<link rel="stylesheet" href="sys.css?v=10.15"><script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/cutting-theme.css?v=1"><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"><script defer src="/assets/live-data.js?v=1"></script></head>
 <body class="cutting-page">
 <div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="wrap">
@@ -394,6 +394,16 @@ async function deleteSelectedTemplate(){const id=num(savedTemplateSelect.value||
 function clearRows(){itemsBody.innerHTML='';nextRowId=1;currentPlans=[];basePlans=[];currentItems=[];addItemRow();resultsWrap.innerHTML='';statusBox.textContent='تم مسح المقاسات.';}
 function loadExample(){itemsBody.innerHTML='';nextRowId=1;[[25,30,8,1500],[30,30,10,2250],[30,35,10,1400],[35,35,10,950],[40,40,12,1500],[45,45,12,1400]].forEach(([length,width,gusset,qty])=>addItemRow({length,width,gusset,qty}));grammage.value=80;priceKg.value=48;manualGram.value=80;manualPrice.value=48;refreshStockInfo();statusBox.textContent='تم تحميل مثال المقاسات المتعددة؛ اختر مصدر الفرخ ثم احسب.';}
 function applyQueryPrefill(){const q=new URLSearchParams(location.search);const length=num(q.get('length')),width=num(q.get('width')),gusset=num(q.get('gusset')),qty=num(q.get('qty'));if(q.get('paper_type'))paperType.value=q.get('paper_type');if(q.get('color'))paperColor.value=q.get('color');if(num(q.get('grammage'))>0)grammage.value=q.get('grammage');if(num(q.get('price_kg'))>0)priceKg.value=q.get('price_kg');if(length&&width&&qty){itemsBody.innerHTML='';addItemRow({length,width,gusset,qty});}else{addItemRow();addItemRow();}syncManualMaterial();}
+
+async function refreshCuttingOptimizerLists(){
+  const [data, templates]=await Promise.all([authFetch('/cutting-optimizer-stock-data'),authFetch('/cutting-optimizer-templates')]);
+  if(window.czLiveCanRender&&!window.czLiveCanRender()) return;
+  paperRows=Array.isArray(data.paper)?data.paper:[];
+  readyBagRows=Array.isArray(data.bags)?data.bags:[];
+  handleRows=Array.isArray(data.handles)?data.handles:[];
+  if(Array.isArray(templates)){const old=Number(savedTemplateSelect.value)||0;savedTemplates=templates;renderTemplateOptions(old);}
+  refreshStockInfo();
+}
 
 window.addEventListener('DOMContentLoaded',async()=>{try{const fresh=await authFetch('/current-user');user=fresh.user||user;localStorage.setItem('user',JSON.stringify(user));if(!hasPerm('perm_cutting_optimizer')){location.replace('index.html');return;}applyQueryPrefill();const [data,templatesResult]=await Promise.all([authFetch('/cutting-optimizer-stock-data'),authFetch('/cutting-optimizer-templates').catch(error=>({__error:error.message||String(error)})),loadOptimizerWorkCustodyUsers()]);paperRows=Array.isArray(data.paper)?data.paper:[];readyBagRows=Array.isArray(data.bags)?data.bags:[];handleRows=Array.isArray(data.handles)?data.handles:[];if(Array.isArray(templatesResult)){savedTemplates=templatesResult;renderTemplateOptions();}else if(templatesResult?.__error){templateStatus.innerHTML=`<span class="bad">تعذر تحميل الشغل المحفوظ: ${esc(templatesResult.__error)}</span>`;}refreshStockInfo();updateSourceUI();document.getElementById('productionModal').addEventListener('click',event=>{if(event.target.id==='productionModal')closeOptimizerProductionModal();});}catch(error){statusBox.innerHTML=`<span class="bad">${esc(error.message||'تعذر فتح مخطط القص')}</span>`;}});
 </script>

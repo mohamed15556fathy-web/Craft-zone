@@ -31,7 +31,7 @@ a{color:#2563eb;text-decoration:none}
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="mobile.css?v=9.9">
 <script src="mobile.js?v=9.9"></script>
-<link rel="stylesheet" href="sys.css?v=10.15"><script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/add-order-theme.css?v=1"><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"></head>
+<link rel="stylesheet" href="sys.css?v=10.15"><script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/add-order-theme.css?v=1"><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"><script defer src="/assets/live-data.js?v=1"></script></head>
 <body class="add-order-page">
 <div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="container">
@@ -234,8 +234,8 @@ function normalizeCustomerKey(customer = {}) {
   return `${row.id}|${row.custName}|${row.custPhone}|${row.custAddress}`;
 }
 
-async function loadCustomersList() {
-  if (customersData.length) return customersData;
+async function loadCustomersList(force = false) {
+  if (!force && customersData.length) return customersData;
   try {
     const rows = await authFetch('/customers-list');
     const uniq = new Map();
@@ -1103,7 +1103,7 @@ function applyItemProductTypeUI(index){
 }
 function renderStageProductTypeSelect(index){const select=el(index,'product_type');if(!select)return;const current=select.value||'شنط';select.innerHTML=stageProductTypeOptionsHtml(current);select.value=stageProductTypes().includes(current)?current:'شنط';}
 function onItemProductTypeChange(index){const select=el(index,'form_id');if(select)delete select.dataset.manual;renderStageFormSelect(index);applyItemProductTypeUI(index);autoPickFormForSize(index);updateStagePreview(index);}
-async function loadOrderStageOptions(){try{orderStageOptions=await authFetch('/order-stage-options');if(Number(orderStageOptions?.settings?.cut_allowance_cm)>=0)FORM_CUT_ALLOWANCE_CM=Number(orderStageOptions.settings.cut_allowance_cm)||0;itemCardIndices().forEach(i=>{renderStageProductTypeSelect(i);renderStageFormSelect(i);applyItemProductTypeUI(i);autoPickFormForSize(i);updateStagePreview(i)})}catch(_){orderStageOptions={forms:[],settings:{}}}}
+async function loadOrderStageOptions(){try{const next=await authFetch('/order-stage-options');if(window.czLiveCanRender&&!window.czLiveCanRender())return;orderStageOptions=next;if(Number(orderStageOptions?.settings?.cut_allowance_cm)>=0)FORM_CUT_ALLOWANCE_CM=Number(orderStageOptions.settings.cut_allowance_cm)||0;itemCardIndices().forEach(i=>{renderStageProductTypeSelect(i);renderStageFormSelect(i);applyItemProductTypeUI(i);autoPickFormForSize(i);updateStagePreview(i)})}catch(_){orderStageOptions={forms:[],settings:{}}}}
 function selectedStageForm(index){const id=Number(el(index,'form_id')?.value||0);return (orderStageOptions.forms||[]).find(f=>Number(f.id)===id)||null}
 function classFromDims(l,w){const mx=Math.max(Number(l||0),Number(w||0)),mn=Math.min(Number(l||0),Number(w||0));if(mx<=stageSetting('sheet_quarter_max_long',50)&&mn<=stageSetting('sheet_quarter_max_short',35))return'quarter';if(mx<=stageSetting('sheet_half_max_long',70)&&mn<=stageSetting('sheet_half_max_short',50))return'half';return'full'}
 function autoStageClass(index,requested='auto'){const form=el(index,'has_breaking')?.checked?selectedStageForm(index):null;if(form)return classFromDims(withCutAllowance(form.length),withCutAllowance(form.width));if(['quarter','half','full'].includes(requested))return requested;const l=Number(el(index,'l')?.value||0),w=Number(el(index,'w')?.value||0),g=Number(el(index,'g')?.value||0),cw=w+g+2,cl=l+g/2+2;return classFromDims(cw,cl)}

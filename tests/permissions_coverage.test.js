@@ -33,6 +33,7 @@ const SELF_SERVICE = new Set([
   // يكون عدّى صلاحية الصفحة اللي بتستخدمها.
   'GET /customers-list', 'GET /active-users-lite', 'GET /dashboard-data', 'GET /low-stock',
   'GET /dashboard-summary', 'GET /users-dashboard-lite', 'GET /quick-links', 'GET /store-sync-status',
+  'GET /data-revision', // إشارة تحديث عامة لحسابات المصنع فقط، لا تحتوي بيانات السجلات.
 ]);
 
 const PUBLIC = new Set([

@@ -245,7 +245,7 @@ body.orders-page{background:var(--cream)!important;padding:0!important;font-fami
 </style>
 <link rel="stylesheet" href="assets/order-detail.css?v=1">
 <script src="assets/order-detail.js?v=1"></script>
-<link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"></head>
+<link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"><script defer src="/assets/live-data.js?v=1"></script></head>
 <body class="orders-page">
 <div class="app">
 <aside class="side" data-shell="side"></aside>
@@ -1790,6 +1790,7 @@ async function loadOrdersPage(page=1,opts={}){
   try{ data=await authFetch('/get-orders?'+params.toString()); }
   catch(e){ if(seq===ordersFetchSeq) alert(e.message||'تعذّر تحميل الأوردرات'); return false; }
   if(seq!==ordersFetchSeq) return false;
+  if (window.czLiveCanRender && !window.czLiveCanRender()) return false;
   ordersData=(data.rows||[]).map(o=>({ ...o, notes:cleanOrderNoteText(o.notes), items:Array.isArray(o.items)?o.items.map(item=>({...item,notes:cleanOrderNoteText(item.notes)})):o.items, custPhone:normalizePhoneDigits(o.custPhone||''), status: normalizedStatusText(o.status) })).sort((a,b)=>Number(b.order_sort_id||b.id||0)-Number(a.order_sort_id||a.id||0));
   ordersPage={page:data.page||1,pageSize:data.pageSize||ordersPageSize(),total:data.total||0,rowsTotal:data.rowsTotal||0,totalPages:data.totalPages||1,from:data.from||0,to:data.to||0,ordersOnPage:(data.rows||[]).length};
   if(data.filters) applyOrderFilterOptions(data.filters);

@@ -51,7 +51,7 @@ html[data-theme="dark"] th{background:#0e1c2e;color:#9fb3c8}
 html[data-theme="dark"] th,html[data-theme="dark"] td{border-color:#1f3350}
 @media(max-width:640px){.tmain{padding:14px 12px 32px}}
 </style>
-</head>
+<script defer src="/assets/live-data.js?v=1"></script></head>
 <body>
 <main class="tmain">
   <div class="head">
@@ -193,6 +193,7 @@ html[data-theme="dark"] th,html[data-theme="dark"] td{border-color:#1f3350}
     }).catch(function(e){ show('msg',e.message||'مش قادر أطبق النسبة'); });
   }
   window.czAdmin={ save:save, approve:approve, reject:reject, applyAll:applyAll };
+  window.czReloadLiveData = function(){ return Promise.all([loadRequests(), loadAccounts()]); };
   Promise.all([loadRequests(), loadAccounts()]).catch(function(e){
     if(String(e.message||'').indexOf('unauth')>=0) return;
     show('msg',e.message||'مش قادر أحمّل البيانات');

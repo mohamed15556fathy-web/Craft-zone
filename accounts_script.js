@@ -935,19 +935,16 @@ function reportPartialSummary(errors) {
 }
 function reloadAll() {
   clearAccountsAlert();
-  loadSummary().catch((e) => reportAccountsLoadError("ملخص الحسابات", e));
-  loadCash().catch((e) => reportAccountsLoadError("السيولة والموجودات", e));
-  if (!expenseLogWrap.classList.contains("hidden")) loadExpenses();
-  if (
-    !partnerLogWrap.classList.contains("hidden") ||
-    !partnerSectionWrap.classList.contains("hidden")
-  )
-    loadPartnerWithdrawals();
-  if (!expensesOnly && !cashLogWrap.classList.contains("hidden")) loadCashLog();
-  if (!expensesOnly && !costLogWrap.classList.contains("hidden")) loadCosts();
-  if (!expensesOnly && !salesLogWrap.classList.contains("hidden")) loadSales();
-  if (!expensesOnly && !purchasesLogWrap.classList.contains("hidden"))
-    loadPurchases();
+  const tasks = [loadSummary().catch((e) => reportAccountsLoadError("ملخص الحسابات", e)),
+    loadCash().catch((e) => reportAccountsLoadError("السيولة والموجودات", e))];
+  if (!expenseLogWrap.classList.contains("hidden")) tasks.push(loadExpenses());
+  if (!partnerLogWrap.classList.contains("hidden") || !partnerSectionWrap.classList.contains("hidden"))
+    tasks.push(loadPartnerWithdrawals());
+  if (!expensesOnly && !cashLogWrap.classList.contains("hidden")) tasks.push(loadCashLog());
+  if (!expensesOnly && !costLogWrap.classList.contains("hidden")) tasks.push(loadCosts());
+  if (!expensesOnly && !salesLogWrap.classList.contains("hidden")) tasks.push(loadSales());
+  if (!expensesOnly && !purchasesLogWrap.classList.contains("hidden")) tasks.push(loadPurchases());
+  return Promise.allSettled(tasks);
 }
 // لو بيانات المستخدم المحفوظة في المتصفح قديمة (صلاحيات جديدة اتضافت بعد آخر تسجيل دخول)
 // كانت الكروت بتتخفي أو تظهر «مخفي» من غير سبب واضح. بنحدّثها من السيرفر عند فتح الصفحة.

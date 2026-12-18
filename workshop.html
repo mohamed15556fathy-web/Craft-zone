@@ -66,7 +66,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
 <link rel="stylesheet" href="mobile.css?v=10.0">
 <script src="mobile.js?v=10.0"></script>
 <link rel="stylesheet" href="assets/workshop-theme.css?v=2">
-<script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"></head>
+<script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"><script defer src="/assets/live-data.js?v=1"></script></head>
 <body class="workshop-page"><div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="header">
   <div>
@@ -904,6 +904,7 @@ function showTab(name){
   try{ localStorage.setItem('wk_tab',name); }catch(e){}
   if(name==='statement'&&$('sWorker').value) loadStatement();
   if(name==='money'&&D.can.approve&&$('pWorker').value) loadPayoutSuggestion();
+  if(name==='production'&&D.can.manage) loadOrders();
 }
 
 /* ===================== المقاولة وتركيب اليد ===================== */
@@ -1001,9 +1002,11 @@ async function guardWorkshopAccess(){
 }
 
 /* ===================== التحميل ===================== */
-async function loadAll(){
+async function loadAll(initialData){
   try{
-    D=await authFetch('/workshop-dashboard-data'+qs());
+    const next=initialData || await authFetch('/workshop-dashboard-data'+qs());
+    if (window.czLiveCanRender && !window.czLiveCanRender()) return;
+    D=next;
     const can=D.can||{};
     $('workerForm').classList.toggle('hidden',!can.manage);
     $('costForms').classList.toggle('hidden',!can.manage);
@@ -1031,7 +1034,11 @@ async function loadAll(){
   $('sFrom').value=isoDate(st); $('sTo').value=isoDate(en);
   let saved='overview'; try{ saved=localStorage.getItem('wk_tab')||'overview'; }catch(e){}
   showTab(saved);
-  guardWorkshopAccess().then(ok=>{ if(ok){ loadAll(); loadOrders(); } });
+  // الطلبين محميين من السيرفر؛ شغّلهم مع بعض بدل انتظار رد الصلاحيات قبل تحميل الجدول.
+  const initialData=authFetch('/workshop-dashboard-data'+qs()).catch(()=>null);
+  Promise.all([guardWorkshopAccess(),initialData]).then(([ok,data])=>{
+    if(ok){ loadAll(data); if(saved==='production') loadOrders(); }
+  });
   document.documentElement.classList.remove('auth-loading');
   document.documentElement.classList.add('auth-ready');
 })();

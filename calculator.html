@@ -65,7 +65,7 @@ textarea{resize:vertical;min-height:82px}
 <link rel="stylesheet" href="mobile.css?v=9.9">
 <script src="mobile.js?v=9.9"></script>
 <link rel="stylesheet" href="assets/calculator-theme.css?v=1">
-<script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"></head>
+<script src="assets/theme-boot.js?v=10.19.3"></script><link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3"><script defer src="/assets/live-data.js?v=1"></script></head>
 <body class="calc-page"><div class="app"><aside class="side" data-shell="side"></aside><div class="main"><div class="topbar" data-shell="top"></div><main class="page">
 <div class="wrap">
   <div class="top calc-title">
@@ -1350,6 +1350,21 @@ function renderSummary(){
     if(el && el.tagName === 'SELECT') el.addEventListener('change', ()=>{ if(id==='printType') updatePrintFields(); if(id==='paper_type') updateMaterialUI(); calculateAll(); });
   });
 });
+async function refreshCalculatorStock(){
+  if (!window.__calcReady) return;
+  const next=await authFetch('/calculator-stock-data');
+  if(window.czLiveCanRender&&!window.czLiveCanRender()) return;
+  papers=(Array.isArray(next.paper)?next.paper:[]).map(p=>({...p,paper_type:paperTypeOf(p),color:isCoatedPaperType(paperTypeOf(p))?'أبيض':p.color}));
+  handles=Array.isArray(next.handles)?next.handles:[];
+  populateSelectOptions(handle_color,['بني','أبيض','أسود',...handles.map(row=>row?.color)],{includeBlank:true,blankLabel:'تلقائي: نفس لون الشنطة'});
+  stageSettings=next.stage_settings||{};
+  if (stageSettings.cut_allowance_cm!==undefined && Number(stageSettings.cut_allowance_cm)>=0) FORM_CUT_ALLOWANCE_CM=num(stageSettings.cut_allowance_cm,1.5);
+  for (const [key,def] of [['default_price_kraft_brown',50],['default_price_kraft_white',60],['default_price_print_white',54]]) {
+    const node=document.getElementById(key); if(node) node.value=String(num(stageSettings[key],def));
+  }
+  availableForms=Array.isArray(next.forms)?next.forms:[];
+  renderFormSelect(); refreshVirtualSheetColorOptions(); refreshVirtualDefaultPrice(); calculateAll();
+}
 window.addEventListener('DOMContentLoaded', async ()=>{
   try{
     l.value = '0';
