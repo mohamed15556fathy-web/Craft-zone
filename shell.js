@@ -117,10 +117,13 @@ window.czPerm=function(key){
     }
     var extras = [];
     try { extras = JSON.parse(sel.getAttribute('data-cz-extra') || '[]') || []; } catch (e) { extras = []; }
-    extras.forEach(function (x) {
-      html += '<option value="' + czEsc(x.value == null ? '' : x.value) + '">' + czEsc(x.label == null ? x.value : x.label) + '</option>';
-    });
+    var extrasHtml = extras.map(function (x) {
+      return '<option value="' + czEsc(x.value == null ? '' : x.value) + '">' + czEsc(x.label == null ? x.value : x.label) + '</option>';
+    }).join('');
+    var extrasAfter = sel.getAttribute('data-cz-extra-pos') === 'after';
+    if (!extrasAfter) html += extrasHtml;
     opts.forEach(function (o) { html += '<option value="' + czEsc(o.value) + '">' + czEsc(o.label) + '</option>'; });
+    if (extrasAfter) html += extrasHtml;
     sel.innerHTML = html;
     var keep = false;
     for (var i = 0; i < sel.options.length; i += 1) { if (sel.options[i].value === current) { keep = true; break; } }
