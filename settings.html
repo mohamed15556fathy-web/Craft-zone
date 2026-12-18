@@ -84,7 +84,7 @@ let data={settings:[],catalogs:[],active_users:[]};
 const hashSections={'#health':'health','#store-link':'storelink','#mobile-app':'mobileapp'};
 let activeSection=hashSections[location.hash]||'security';
 window.addEventListener('hashchange',()=>setSection(hashSections[location.hash]||'security'));
-const catalogLabels={paper_types:'أنواع الورق',handle_types:'أنواع اليد',print_types:'أنواع الطباعة',lamination_types:'أنواع السلوفان/التغليف',order_statuses:'حالات الأوردر',expense_categories:'تصنيفات المصاريف',partner_account_types:'أنواع حساب الشريك',bosta_governorates:'محافظات بوسطة'};
+const catalogLabels={paper_types:'أنواع الورق',handle_types:'أنواع اليد',print_types:'أنواع الطباعة',lamination_types:'أنواع السلوفان/التغليف',order_statuses:'حالات الأوردر',expense_categories:'تصنيفات المصاريف',partner_account_types:'أنواع حساب الشريك',payment_types:'حالات الدفع',priorities:'الأولويات',order_pages:'أسماء الصفحات',bag_colors:'ألوان الشنط',handle_colors:'ألوان اليد',bosta_governorates:'محافظات بوسطة'};
 // كل قسم بيعرض القوائم بتاعته (types) والإعدادات الرقمية بتاعته (settings = تصنيفات app_settings).
 // null معناها «اعرض كل حاجة».
 const sectionInfo={

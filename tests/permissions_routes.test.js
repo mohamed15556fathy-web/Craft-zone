@@ -28,6 +28,13 @@ test('كل مسار كتابة واقف على صلاحية تفصيلية',()=>
     && !SELF_SERVICE.has(r.path) && !r.path.startsWith(TRADER_PREFIX));
   assert.deepEqual(missing.map(r=>`${r.file} ${r.method} ${r.path}`),[]);
 });
+test('مسار القوائم /app-lists متاح لأي مستخدم مسجل من غير صلاحية',()=>{
+  const rows=scan().filter(r=>r.path==='/app-lists');
+  assert.equal(rows.length,1,'لازم مسار واحد بس اسمه /app-lists');
+  assert.equal(rows[0].method,'GET');
+  assert.ok(rows[0].auth,'لازم تسجيل دخول');
+  assert.deepEqual(rows[0].perms,[],'مش المفروض يطلب صلاحية');
+});
 test('مفاتيح الصلاحيات في الكتالوج فريدة وليها عناوين',()=>{
   const catalog=require('../lib/permissions_catalog');
   const keys=catalog.ITEMS.map(i=>i.key);

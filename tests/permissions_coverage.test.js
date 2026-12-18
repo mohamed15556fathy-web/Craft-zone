@@ -34,6 +34,9 @@ const SELF_SERVICE = new Set([
   'GET /customers-list', 'GET /active-users-lite', 'GET /dashboard-data', 'GET /low-stock',
   'GET /dashboard-summary', 'GET /users-dashboard-lite', 'GET /quick-links', 'GET /store-sync-status',
   'GET /data-revision', // إشارة تحديث عامة لحسابات المصنع فقط، لا تحتوي بيانات السجلات.
+  // كتالوج القوائم المنسدلة (حالات/أنواع/ألوان/أولويات) لأي مستخدم مسجل:
+  // أسماء عرض بس، والمصدر جدول القوائم نفسه.
+  'GET /app-lists',
 ]);
 
 const PUBLIC = new Set([

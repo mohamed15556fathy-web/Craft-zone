@@ -149,6 +149,37 @@ const APP_SETTINGS_CACHE = {
   idle_timeout_seconds: String(Math.max(60, Number(process.env.SESSION_IDLE_SECONDS || 180) || 180)),
   location_tracking_enabled: String(process.env.LOCATION_TRACKING_ENABLED || '1')
 };
+/* كل القوائم المنسدلة مصدرها جدول system_catalog_items. الكاش ده بيتحمّل عند
+   التشغيل وبيتحدّث بعد أي تعديل في القوائم، عشان التحقق في السيرفر يبقى من نفس
+   الداتا اللي الشاشات بتعرضها. القيم اللي تحت دي أول تشغيل بس. */
+const CATALOG_LIST_CACHE = Object.create(null);
+const PRIORITY_FALLBACK = Object.freeze(['عادي', 'مستعجل', 'عاجل']);
+const PAYMENT_TYPE_FALLBACK = Object.freeze(['لم يتم الدفع', 'عربون', 'آجل', 'مدفوع كامل']);
+const BAG_COLOR_FALLBACK = Object.freeze([{ key: 'بني', label: 'كرافت بني', hex: '#b07a45' }, { key: 'أبيض', label: 'كرافت أبيض', hex: '#f3ece0' }]);
+const HANDLE_COLOR_FALLBACK = Object.freeze(['بني', 'أبيض', 'أسود', 'ذهبي']);
+async function refreshCatalogListCache() {
+  try {
+    const rows = await allAsync(`SELECT catalog_type,name,code,extra_json FROM system_catalog_items WHERE COALESCE(is_active,1)=1 ORDER BY catalog_type, sort_order, id`);
+    const next = Object.create(null);
+    for (const row of rows) {
+      const type = String(row.catalog_type || '').trim();
+      const name = String(row.name || '').trim();
+      if (!type || !name) continue;
+      if (!next[type]) next[type] = [];
+      next[type].push({ name, code: String(row.code || '').trim(), extra: safeJsonParse(row.extra_json, {}) || {} });
+    }
+    for (const key of Object.keys(CATALOG_LIST_CACHE)) delete CATALOG_LIST_CACHE[key];
+    Object.assign(CATALOG_LIST_CACHE, next);
+  } catch (_) {}
+}
+function catalogItemsSync(type, fallback = []) {
+  const rows = CATALOG_LIST_CACHE[String(type || '').trim()];
+  return rows && rows.length ? rows : [];
+}
+function catalogNamesSync(type, fallback = []) {
+  const list = catalogItemsSync(type).map(r => r.name).filter(Boolean);
+  return list.length ? list : (Array.isArray(fallback) ? fallback.slice() : []);
+}
 function getCachedSetting(key, fallback = '') {
   const k = String(key || '').trim();
   return Object.prototype.hasOwnProperty.call(APP_SETTINGS_CACHE, k) ? String(APP_SETTINGS_CACHE[k]) : String(fallback || '');
@@ -604,12 +635,25 @@ async function seedDefaultCatalogItems() {
     lamination_types: ['لامع','مط'],
     order_statuses: (typeof ALL_ORDER_STATUSES !== 'undefined' ? ALL_ORDER_STATUSES : []),
     expense_categories: ['مصاريف تشغيل','مصاريف إدارية','إيجار','مرتبات','شحن','صيانة','إعلانات','أخرى'],
-    partner_account_types: ['شريك مستقل','أدمن من المستخدمين']
+    partner_account_types: ['شريك مستقل','أدمن من المستخدمين'],
+    payment_types: (typeof PAYMENT_TYPE_FALLBACK !== 'undefined' ? PAYMENT_TYPE_FALLBACK.slice() : []),
+    priorities: (typeof PRIORITY_FALLBACK !== 'undefined' ? PRIORITY_FALLBACK.slice() : []),
+    order_pages: (typeof ORDER_PAGE_NAMES !== 'undefined' ? ORDER_PAGE_NAMES.slice() : [])
   };
   let idx = 1;
   for (const [type, values] of Object.entries(groups)) {
     idx = 1;
     for (const value of values) await seedCatalogItem(type, value, '', idx++);
+  }
+  // ألوان الشنط واليد: اللون نفسه هو الاسم، وكود اللون (hex) بيتخزن في عمود code.
+  idx = 1;
+  for (const color of (typeof BAG_COLOR_FALLBACK !== 'undefined' ? BAG_COLOR_FALLBACK : [])) {
+    await seedCatalogItem('bag_colors', color.key, color.hex || '', idx++, { label: color.label || color.key });
+  }
+  idx = 1;
+  for (const color of (typeof HANDLE_COLOR_FALLBACK !== 'undefined' ? HANDLE_COLOR_FALLBACK : [])) {
+    const hex = (typeof TRADER_COLOR_HEX !== 'undefined' && TRADER_COLOR_HEX[color]) || '';
+    await seedCatalogItem('handle_colors', color, hex, idx++, {});
   }
   idx = 1;
   for (const item of (typeof BOSTA_FALLBACK_LOCATIONS !== 'undefined' ? BOSTA_FALLBACK_LOCATIONS : [])) {
@@ -617,6 +661,8 @@ async function seedDefaultCatalogItems() {
     let z = 1;
     for (const zone of (item.zones || [])) await seedCatalogItem(`bosta_zones:${item.label}`, zone, zone, z++);
   }
+  // أي تشغيل للسكيما (تشغيل السيرفر أو استرجاع نسخة احتياطية) بيعيد تحميل كاش القوائم.
+  await refreshCatalogListCache();
 }
 function googleMapsUrl(latitude, longitude) {
   const lat = Number(latitude);
@@ -1929,7 +1975,9 @@ const STORE_SITE_PAGE_NAME = 'Craft Zone Site';
 const ORDER_PAGE_NAMES = Object.freeze(['El7amd Factory - مصنع الحمد','Craft Zone','Craft House - بــيت الكرافت',STORE_SITE_PAGE_NAME]);
 function normalizeOrderPageName(value='') {
   const clean = String(value || '').trim().replace(/\s+/g, ' ');
-  return ORDER_PAGE_NAMES.includes(clean) ? clean : '';
+  if (!clean) return '';
+  const allowed = catalogNamesSync('order_pages', ORDER_PAGE_NAMES);
+  return allowed.includes(clean) ? clean : '';
 }
 function roundMoney(value) {
   return Math.round((Number(value) || 0) * 100) / 100;
@@ -3977,7 +4025,7 @@ function detectDeviceInfo(ua = '') {
   return { deviceType, os, browser, label: `${deviceType} | ${os} | ${browser}` };
 }
 function normalizePriority(value) {
-  const allowed = ['عادي', 'مستعجل', 'عاجل'];
+  const allowed = catalogNamesSync('priorities', PRIORITY_FALLBACK);
   const v = String(value || '').trim();
   return allowed.includes(v) ? v : 'عادي';
 }
@@ -6371,7 +6419,10 @@ function orderStatusExpr(alias = 'o') {
   return `(CASE WHEN TRIM(COALESCE(${alias}.status,'')) IN ('يوجد مشكلة','في مشكلة') THEN 'في مشكله' ELSE COALESCE(NULLIF(TRIM(${alias}.status),''),'أوردر جديد') END)`;
 }
 function orderPriorityExpr(alias = 'o') {
-  return `(CASE WHEN TRIM(COALESCE(${alias}.priority,'')) IN ('عادي','مستعجل','عاجل') THEN TRIM(${alias}.priority) ELSE 'عادي' END)`;
+  const allowed = catalogNamesSync('priorities', PRIORITY_FALLBACK);
+  const list = allowed.map(v => `'${String(v).replace(/'/g, "''")}'`).join(',');
+  const first = String(allowed[0] || 'عادي').replace(/'/g, "''");
+  return `(CASE WHEN TRIM(COALESCE(${alias}.priority,'')) IN (${list}) THEN TRIM(${alias}.priority) ELSE '${first}' END)`;
 }
 // نفس حساب مقاس زنكة الأوفست اللي في صفحة الأوردرات، مكتوب في SQL عشان الفلترة
 // بالمقاس تفضل على السيرفر.
@@ -11271,6 +11322,47 @@ app.get('/permissions-catalog', authRequired, async (req, res) => {
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+/* القوائم المنسدلة للتطبيق والموقع: مسار واحد متاح لأي مستخدم مسجل من غير
+   صلاحية إضافية، لأنه كتالوج عرض (أسماء حالات وأنواع وألوان) مش بيانات حساسة.
+   المصدر جدول system_catalog_items، فأي إضافة أو تعطيل في الإعدادات بتظهر هنا. */
+app.get('/app-lists', authRequired, async (req, res) => {
+  try {
+    const text = (type, fallback) => catalogNamesSync(type, fallback);
+    const colorItems = (type, fallback) => {
+      const rows = catalogItemsSync(type).map(r => ({
+        key: r.name,
+        label: String(r.extra?.label || r.name || '').trim() || r.name,
+        hex: String(r.code || r.extra?.hex || '').trim() || traderColorHex(r.name)
+      })).filter(x => x.key);
+      if (rows.length) return rows;
+      return (Array.isArray(fallback) ? fallback : []).map(x => typeof x === 'string'
+        ? { key: x, label: x, hex: traderColorHex(x) }
+        : { key: x.key, label: x.label || x.key, hex: x.hex || traderColorHex(x.key) });
+    };
+    const handleColorRows = await allAsync(`SELECT DISTINCT TRIM(color) AS color FROM handles WHERE TRIM(COALESCE(color,'')) <> ''`).catch(() => []);
+    const handleColors = colorItems('handle_colors', HANDLE_COLOR_FALLBACK);
+    const seenHandle = new Set(handleColors.map(c => c.key));
+    for (const row of handleColorRows) {
+      const key = String(row.color || '').trim();
+      if (!key || seenHandle.has(key)) continue;
+      seenHandle.add(key);
+      handleColors.push({ key, label: key, hex: traderColorHex(key) });
+    }
+    res.json({
+      version: 1,
+      order_statuses: text('order_statuses', typeof ALL_ORDER_STATUSES !== 'undefined' ? ALL_ORDER_STATUSES : []),
+      print_types: text('print_types', []),
+      handle_types: text('handle_types', []),
+      expense_categories: text('expense_categories', []),
+      paper_types: text('paper_types', []),
+      order_pages: text('order_pages', ORDER_PAGE_NAMES),
+      bag_colors: colorItems('bag_colors', BAG_COLOR_FALLBACK),
+      handle_colors: handleColors,
+      payment_types: text('payment_types', PAYMENT_TYPE_FALLBACK),
+      priorities: text('priorities', PRIORITY_FALLBACK)
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/current-user', authRequired, async (req, res) => {
   try {
     res.json({
@@ -12381,6 +12473,7 @@ app.post('/system-catalog-item', authRequired, requirePerm('perm_system_config')
       const ins = await runAsync(`INSERT INTO system_catalog_items (catalog_type,name,code,extra_json,sort_order,is_active,created_at,updated_at,updated_by) VALUES (?,?,?,?,?,?,?,?,?)`, [catalogType, name, code, extraJson, sortOrder, isActive, new Date().toISOString(), new Date().toISOString(), req.user.full_name || req.user.username]);
       savedId = ins.lastID;
     }
+    await refreshCatalogListCache();
     await recordAudit({ req, action: id ? 'update-catalog-item' : 'create-catalog-item', entity_type: 'system_catalog_item', entity_id: savedId, details: `${catalogType} | ${name} | ${code}` });
     res.json({ success: true, id: savedId });
   } catch (e) {
@@ -12394,6 +12487,7 @@ app.delete('/system-catalog-item/:id', authRequired, requirePerm('perm_system_co
     const row = await getAsync(`SELECT * FROM system_catalog_items WHERE id=?`, [id]);
     if (!row) return res.status(404).json({ error: 'العنصر غير موجود' });
     await runAsync(`UPDATE system_catalog_items SET is_active=0, updated_at=?, updated_by=? WHERE id=?`, [new Date().toISOString(), req.user.full_name || req.user.username, id]);
+    await refreshCatalogListCache();
     await recordAudit({ req, action: 'disable-catalog-item', entity_type: 'system_catalog_item', entity_id: id, details: `${row.catalog_type || ''} | ${row.name || ''}` });
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -20857,6 +20951,7 @@ ensureSchema().then(async (schemaState) => {
   // عشان أي مفتاح جديد يبان في شاشة الإعدادات من غير تدخل يدوي.
   await seedDefaultAppSettings().catch(() => {});
   await refreshAppSettingsCache().catch(() => {});
+  await refreshCatalogListCache().catch(() => {});
   // v10.12: الجلسات اللي كانت في الذاكرة قبل الـ restart بترجع من قاعدة البيانات،
   // وقيمة الخمول القديمة (180 ثانية) بتتحدّث مرة واحدة لـ 30 يوم.
   await restoreSessionsFromDb();
