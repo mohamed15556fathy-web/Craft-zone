@@ -11355,6 +11355,7 @@ app.get('/app-lists', authRequired, async (req, res) => {
       handle_types: text('handle_types', []),
       expense_categories: text('expense_categories', []),
       paper_types: text('paper_types', []),
+      lamination_types: text('lamination_types', ['لامع', 'مط']),
       order_pages: text('order_pages', ORDER_PAGE_NAMES),
       bag_colors: colorItems('bag_colors', BAG_COLOR_FALLBACK),
       handle_colors: handleColors,
