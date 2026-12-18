@@ -513,6 +513,7 @@ async function seedDefaultAppSettings() {
     ['trader_grammages', getCachedSetting('trader_grammages', '100,120'), 'الجرامات المتاحة لطلب التاجر (مفصولة بفاصلة)', 'التجار'],
     ['trader_print_types', getCachedSetting('trader_print_types', 'أوفست,سلك سكرين,سادة'), 'أنواع الطباعة المتاحة لطلب التاجر (مفصولة بفاصلة)', 'التجار'],
     ['trader_default_margin_pct', getCachedSetting('trader_default_margin_pct', '25'), 'نسبة ربح التاجر الافتراضية %', 'التجار'],
+    ['user_display_aliases', getCachedSetting('user_display_aliases', '{"admin":"محمد","abdelrahman":"بودا"}'), 'أسماء عرض حسابات المستخدمين (JSON: اسم الدخول ← الاسم الظاهر)', 'الأمان'],
     ['partner_share_mode_default', getCachedSetting('partner_share_mode_default', 'auto'), 'طريقة حساب نسبة الشريك الجديد (auto من رأس المال أو manual)', 'الشركاء'],
     ['partner_share_basis', getCachedSetting('partner_share_basis', 'after_expenses'), 'أساس نصيب الشريك: after_expenses (بعد المصاريف العمومية) أو before_expenses (قبلها)', 'الشركاء'],
     ['auto_backup_enabled', getCachedSetting('auto_backup_enabled', '1'), 'تفعيل نسخة احتياطية تلقائية يوميًا', 'النسخ الاحتياطي'],
@@ -1002,8 +1003,22 @@ function normalizeActorUsername(value='') {
   if (lower === 'abdelrahman') return 'abdelrahman';
   return raw;
 }
+/* أسماء العرض بتاعة الحسابات بقت في إعداد user_display_aliases (JSON)،
+   مش أسماء متثبتة في الكود. */
+function userDisplayAliases() {
+  try {
+    const parsed = JSON.parse(getCachedSetting('user_display_aliases', '{}') || '{}');
+    const out = {};
+    for (const [key, value] of Object.entries(parsed || {})) {
+      const k = String(key || '').trim().toLowerCase();
+      const v = String(value || '').trim();
+      if (k && v) out[k] = v;
+    }
+    return out;
+  } catch (_) { return {}; }
+}
 function actorDisplayName(rowOrName = {}) {
-  const aliasByUsername = { admin: 'محمد', abdelrahman: 'بودا' };
+  const aliasByUsername = userDisplayAliases();
   if (typeof rowOrName === 'string') {
     const raw = String(rowOrName || '').trim();
     if (isCashboxUsername(raw)) return CASHBOX_DISPLAY_NAME;

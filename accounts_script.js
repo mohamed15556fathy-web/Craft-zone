@@ -29,7 +29,16 @@ let editingExpenseId = null,
   accountsSummary = {},
   cashSummary = {},
   currentDetailsCard = "";
-const PARTNER_OPTIONS = ["محمد"];
+// أسماء الشركاء بتيجي من جدول financial_partners، مفيش اسم متثبت في الكود.
+let PARTNER_OPTIONS = [];
+async function loadPartnerOptions() {
+  try {
+    const rows = await authFetch("/financial-partners");
+    const names = (Array.isArray(rows) ? rows : []).map((r) => normalizePartnerName(r?.name || "")).filter(Boolean);
+    PARTNER_OPTIONS = names;
+    if (typeof renderPartnerDashboard === "function") { renderPartnerDashboard(); renderPartnerTable(); }
+  } catch (_) { PARTNER_OPTIONS = []; }
+}
 let activePartnerFilter = "all";
 function authFetch(url, opts = {}) {
   opts.headers = Object.assign({}, opts.headers || {}, {
@@ -931,6 +940,7 @@ function reportPartialSummary(errors) {
 }
 function reloadAll() {
   clearAccountsAlert();
+  loadPartnerOptions().catch(() => {});
   const tasks = [loadSummary().catch((e) => reportAccountsLoadError("ملخص الحسابات", e)),
     loadCash().catch((e) => reportAccountsLoadError("السيولة والموجودات", e))];
   if (!expenseLogWrap.classList.contains("hidden")) tasks.push(loadExpenses());
