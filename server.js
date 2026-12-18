@@ -2177,11 +2177,62 @@ function resolveConfiguredBostaGovernorateLabel(cityToken='', rows=[]) {
 function resolveBostaCityLabelFromToken(cityCode='', rows=[]) {
   return resolveConfiguredBostaGovernorateLabel(cityCode, rows);
 }
+/* أسعار شحن بوسطة بقت في جدول bosta_shipping_fees. الكاش ده بيتحمّل من
+   قاعدة البيانات، والثوابت القديمة بتستخدم كقيمة أولية للترحيل بس. */
+let BOSTA_FEE_CACHE = { rows: [], loadedAt: 0 };
+async function refreshBostaFeeCache(force = false) {
+  const fresh = force || !BOSTA_FEE_CACHE.loadedAt || (Date.now() - BOSTA_FEE_CACHE.loadedAt) > 60_000;
+  if (!fresh) return BOSTA_FEE_CACHE.rows;
+  try {
+    const rows = await allAsync(`SELECT governorate, zone, package_type, base_fee FROM bosta_shipping_fees`);
+    BOSTA_FEE_CACHE = { rows, loadedAt: Date.now() };
+  } catch (_) { BOSTA_FEE_CACHE = { rows: [], loadedAt: Date.now() }; }
+  return BOSTA_FEE_CACHE.rows;
+}
+function cachedBostaFee(cityLabel='', zoneLabel='', packageType='Parcel') {
+  const rows = BOSTA_FEE_CACHE.rows || [];
+  if (!rows.length) return null;
+  const cityKey = normalizeArabicLocationText(String(cityLabel || '').replace(/^__label__:/, '').trim());
+  const zoneKey = normalizeArabicLocationText(String(zoneLabel || '').trim());
+  const type = String(packageType || 'Parcel');
+  const match = rows.find(r => normalizeArabicLocationText(r.governorate) === cityKey
+    && normalizeArabicLocationText(r.zone || '') === zoneKey && String(r.package_type || 'Parcel') === type);
+  if (match) return Number(match.base_fee);
+  return null;
+}
+async function ensureBostaFeeTable() {
+  await runAsync(`CREATE TABLE IF NOT EXISTS bosta_shipping_fees (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    governorate TEXT NOT NULL,
+    zone TEXT DEFAULT '',
+    package_type TEXT DEFAULT 'Parcel',
+    base_fee REAL NOT NULL DEFAULT 0,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_by TEXT DEFAULT ''
+  )`);
+  await runAsync(`CREATE UNIQUE INDEX IF NOT EXISTS ix_bosta_fee_key ON bosta_shipping_fees(governorate, zone, package_type)`);
+  const existing = await getAsync(`SELECT COUNT(*) c FROM bosta_shipping_fees`);
+  if (Number(existing?.c || 0) > 0) return;
+  // أول مرة بس: ننقل الأرقام اللي كانت في الكود للجدول.
+  const rows = [];
+  for (const [gov, fee] of Object.entries(BOSTA_BASE_FEES_BY_CITY)) {
+    const overrides = (BOSTA_ZONE_BASE_OVERRIDES[gov] || {});
+    for (const [zone, value] of Object.entries(overrides)) rows.push([gov, zone, 'Parcel', Number(value) || 0]);
+    rows.push([gov, '', 'Parcel', Number(fee) || 0]);
+  }
+  for (const [type, adjust] of Object.entries(BOSTA_PACKAGE_TYPE_ADJUSTMENTS)) {
+    if (!Number(adjust)) continue;
+    for (const [gov, fee] of Object.entries(BOSTA_BASE_FEES_BY_CITY)) rows.push([gov, '', type, roundMoney(Number(fee) + Number(adjust))]);
+  }
+  for (const row of rows) await runAsync(`INSERT OR IGNORE INTO bosta_shipping_fees (governorate, zone, package_type, base_fee, updated_by) VALUES (?,?,?,?, 'system')`, row);
+}
 function localBostaBaseFee(cityLabel='', zoneLabel='', packageType='Parcel') {
   const cityName = String(cityLabel || '').replace(/^__label__:/, '').trim();
   const zoneName = String(zoneLabel || '').trim();
   const cityKey = normalizeArabicLocationText(cityName);
   const zoneKey = normalizeArabicLocationText(zoneName);
+  const fromTable = cachedBostaFee(cityName, zoneName, packageType);
+  if (fromTable !== null && Number.isFinite(fromTable)) return roundMoney(fromTable);
   let base = 120;
   for (const [label, value] of Object.entries(BOSTA_BASE_FEES_BY_CITY)) {
     if (normalizeArabicLocationText(label) === cityKey) { base = Number(value) || base; break; }
@@ -4489,6 +4540,8 @@ async function ensureSchema({ force = false } = {}) {
     // v10.23: أعمدة الورق المستهلك على مسار Fast Start كمان.
     try { await ensurePaperConsumedSchema(); }
     catch (e) { console.warn('paper consumed columns skipped (fast start):', e.message); }
+    try { await ensureBostaFeeTable(); await refreshBostaFeeCache(true); }
+    catch (e) { console.warn('bosta fee table skipped (fast start):', e.message); }
     return { mode: 'fast', version: DATABASE_SCHEMA_VERSION };
   }
   await runAsync(`CREATE TABLE IF NOT EXISTS users (
@@ -12226,6 +12279,30 @@ app.post('/system-backup-now', authRequired, requirePerm('perm_backup_restore'),
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+app.get('/bosta-shipping-fees', authRequired, requirePerm('perm_store_settings'), async (req, res) => {
+  try {
+    await ensureBostaFeeTable();
+    const rows = await allAsync(`SELECT id,governorate,zone,package_type,base_fee,updated_at,updated_by FROM bosta_shipping_fees ORDER BY governorate, zone, package_type`);
+    res.json({ rows });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/bosta-shipping-fee', authRequired, requirePerm('perm_store_settings'), async (req, res) => {
+  try {
+    await ensureBostaFeeTable();
+    const governorate = String(req.body?.governorate || '').trim();
+    const zone = String(req.body?.zone || '').trim();
+    const packageType = String(req.body?.package_type || 'Parcel').trim() || 'Parcel';
+    const fee = Number(req.body?.base_fee);
+    if (!governorate) return res.status(400).json({ error: 'اختار المحافظة' });
+    if (!Number.isFinite(fee) || fee < 0 || fee > 100000) return res.status(400).json({ error: 'اكتب سعر شحن صحيح' });
+    await runAsync(`INSERT INTO bosta_shipping_fees (governorate, zone, package_type, base_fee, updated_at, updated_by)
+      VALUES (?,?,?,?,?,?) ON CONFLICT(governorate, zone, package_type) DO UPDATE SET base_fee=excluded.base_fee, updated_at=excluded.updated_at, updated_by=excluded.updated_by`,
+      [governorate, zone, packageType, roundMoney(fee), new Date().toISOString(), req.user?.full_name || req.user?.username || 'system']);
+    await refreshBostaFeeCache(true);
+    await recordAudit({ req, action: 'save-bosta-shipping-fee', entity_type: 'bosta_fee', entity_id: 0, details: `سعر شحن ${governorate}${zone ? ' / ' + zone : ''}: ${fee}` });
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/system-config-data', authRequired, requirePerm('perm_system_config'), async (req, res) => {
   try {
     await refreshAppSettingsCache();
