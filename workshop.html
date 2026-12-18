@@ -241,7 +241,7 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
 
       <div id="payPayoutBox">
       <h3 class="mini-title">💰 قبض آخر الأسبوع</h3>
-      <div class="note-box" id="payoutHint">اختار الصنايعي والفترة، والسيستم هيحسب المستحق (يومية أو ساعات) ويخصم السلف تلقائي.</div>
+      <div class="note-box" id="payoutHint">اختار الصنايعي والفترة، والسيستم هيحسب المستحق (يومية أو ساعات) ويخصم السلف والخصومات والقبض اللي اتسجل في نفس الفترة.</div>
       <div class="form-grid">
         <div><label>الصنايعي *</label><select id="pWorker" onchange="loadPayoutSuggestion()"></select></div>
         <div><label>من تاريخ</label><input id="pFrom" type="date" onchange="loadPayoutSuggestion()"></div>
@@ -249,11 +249,11 @@ tr.att-editing .att-e-total{color:var(--cyan)}.badge{display:inline-flex;align-i
         <div><label>مستحق الفترة</label><input id="pEarned" type="number" readonly></div>
         <div><label>سلف الفترة</label><input id="pAdvances" type="number" readonly></div>
         <div><label>مكافأة</label><input id="pBonus" type="number" value="0" oninput="recalcPayout()"></div>
-        <div><label>خصم</label><input id="pDeduct" type="number" value="0" oninput="recalcPayout()"></div>
+        <div><label>خصم إضافي من الدفعة</label><input id="pDeduct" type="number" value="0" oninput="recalcPayout()"></div>
         <div><label>الصافي المقبوض *</label><input id="pNet" type="number"></div>
         <div><label>تاريخ القبض</label><input id="pDate" type="date"></div>
         <div><label>ملاحظة</label><input id="pNote"></div>
-        <div><label> </label><button class="filled" onclick="savePayout()">💾 سجّل القبض</button></div>
+        <div><label> </label><button id="savePayoutBtn" class="filled" onclick="savePayout()">💾 سجّل القبض</button></div>
       </div>
       </div>
     </div>
@@ -741,22 +741,41 @@ async function saveAdvance(){ try{
     advance_date:$('aDate').value||today(),note:$('aNote').value});
   $('aAmount').value='';$('aNote').value=''; await loadAll(); }catch(e){ alert(e.message); } }
 
+let payoutSuggestion = null, payoutSuggestionSeq = 0, savingPayout = false;
+const payoutSelection = () => [$('pWorker').value, $('pFrom').value, $('pTo').value].join('|');
 async function loadPayoutSuggestion(){
-  const w=Number($('pWorker').value); if(!w) return;
+  const seq=++payoutSuggestionSeq, key=payoutSelection(), w=Number($('pWorker').value);
+  payoutSuggestion=null;
+  ['pEarned','pAdvances','pNet'].forEach(id=>$(id).value='');
+  if(!w) return;
   const p=new URLSearchParams({worker_id:w}); if($('pFrom').value)p.set('from',$('pFrom').value); if($('pTo').value)p.set('to',$('pTo').value);
+  $('payoutHint').textContent='بنحسب مستحق الفترة…';
   try{ const d=await authFetch('/workshop-payout-suggestion?'+p.toString());
-    $('pEarned').value=d.earned; $('pAdvances').value=d.advances; $('pNet').value=d.suggested_net;
+    if(seq!==payoutSuggestionSeq || key!==payoutSelection()) return;
+    payoutSuggestion={key,deductions:Number(d.deductions)||0,paid:Number(d.already_paid)||0};
+    $('pEarned').value=d.earned; $('pAdvances').value=d.advances; recalcPayout();
     const workUnit=d.worker.pay_type==='hourly'?`${money(d.hours)} ساعة`:`${money(d.days)} يوم`;
-    $('payoutHint').innerHTML=`<b>${esc(d.worker.name)}</b> (${esc(d.worker.pay_type_label)}) — شغل ${workUnit} بمستحق ${money(d.earned)} ج، أخد سلف ${money(d.advances)} ج${d.already_paid?`، وقبض قبل كده ${money(d.already_paid)} ج`:''}. <b>الصافي المقترح ${money(d.suggested_net)} ج</b>. رصيده الكلي: ${money(d.lifetime_balance)} ج.`;
-  }catch(e){ $('payoutHint').textContent=e.message; } }
-function recalcPayout(){ const e=Number($('pEarned').value)||0,a=Number($('pAdvances').value)||0,
-  b=Number($('pBonus').value)||0,d=Number($('pDeduct').value)||0; $('pNet').value=Math.max(0,e-a+b-d); }
-async function savePayout(){ try{
+    $('payoutHint').innerHTML=`<b>${esc(d.worker.name)}</b> (${esc(d.worker.pay_type_label)}) — شغل ${workUnit} بمستحق ${money(d.earned)} ج، سلف ${money(d.advances)} ج، خصومات مسجّلة ${money(d.deductions)} ج${d.already_paid?`، وقبض قبل كده ${money(d.already_paid)} ج`:''}. <b>الصافي المقترح ${money(d.suggested_net)} ج</b>. رصيده الكلي: ${money(d.lifetime_balance)} ج.`;
+  }catch(e){ if(seq===payoutSuggestionSeq) $('payoutHint').textContent=e.message; } }
+function recalcPayout(){
+  if(!payoutSuggestion || payoutSuggestion.key!==payoutSelection()) return;
+  const e=Number($('pEarned').value)||0,a=Number($('pAdvances').value)||0,
+    b=Number($('pBonus').value)||0,d=Number($('pDeduct').value)||0;
+  $('pNet').value=Math.round(Math.max(0,e-a+b-d-payoutSuggestion.deductions-payoutSuggestion.paid)*100)/100;
+}
+async function savePayout(){
+  if(savingPayout) return;
+  savingPayout=true; $('savePayoutBtn').disabled=true;
+  try{
+  if(!payoutSuggestion || payoutSuggestion.key!==payoutSelection()) { await loadPayoutSuggestion(); return alert('راجع الصافي بعد تحديث كشف الفترة وبعدين سجّل القبض.'); }
+  if(!(Number($('pNet').value)>0)) return alert('صافي المقبوض لازم يكون أكبر من صفر');
   await jpost('/save-workshop-payout',{worker_id:Number($('pWorker').value),period_from:$('pFrom').value,period_to:$('pTo').value,
     earned_amount:Number($('pEarned').value)||0,advances_amount:Number($('pAdvances').value)||0,
-    bonus_amount:Number($('pBonus').value)||0,deduction_amount:Number($('pDeduct').value)||0,
+    bonus_amount:Number($('pBonus').value)||0,deduction_amount:payoutSuggestion.deductions+(Number($('pDeduct').value)||0),
     net_amount:Number($('pNet').value)||0,payout_date:$('pDate').value||today(),note:$('pNote').value});
-  $('pNote').value=''; await loadAll(); alert('اتسجل القبض'); }catch(e){ alert(e.message); } }
+  $('pNote').value=''; $('pBonus').value='0'; $('pDeduct').value='0';
+  await loadAll(); await loadPayoutSuggestion(); alert('اتسجل القبض'); }catch(e){ alert(e.message); }
+  finally{ savingPayout=false; $('savePayoutBtn').disabled=false; } }
 
 /* ===================== مصروفات الورشة ===================== */
 function renderCostTypes(){

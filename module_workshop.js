@@ -960,8 +960,9 @@ function register(ctx) {
           hourly_rate: roundMoney(num(worker.hourly_rate)),
         },
         period_from: from, period_to: to,
-        earned: period.earned, advances: period.advances, days: period.days, hours: period.hours, already_paid: period.paid,
-        suggested_net: roundMoney(Math.max(0, period.earned - period.advances - period.paid)),
+        earned: period.earned, advances: period.advances, deductions: period.deductions,
+        days: period.days, hours: period.hours, already_paid: period.paid,
+        suggested_net: roundMoney(Math.max(0, period.balance)),
         lifetime_balance: lifetime.balance,
       });
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -979,7 +980,7 @@ function register(ctx) {
       const bonus = roundMoney(num(req.body?.bonus_amount));
       const deduction = roundMoney(num(req.body?.deduction_amount));
       let net = roundMoney(num(req.body?.net_amount));
-      if (!net) net = roundMoney(Math.max(0, earned - advancesAmount + bonus - deduction));
+      if (req.body?.net_amount == null || clean(req.body.net_amount) === '') net = roundMoney(Math.max(0, earned - advancesAmount + bonus - deduction));
       if (!(net > 0)) return res.status(400).json({ error: 'صافي المقبوض لازم يكون أكبر من صفر' });
       const date = clean(req.body?.payout_date) || today();
       const note = clean(req.body?.note);
