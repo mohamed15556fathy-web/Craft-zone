@@ -3273,6 +3273,16 @@ function legacyPermFallback(row, key) {
     case 'perm_workshop_deductions': return num(row?.perm_manage_workshop, 0);
     case 'perm_workshop_advances': return num(row?.perm_manage_workshop_payouts, num(row?.perm_manage_workshop, 0));
     case 'perm_workshop_approve': return num(row?.perm_manage_workshop_payouts, num(row?.perm_manage_workshop, 0));
+    case 'perm_workshop_workers': return num(row?.perm_manage_workshop, 0);
+    case 'perm_workshop_workers_delete': return num(row?.perm_workshop_workers, num(row?.perm_manage_workshop, 0));
+    case 'perm_workshop_attendance': return num(row?.perm_manage_workshop, 0);
+    case 'perm_workshop_attendance_delete': return num(row?.perm_workshop_attendance, num(row?.perm_manage_workshop, 0));
+    case 'perm_workshop_output': return num(row?.perm_manage_workshop, 0);
+    case 'perm_workshop_output_delete': return num(row?.perm_workshop_output, num(row?.perm_manage_workshop, 0));
+    case 'perm_workshop_rates': return num(row?.perm_manage_workshop, 0);
+    case 'perm_workshop_costs': return num(row?.perm_manage_workshop, 0);
+    case 'perm_workshop_costs_delete': return num(row?.perm_workshop_costs, num(row?.perm_manage_workshop, 0));
+    case 'perm_workshop_export': return num(row?.perm_view_workshop_totals, num(row?.perm_manage_workshop, 0));
     case 'perm_view_debts': return num(row?.perm_accounts, 0);
     case 'perm_manage_debts': return num(row?.perm_accounts, 0);
     case 'perm_view_reports': return num(row?.perm_accounts, 0);
@@ -17971,7 +17981,7 @@ app.get('/cash-summary', authRequired, requirePerm('perm_view_accounts'), async 
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/active-users-lite', authRequired, async (req, res) => {
+app.get('/active-users-lite', authRequired, requireAnyPerm('perm_assign_any_work_custody','perm_manage_expenses','perm_manage_admin_cash','perm_manage_users'), async (req, res) => {
   try {
     const trackedOnly = num(req.query?.tracked_only) === 1;
     const canAssignAny = canAssignAnyWorkCustody(req.user);
@@ -18232,15 +18242,15 @@ async function getLowStockSnapshot() {
   ]);
   return { paper, bags, handles };
 }
-app.get('/dashboard-data', authRequired, async (req, res) => {
+app.get('/dashboard-data', authRequired, requireAnyPerm('perm_view_orders','perm_view_accounts','perm_view_inventory','perm_view_bags','perm_view_handles','perm_view_artisans','perm_view_workshop','perm_view_reports','perm_view_traders','perm_view_debts'), async (req, res) => {
   try { res.json(await getDashboardDataSnapshot()); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.get('/low-stock', authRequired, async (req, res) => {
+app.get('/low-stock', authRequired, requireAnyPerm('perm_view_inventory','perm_view_bags','perm_view_handles'), async (req, res) => {
   try { res.json(await getLowStockSnapshot()); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.get('/dashboard-summary', authRequired, async (req, res) => {
+app.get('/dashboard-summary', authRequired, requireAnyPerm('perm_view_orders','perm_view_accounts','perm_view_inventory','perm_view_bags','perm_view_handles','perm_view_artisans','perm_view_workshop','perm_view_reports','perm_view_traders','perm_view_debts'), async (req, res) => {
   try {
     const [dashboard, lowStock] = await Promise.all([getDashboardDataSnapshot(), getLowStockSnapshot()]);
     res.json({ dashboard, lowStock, quickLinks: quickLinksPayload() });
@@ -20520,7 +20530,7 @@ app.post('/app-download-settings', authRequired, requirePerm('perm_app_settings'
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/store-sync-status', authRequired, async (req, res) => {
+app.get('/store-sync-status', authRequired, requireAnyPerm('perm_store_settings','perm_view_orders'), async (req, res) => {
   try {
     const cfg = storeConfig();
     const [pendingPush, linked, missingRefs, notPublished, logs] = await Promise.all([

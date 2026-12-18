@@ -674,7 +674,7 @@ function renderTables(){
     <td><b>${money(a.piece_qty)}</b> ${a.entry_kind==='handle'?'يد':'قطعة'}</td>
     <td>${!D.can.wages?'—':a.fixed_amount!=null?'مبلغ حر':money(a.piece_rate)+(a.entry_kind==='handle'?' / 1000':' / قطعة')}</td>
     <td><b>${D.can.wages?money(a.amount):'—'}</b></td><td>${esc([a.size_note,a.note].filter(Boolean).join(' · '))}</td>
-    <td>${D.can.manage?`<button onclick="editPiece(${a.id})">تعديل</button> <button class="danger" onclick="delRow('/delete-workshop-attendance/${a.id}')">حذف</button>`:''}</td></tr>`,'مفيش مقاولة أو تركيب يد في الفترة دي',8);
+    <td>${(D.can.attendance??D.can.manage)?`<button onclick="editPiece(${a.id})">تعديل</button> ${(D.can.attendance_delete??D.can.manage)?`<button class="danger" onclick="delRow('/delete-workshop-attendance/${a.id}')">حذف</button>`:''}`:''}</td></tr>`,'مفيش مقاولة أو تركيب يد في الفترة دي',8);
   if($('pieceBadge')) $('pieceBadge').textContent=pieceRows.length+' حركة';
 
   if($('dedBody')) $('dedBody').innerHTML=rowsHtml(D.deductions||[],d=>`<tr>
@@ -1026,11 +1026,11 @@ async function loadAll(initialData){
     const can=D.can||{};
     const statementTab=document.querySelector('#wkTabs button[data-tab=statement]');if(statementTab)statementTab.classList.toggle('hidden',!can.wages);
     if(!can.wages&&document.querySelector('#wkTabs button[data-tab=statement].active'))showTab('overview');
-    $('workerForm').classList.toggle('hidden',!can.manage);
-    $('costForms').classList.toggle('hidden',!can.manage);
-    $('attForm').classList.toggle('hidden',!can.manage);
-    $('prodForms').classList.toggle('hidden',!can.manage);
-    if($('pieceForm')) $('pieceForm').classList.toggle('hidden',!can.manage);
+    $('workerForm').classList.toggle('hidden',!(can.workers??can.manage));
+    $('costForms').classList.toggle('hidden',!(can.costs??can.manage));
+    $('attForm').classList.toggle('hidden',!(can.attendance??can.manage));
+    $('prodForms').classList.toggle('hidden',!(can.costs??can.manage));
+    if($('pieceForm')) $('pieceForm').classList.toggle('hidden',!(can.attendance??can.manage));
     if($('dedForm')) $('dedForm').classList.toggle('hidden',!can.deduct);
     $('payForms').classList.toggle('hidden',!(can.advance||can.approve));
     if($('payPayoutBox')) $('payPayoutBox').classList.toggle('hidden',!can.approve);

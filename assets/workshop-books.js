@@ -95,10 +95,10 @@
       const base=[r.item_name,count(r.qty)];
       if(d.finance_visible)base.push(money(r.mfg_total),r.unit_cost==null?'متوسط الأجور':money(r.unit_cost));
       if(d.can_link_order)base.push(r.order_label||'بدون أوردر');base.push(r.memo||'—');
-      if(d.can_manage){const wrap=node('div','','wb-actions');wrap.append(btn('تعديل',()=>editOutput(r)),btn('حذف',async()=>{if(!confirm('تحذف سطر الإنتاج ده؟ هيفضل ظاهر كإلغاء في السجل.'))return;try{await request('/delete-workshop-daily-output/'+r.id,'DELETE');if(String(r.id)===$('wbOutputId').value)resetOutput();await load();status('سطر الإنتاج اتحذف والإلغاء اتسجّل.');}catch(e){status(e.message,true);}}));base.push(wrap);}
+      if(d.can_delete){const wrap=node('div','','wb-actions');wrap.append(btn('تعديل',()=>editOutput(r)),btn('حذف',async()=>{if(!confirm('تحذف سطر الإنتاج ده؟ هيفضل ظاهر كإلغاء في السجل.'))return;try{await request('/delete-workshop-daily-output/'+r.id,'DELETE');if(String(r.id)===$('wbOutputId').value)resetOutput();await load();status('سطر الإنتاج اتحذف والإلغاء اتسجّل.');}catch(e){status(e.message,true);}}));base.push(wrap);}
       return base;
     });
-    const labels=['البند','الكمية',...(d.finance_visible?['إجمالي التصنيع','تكلفة الوحدة']:[]),...(d.can_link_order?['الأوردر']:[]),'الملاحظة',...(d.can_manage?['التحكم']:[])];
+    const labels=['البند','الكمية',...(d.finance_visible?['إجمالي التصنيع','تكلفة الوحدة']:[]),...(d.can_link_order?['الأوردر']:[]),'الملاحظة',...(d.can_delete?['التحكم']:[])];
     table($('wbOutputRows'),labels,rows,'مفيش إنتاج مسجل لليوم ده.');outputHint();
     if(d.can_link_order&&$('wbOrder').options.length===1)getOrderOptions().catch(()=>{});
   }

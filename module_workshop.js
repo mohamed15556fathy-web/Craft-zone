@@ -482,18 +482,28 @@ function register(ctx) {
   const canCapital = requireAnyPerm('perm_manage_workshop_capital', 'perm_manage_workshop');
   const canHistory = requireAnyPerm('perm_view_workshop_totals', 'perm_manage_workshop');
   const canWages = requireAnyPerm('perm_view_workshop_totals','perm_manage_workshop','perm_workshop_approve','perm_manage_workshop_payouts');
+  const canWorkers = requireAnyPerm('perm_workshop_workers','perm_manage_workshop');
+  const canWorkersDelete = requireAnyPerm('perm_workshop_workers_delete','perm_workshop_workers','perm_manage_workshop');
+  const canAttendance = requireAnyPerm('perm_workshop_attendance','perm_manage_workshop');
+  const canAttendanceDelete = requireAnyPerm('perm_workshop_attendance_delete','perm_workshop_attendance','perm_manage_workshop');
+  const canOutput = requireAnyPerm('perm_workshop_output','perm_manage_workshop');
+  const canOutputDelete = requireAnyPerm('perm_workshop_output_delete','perm_workshop_output','perm_manage_workshop');
+  const canRates = requireAnyPerm('perm_workshop_rates','perm_manage_workshop');
+  const canCosts = requireAnyPerm('perm_workshop_costs','perm_manage_workshop');
+  const canCostsDelete = requireAnyPerm('perm_workshop_costs_delete','perm_workshop_costs','perm_manage_workshop');
+  const canExport = requireAnyPerm('perm_workshop_export','perm_view_workshop_totals','perm_manage_workshop');
   const seesWages = u=>['perm_view_workshop_totals','perm_manage_workshop','perm_workshop_approve','perm_manage_workshop_payouts'].some(p=>hasPerm(u,p));
   const history=makeActivityQueries({ getAsync,allAsync });
   app.get('/workshop-activity', authRequired, canHistory, history.list);
-  app.get('/workshop-activity/export', authRequired, canHistory, history.exportCsv);
+  app.get('/workshop-activity/export', authRequired, canExport, history.exportCsv);
   const books=makeBooksQueries({runAsync,getAsync,allAsync,hasPerm,getCachedSetting,attachDisplayNoForRows,summarizeStoredGroupFinancials,getOrderIdsForDisplayNo});
   app.get('/workshop-books', authRequired, canHistory, books.accounts);
   app.get('/workshop-daily-output', authRequired, canView, books.output);
   app.get('/workshop-output-prices', authRequired, canHistory, books.prices);
   app.get('/workshop-output-order-options', authRequired, canView, books.orderOptions);
-  app.post('/save-workshop-daily-output', authRequired, canManage, books.saveOutput);
-  app.delete('/delete-workshop-daily-output/:id', authRequired, canManage, books.deleteOutput);
-  app.post('/save-workshop-output-price', authRequired, canManage, books.savePrice);
+  app.post('/save-workshop-daily-output', authRequired, canOutput, books.saveOutput);
+  app.delete('/delete-workshop-daily-output/:id', authRequired, canOutputDelete, books.deleteOutput);
+  app.post('/save-workshop-output-price', authRequired, canRates, books.savePrice);
 
 
   /* ===================== 5) المسارات ===================== */
@@ -627,6 +637,16 @@ function register(ctx) {
           pay: hasPerm(req.user, 'perm_workshop_approve') || hasPerm(req.user, 'perm_manage_workshop_payouts') || hasPerm(req.user, 'perm_manage_workshop'),
           capital: hasPerm(req.user, 'perm_manage_workshop_capital') || hasPerm(req.user, 'perm_manage_workshop'),
           totals: showTotals,
+          workers: hasPerm(req.user,'perm_workshop_workers')||hasPerm(req.user,'perm_manage_workshop'),
+          workers_delete: hasPerm(req.user,'perm_workshop_workers_delete')||hasPerm(req.user,'perm_workshop_workers')||hasPerm(req.user,'perm_manage_workshop'),
+          attendance: hasPerm(req.user,'perm_workshop_attendance')||hasPerm(req.user,'perm_manage_workshop'),
+          attendance_delete: hasPerm(req.user,'perm_workshop_attendance_delete')||hasPerm(req.user,'perm_workshop_attendance')||hasPerm(req.user,'perm_manage_workshop'),
+          costs: hasPerm(req.user,'perm_workshop_costs')||hasPerm(req.user,'perm_manage_workshop'),
+          costs_delete: hasPerm(req.user,'perm_workshop_costs_delete')||hasPerm(req.user,'perm_workshop_costs')||hasPerm(req.user,'perm_manage_workshop'),
+          output: hasPerm(req.user,'perm_workshop_output')||hasPerm(req.user,'perm_manage_workshop'),
+          output_delete: hasPerm(req.user,'perm_workshop_output_delete')||hasPerm(req.user,'perm_workshop_output')||hasPerm(req.user,'perm_manage_workshop'),
+          rates: hasPerm(req.user,'perm_workshop_rates')||hasPerm(req.user,'perm_manage_workshop'),
+          export: hasPerm(req.user,'perm_workshop_export')||hasPerm(req.user,'perm_view_workshop_totals')||hasPerm(req.user,'perm_manage_workshop'),
           wages: showWages,
         },
       };
@@ -653,7 +673,7 @@ function register(ctx) {
   });
 
   /* ---------- الصنايعية ---------- */
-  app.post('/save-workshop-worker', authRequired, canManage, async (req, res) => {
+  app.post('/save-workshop-worker', authRequired, canWorkers, async (req, res) => {
     try {
       const id = num(req.body?.id);
       // تعديل جزئي: أي حقل مش مبعوت بيفضل زي ما هو، بدل ما يتمسح بصفر.
@@ -690,7 +710,7 @@ function register(ctx) {
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
-  app.delete('/delete-workshop-worker/:id', authRequired, canManage, async (req, res) => {
+  app.delete('/delete-workshop-worker/:id', authRequired, canWorkersDelete, async (req, res) => {
     try {
       const id = num(req.params.id);
       const used = await getAsync(
@@ -779,7 +799,7 @@ function register(ctx) {
     return { id: ins.lastID, updated: false, amount };
   }
 
-  app.post('/save-workshop-attendance', authRequired, canManage, async (req, res) => {
+  app.post('/save-workshop-attendance', authRequired, canAttendance, async (req, res) => {
     try {
       const rows = Array.isArray(req.body?.rows) ? req.body.rows : [req.body];
       // راجع الشيت بالكامل قبل أي حذف أو حفظ، عشان صف غلط ما يسيبش باقي الشيت محفوظ جزئيًا.
@@ -808,7 +828,7 @@ function register(ctx) {
 
   // تعديل سطر يومية واحد بالـ id (مش بالـ worker+date زي الحفظ الجماعي)،
   // عشان التعديل من سجل الشغل يبقى في مكانه على نفس السطر.
-  app.post('/update-workshop-attendance/:id', authRequired, canManage, async (req, res) => {
+  app.post('/update-workshop-attendance/:id', authRequired, canAttendance, async (req, res) => {
     try {
       const id = num(req.params.id);
       const row = await getAsync(`SELECT * FROM workshop_attendance WHERE id=?`, [id]);
@@ -858,7 +878,7 @@ function register(ctx) {
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
-  app.delete('/delete-workshop-attendance/:id', authRequired, canManage, async (req, res) => {
+  app.delete('/delete-workshop-attendance/:id', authRequired, canAttendanceDelete, async (req, res) => {
     try {
       const id = num(req.params.id);
       await tracked(req, `DELETE FROM workshop_attendance WHERE id=?`, [id]);
@@ -868,7 +888,7 @@ function register(ctx) {
   });
 
   /* ---------- مقاولة / تركيب يد ---------- */
-  app.post('/save-workshop-work-entry', authRequired, canManage, async (req, res) => {
+  app.post('/save-workshop-work-entry', authRequired, canAttendance, async (req, res) => {
     try {
       const entryKind = clean(req.body?.entry_kind) === 'handle' ? 'handle' : 'piece';
       const out = await upsertAttendance(req, { ...req.body, entry_kind: entryKind });
@@ -1087,12 +1107,12 @@ function register(ctx) {
     return { success: true, id: ins.lastID };
   }
 
-  app.post('/save-workshop-cost', authRequired, canManage, async (req, res) => {
+  app.post('/save-workshop-cost', authRequired, canCosts, async (req, res) => {
     try { res.json(await saveCostRow(req, req.body)); }
     catch (e) { res.status(400).json({ error: e.message }); }
   });
 
-  app.delete('/delete-workshop-cost/:id', authRequired, canManage, async (req, res) => {
+  app.delete('/delete-workshop-cost/:id', authRequired, canCostsDelete, async (req, res) => {
     try {
       const id = num(req.params.id);
       await tracked(req, `DELETE FROM workshop_costs WHERE id=?`, [id]);
@@ -1103,11 +1123,11 @@ function register(ctx) {
   });
 
   // مسارات قديمة — بتكتب في نفس الجدول الموحّد علشان أي نداء قديم ما يقعش
-  app.post('/save-workshop-material', authRequired, canManage, async (req, res) => {
+  app.post('/save-workshop-material', authRequired, canCosts, async (req, res) => {
     try { res.json(await saveCostRow(req, { ...req.body, cost_type: clean(req.body?.category) || 'خامات' })); }
     catch (e) { res.status(400).json({ error: e.message }); }
   });
-  app.post('/save-workshop-expense', authRequired, canManage, async (req, res) => {
+  app.post('/save-workshop-expense', authRequired, canCosts, async (req, res) => {
     try { res.json(await saveCostRow(req, { ...req.body, cost_type: clean(req.body?.category) || 'متنوع' })); }
     catch (e) { res.status(400).json({ error: e.message }); }
   });
@@ -1136,7 +1156,7 @@ function register(ctx) {
     } catch (e) { res.json({ orders: [], error: e.message }); }
   });
 
-  app.post('/save-workshop-production', authRequired, canManage, async (req, res) => {
+  app.post('/save-workshop-production', authRequired, canCosts, async (req, res) => {
     try {
       const id = num(req.body?.id);
       const jobName = clean(req.body?.job_name);
@@ -1188,7 +1208,7 @@ function register(ctx) {
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
-  app.delete('/delete-workshop-production/:id', authRequired, canManage, async (req, res) => {
+  app.delete('/delete-workshop-production/:id', authRequired, canCostsDelete, async (req, res) => {
     try {
       const id = num(req.params.id);
       await tracked(req, `DELETE FROM workshop_production WHERE id=?`, [id]);

@@ -1,7 +1,7 @@
 // Regenerates the permission catalog block inside users.html from lib/permissions_catalog.js
 const fs = require('fs');
 const path = require('path');
-const root = '/home/sandbox/cz';
+const root = path.resolve(__dirname, '..');
 const catalog = require(root + '/lib/permissions_catalog');
 
 const esc = (v) => String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
