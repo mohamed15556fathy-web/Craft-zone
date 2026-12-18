@@ -1127,6 +1127,7 @@ async function quickMoveBag(id, dir){
 }
 
 async function deleteBag(id){
+  if (!window.czPerm('perm_delete_bags')) return alert('مش مسموح لك تحذف صنف من المخزن');
   if (!confirm('هل تريد حذف هذا الصنف؟')) return;
   try {
     await authFetch('/delete-bag/' + id, { method:'DELETE' });
