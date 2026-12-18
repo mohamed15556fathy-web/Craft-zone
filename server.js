@@ -20976,6 +20976,9 @@ ensureSchema().then(async (schemaState) => {
   // عشان أي مفتاح جديد يبان في شاشة الإعدادات من غير تدخل يدوي.
   await seedDefaultAppSettings().catch(() => {});
   await refreshAppSettingsCache().catch(() => {});
+  // قوائم الشاشات بتتزرع كل تشغيل (INSERT OR IGNORE) عشان أي قائمة جديدة
+  // تبان على قاعدة قديمة من غير تدخل يدوي، زي الإعدادات بالظبط.
+  await seedDefaultCatalogItems().catch((e) => console.error('catalog seed failed:', e?.message || e));
   await refreshCatalogListCache().catch(() => {});
   // v10.12: الجلسات اللي كانت في الذاكرة قبل الـ restart بترجع من قاعدة البيانات،
   // وقيمة الخمول القديمة (180 ثانية) بتتحدّث مرة واحدة لـ 30 يوم.
