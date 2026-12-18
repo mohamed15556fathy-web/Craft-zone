@@ -200,5 +200,5 @@ function closePayModal(){ payModal.style.display='none'; }
 async function savePayment(){ const type=pay_target_type.value; const id=pay_target_id.value; const url = type==='debt' ? '/pay-debt/'+id : '/pay-manual-receivable/'+id; await authFetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:pay_amount.value,payment_date:pay_date.value,note:pay_note.value})}); closePayModal(); reloadAll(); }
 reloadAll().catch(e=>alert(e.message||'حدث خطأ'));
 </script>
-<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script><script src="shell.js?v=10.22-lists"></script></body>
+<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script><script src="shell.js?v=10.23-lists"></script></body>
 </html>
