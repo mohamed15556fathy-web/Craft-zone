@@ -107,6 +107,7 @@
     .item-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}
     .item-title{font-size:21px;font-weight:900;line-height:1.3}
     .item-sub{color:var(--muted);margin-top:6px;font-size:14px}
+    .bag-badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid rgba(148,163,184,.35)}
     .qty-pill{min-width:82px;text-align:center;padding:10px 14px;border-radius:18px;font-weight:900;background:rgba(34,197,94,.14);color:#98f0b3;border:1px solid rgba(34,197,94,.24)}
     .qty-pill.low{background:var(--danger-soft);color:#fecaca;border-color:rgba(239,68,68,.24)}
     .mini-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
@@ -595,7 +596,10 @@ function parseSize(label){ const parts = String(label).split('×').map(v => Numb
 function sizeLabel(b){ return `${Number(b.length || 0)} × ${Number(b.width || 0)} × ${Number(b.gusset || 0)}`; }
 function bagName(b){ return `${b.color || '-'} - ${b.handle || '-'} / ${sizeLabel(b)}`; }
 function getBagKey(b){ return [Number(b.length||0),Number(b.width||0),Number(b.gusset||0),String(b.color||'').trim(),String(b.handle||'').trim()].join('|'); }
-function isLow(b){ return shouldTrackReadyBagMinimumUi(b) && Number(b.min_qty || 0) > 0 && Number(b.total_qty || 0) <= Number(b.min_qty || 0); }
+function isLow(b){ const qty=Number(b.total_qty || 0); return shouldTrackReadyBagMinimumUi(b) && Number(b.min_qty || 0) > 0 && qty > 0 && qty < Number(b.min_qty || 0); }
+function bagStockStatusText(b){ const qty=Number(b.total_qty || 0); if(qty <= 0) return 'الكمية ٠'; return isLow(b) ? 'ناقص' : 'مستقر'; }
+function bagColorBadge(b){ const color=String(b?.color||'').trim()||'-'; const key=color.includes('أبيض')||color.includes('ابيض')?'#f8fafc':color.includes('بني')?'#b45309':color.includes('أسود')||color.includes('اسود')?'#111827':'#0e7490'; const text=key==='#f8fafc'?'#0f172a':'#fff'; return `<span class="bag-badge" style="background:${key};color:${text}">${escapeHtml(color)}</span>`; }
+function bagMetaBadges(b){ const handle=String(b?.handle||'').trim()||'-'; const origin=String(b?.origin||'').trim(); return `${bagColorBadge(b)}<span class="bag-badge" style="background:#1e293b;color:#e2e8f0">${escapeHtml(handle)}</span>${origin?`<span class="bag-badge" style="background:#155e75;color:#e0f2fe">${escapeHtml(origin)}</span>`:`<span class="bag-badge" style="background:#3f3f46;color:#e4e4e7">بدون نوع</span>`}`; }
 function readyBagHandlePolicyNote(b={}){
   if (isNoHandleOnlyReadyBagSizeUi(b.length,b.width)) return 'هذا المقاس بدون يد فقط ولا يقبل تركيب يد';
   if (isDualHandleReadyBagSizeUi(b.length,b.width)) return normalizeReadyBagHandleUi(b.handle)==='بدون يد' ? '15×15 متاح بيد أو بدون — ويمكن تحويل الكمية دي لبيد' : '15×15 متاح بيد أو بدون يد';
@@ -877,7 +881,7 @@ function renderItemsGrid(){
         <div class="item-top">
           <div>
             <div class="item-title">${sizeLabel(b)}</div>
-            <div class="item-sub">${escapeHtml(b.color)} • ${escapeHtml(b.handle)}</div>
+            <div class="item-sub" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${bagMetaBadges(b)}</div>
             ${policyNote ? `<div class="item-sub" style="margin-top:5px;color:${canInstallReadyBagHandleUi(b) ? '#86efac' : '#facc15'}">${escapeHtml(policyNote)}</div>` : ''}
           </div>
           <div class="qty-pill ${isLow(b) ? 'low' : ''}">${qtyNum}</div>
@@ -885,7 +889,7 @@ function renderItemsGrid(){
 
         <div class="mini-grid">
           <div class="mini-card"><small>الحد الأدنى</small><b>${Number(b.min_qty || 0)}</b></div>
-          <div class="mini-card"><small>الحالة</small><b style="font-size:18px">${isLow(b) ? 'ناقص' : 'مستقر'}</b></div>
+          <div class="mini-card"><small>الحالة</small><b style="font-size:18px;color:${Number(b.total_qty||0)<=0 ? '#94a3b8' : (isLow(b) ? '#fb7185' : '#86efac')}">${bagStockStatusText(b)}</b></div>
           <div class="mini-card"><small>سعر الشراء</small><b>${money(b.buy_price || 0)}</b></div>
           <div class="mini-card"><small>سعر البيع</small><b>${money(b.sell_price || 0)}</b></div>
           ${canViewPurchaseTotals ? `<div class="mini-card"><small>إجمالي المشتريات</small><b>${money(buyTotal)}</b></div>` : ''}
@@ -967,7 +971,7 @@ function renderTable(){
         ${purchaseTotalCell}
         <td>${money(b.sell_price || 0)}</td>
         ${sellingTotalCell}
-        <td><span class="status-badge ${isLow(b) ? 'low' : 'ok'}">${isLow(b) ? 'ناقص' : 'مستقر'}</span></td>
+        <td><span class="status-badge ${isLow(b) ? 'low' : 'ok'}">${bagStockStatusText(b)}</span></td>
         <td>
           <div class="table-actions">
             <button class="btn-success" onclick="openProductionAction(${b.id})">${canInstallReadyBagHandleUi(b) && qtyNum > 0 ? 'تركيب يد / تشغيل' : 'أمر تشغيل'}</button>

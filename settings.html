@@ -32,6 +32,7 @@
       <button class="tab" data-section="traders" onclick="setSection('traders')">🏪 التجار<small>عزل حسابات التجار</small></button>
       <button class="tab" data-section="partnersset" onclick="setSection('partnersset')">🤝 الشركاء<small>طريقة حساب النسبة</small></button>
       <button class="tab" data-section="bosta" onclick="setSection('bosta')">🚚 بوسطة<small>محافظات ومناطق عربي + أكواد</small></button>
+      <button class="tab" data-section="bagprices" onclick="setSection('bagprices')">💰 أسعار الشنط الجاهزة<small>سعر الشراء والبيع لكل مقاس</small></button>
       <button class="tab" data-section="all" onclick="setSection('all')">📚 كل القوائم<small>عرض شامل لكل الإعدادات</small></button>
     </aside>
 
@@ -99,6 +100,7 @@ const sectionInfo={
   partnersset:{title:'الشركاء',desc:'طريقة حساب نسبة الشريك الجديد — تلقائي من رأس ماله أو نسبة يدوية ثابتة.',types:[],settings:['الشركاء']},
   accounts:{title:'الحسابات والشركاء',desc:'اختيارات المصاريف وأنواع حسابات الشركاء.',types:['expense_categories','partner_account_types'],settings:[]},
   bosta:{title:'بوسطة',desc:'المحافظات والمناطق تظهر عربي في السيستم، والكود الخارجي يظل موجود للإرسال لبوسطة.',types:['bosta_governorates'],settings:['بوسطة']},
+  bagprices:{title:'أسعار الشنط الجاهزة',desc:'سعر الشراء وسعر البيع لكل مقاس شنطة. الصنف اللي ليه سعر مكتوب في المخزن هو اللي يمشي، ولو سعره صفر بياخد السعر من هنا. أي تعديل بيسري على الموقع والتطبيق فورًا.',types:[],settings:[]},
   all:{title:'كل القوائم',desc:'عرض شامل لكل عناصر وإعدادات السيستم في مكان واحد.',types:null,settings:null}
 };
 function $(id){return document.getElementById(id);}
@@ -117,7 +119,7 @@ function renderStats(){
 }
 /* النتيجة بتترسم من تاني بعد أي إعادة بناء للصفحة — كانت بتختفي مع أي ضغطة */
 function reRenderHealthIfAny(){ try{ if(activeSection==='health'&&lastHealth&&$('healthResult')) renderHealthResult(lastHealth); }catch(e){} }
-function setSection(section){activeSection=section;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.section===section));hideItemForm();renderContent();reRenderHealthIfAny();if(section==='storelink'&&!storeLinkStatus)loadStoreLinkStatus();if(section==='mobileapp'&&!appLinkStatus)loadAppLink();}
+function setSection(section){activeSection=section;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.section===section));hideItemForm();renderContent();reRenderHealthIfAny();if(section==='storelink'&&!storeLinkStatus)loadStoreLinkStatus();if(section==='mobileapp'&&!appLinkStatus)loadAppLink();if(section==='bagprices'){loadBagPriceRules().then(()=>{if(activeSection==='bagprices')renderContent();}).catch(e=>console.error(e));}}
 function renderSettingsPanel(categories){
   const groups=groupSettings();
   const wanted=Array.isArray(categories)?categories:null;
@@ -156,6 +158,68 @@ function filteredRows(type,rows){const q=String(searchValue(type)||'').trim().to
 function catalogTable(type,rows){
   const filtered=filteredRows(type,rows);
   return `<div class="table-wrap"><table><thead><tr><th>الاسم العربي</th><th>الكود/القيمة</th><th>ترتيب</th><th>حالة</th><th>بيانات إضافية</th><th>آخر تعديل</th><th>تحكم</th></tr></thead><tbody>${filtered.length?filtered.map(r=>`<tr><td><b>${esc(r.name)}</b><br><small class="muted">#${Number(r.id)}</small></td><td>${esc(r.code||'-')}</td><td>${Number(r.sort_order||0)}</td><td>${Number(r.is_active||0)?'<span class="ok">نشط</span>':'<span class="off">موقوف</span>'}</td><td><small class="muted">${esc(r.extra_json||'-')}</small></td><td><small class="muted">${esc(r.updated_by||'-')}</small></td><td><div class="actions"><button class="dark" onclick="editItem(${Number(r.id)})">تعديل</button><button class="red" onclick="deleteItem(${Number(r.id)})">إيقاف</button></div></td></tr>`).join(''):`<tr><td colspan="7">لا توجد عناصر في ${esc(labelType(type))}</td></tr>`}</tbody></table></div>`;
+}
+let bagPriceRules = null;
+async function loadBagPriceRules(force){
+  if(bagPriceRules && !force) return bagPriceRules;
+  const res = await authFetch('/bag-price-rules');
+  bagPriceRules = res.rules || [];
+  return bagPriceRules;
+}
+function renderBagPricesRows(){
+  const rules = Array.isArray(bagPriceRules) ? bagPriceRules : [];
+  if(!rules.length) return `<tr><td colspan="7" class="muted">مفيش أسعار محفوظة لسه — أضف أول مقاس من الفورم فوق.</td></tr>`;
+  return rules.map(r=>`<tr>
+    <td><b>${Number(r.length)}×${Number(r.width)}×${Number(r.gusset)}</b></td>
+    <td>${esc(r.origin||'أي نوع')}</td>
+    <td>${Number(r.buy_price||0)}</td>
+    <td>${Number(r.sell_price||0)}</td>
+    <td>${Number(r.active||0)?'<span class="ok">نشط</span>':'<span class="off">موقوف</span>'}</td>
+    <td><small class="muted">${esc(r.note||'-')}</small></td>
+    <td><div class="actions"><button class="dark" onclick="editBagPriceRule(${Number(r.id)})">تعديل</button><button class="red" onclick="deleteBagPriceRule(${Number(r.id)})">حذف</button></div></td>
+  </tr>`).join('');
+}
+function renderBagPricesPanel(){
+  return `<div class="panel">
+    <div class="section-title"><div><h2 style="margin:0">أسعار الشنط الجاهزة</h2><div class="muted">سعر الشراء والبيع لكل مقاس. لو الصنف في المخزن ليه سعر مكتوب، سعره هو اللي يمشي؛ لو صفر بياخد السعر من هنا.</div></div><span class="pill">إعدادات عامة</span></div>
+    <div class="form-grid">
+      <div><label>الطول</label><input id="bpr_length" type="number" min="0" step="0.1" placeholder="الطول"/></div>
+      <div><label>العرض</label><input id="bpr_width" type="number" min="0" step="0.1" placeholder="العرض"/></div>
+      <div><label>الجنب</label><input id="bpr_gusset" type="number" min="0" step="0.1" placeholder="الجنب"/></div>
+      <div><label>النوع</label><select id="bpr_origin"><option value="">أي نوع</option><option value="محلي">محلي</option><option value="مستورد">مستورد</option></select></div>
+      <div><label>سعر الشراء</label><input id="bpr_buy" type="number" min="0" step="0.01" placeholder="سعر الشراء"/></div>
+      <div><label>سعر البيع</label><input id="bpr_sell" type="number" min="0" step="0.01" placeholder="سعر البيع"/></div>
+      <div><label>ملاحظة</label><input id="bpr_note" placeholder="ملاحظة (اختياري)"/></div>
+      <div class="actions"><button onclick="saveBagPriceRule()">حفظ السعر</button><button class="dark" onclick="resetBagPriceForm()">مسح</button></div>
+    </div>
+    <input id="bpr_id" type="hidden"/>
+    <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>المقاس</th><th>النوع</th><th>شراء</th><th>بيع</th><th>حالة</th><th>ملاحظة</th><th>تحكم</th></tr></thead><tbody id="bagPricesBody">${renderBagPricesRows()}</tbody></table></div>
+  </div>`;
+}
+function resetBagPriceForm(){
+  ['bpr_id','bpr_length','bpr_width','bpr_gusset','bpr_buy','bpr_sell','bpr_note'].forEach(id=>{const el=$(id); if(el) el.value='';});
+  const o=$('bpr_origin'); if(o) o.value='';
+}
+function editBagPriceRule(id){
+  const r=(bagPriceRules||[]).find(x=>Number(x.id)===Number(id)); if(!r) return;
+  $('bpr_id').value=r.id; $('bpr_length').value=Number(r.length); $('bpr_width').value=Number(r.width); $('bpr_gusset').value=Number(r.gusset);
+  $('bpr_origin').value=String(r.origin||''); $('bpr_buy').value=Number(r.buy_price||0); $('bpr_sell').value=Number(r.sell_price||0); $('bpr_note').value=String(r.note||'');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+async function saveBagPriceRule(){
+  const body={id:Number($('bpr_id')?.value||0),length:Number($('bpr_length')?.value||0),width:Number($('bpr_width')?.value||0),gusset:Number($('bpr_gusset')?.value||0),origin:String($('bpr_origin')?.value||''),buy_price:Number($('bpr_buy')?.value||0),sell_price:Number($('bpr_sell')?.value||0),note:String($('bpr_note')?.value||'')};
+  if(!(body.length>0&&body.width>0)) return alert('اكتب الطول والعرض');
+  try{
+    const res=await authFetch('/bag-price-rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    bagPriceRules=res.rules||[]; resetBagPriceForm();
+    if(activeSection==='bagprices') renderContent();
+    alert('تم حفظ السعر');
+  }catch(e){ alert(e.message); }
+}
+async function deleteBagPriceRule(id){
+  if(!confirm('حذف السعر ده؟')) return;
+  try{ await authFetch('/bag-price-rules/'+id,{method:'DELETE'}); bagPriceRules=null; await loadBagPriceRules(true); if(activeSection==='bagprices') renderContent(); }
+  catch(e){ alert(e.message); }
 }
 function renderBostaIntro(){
   if(activeSection!=='bosta') return '';
@@ -456,6 +520,7 @@ function renderContent(){
   const settingCats=Object.prototype.hasOwnProperty.call(info,'settings')?info.settings:null;
   if(health) html+=renderHealthPanel();
   else if(settingCats===null||(Array.isArray(settingCats)&&settingCats.length)) html+=renderSettingsPanel(settingCats);
+  if(activeSection==='bagprices') html+=renderBagPricesPanel();
   if(activeSection==='storelink') html+=renderStoreLinkPanel();
   if(activeSection==='mobileapp') html+=renderMobileAppPanel();
   html+=renderBostaIntro();

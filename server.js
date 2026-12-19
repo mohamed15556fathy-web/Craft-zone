@@ -592,6 +592,22 @@ async function ensureUpgradeColumns() {
         ['القاعدة الافتراضية - شنطة من قطعة واحدة', '', 0, 0, 0, 0, 0, 0, 1, 0, 5, 0, 1, 'العرض المطلوب = 2×العرض + 2×الجوانب، والطول = الارتفاع + حرفة القاعدة']);
     }
   } catch (e) { console.error('[schema] bag_cut_rules:', e?.message || e); }
+  // أسعار الشنط الجاهزة من الإعدادات: سعر شراء وبيع لكل مقاس/نوع، والصنف لو له سعر يدوي هو الأولوية.
+  try {
+    await runAsync(`CREATE TABLE IF NOT EXISTS bag_price_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      length REAL DEFAULT 0,
+      width REAL DEFAULT 0,
+      gusset REAL DEFAULT 0,
+      origin TEXT DEFAULT '',
+      buy_price REAL DEFAULT 0,
+      sell_price REAL DEFAULT 0,
+      active INTEGER DEFAULT 1,
+      note TEXT DEFAULT '',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT ''
+    )`);
+  } catch (e) { console.error('[schema] bag_price_rules:', e?.message || e); }
   for (const [table, name, def] of REQUIRED_UPGRADE_COLUMNS) {
     try {
       const before = await tableColumns(table);
@@ -4133,6 +4149,36 @@ function detectDeviceInfo(ua = '') {
   return { deviceType, os, browser, label: `${deviceType} | ${os} | ${browser}` };
 }
 // مصدر الشنطة بيتحقق من كتالوج bag_origins (محلي/مستورد)، وأي قيمة غريبة بتترفض.
+let BAG_PRICE_RULES_CACHE = null;
+async function refreshBagPriceRulesCache() {
+  try {
+    BAG_PRICE_RULES_CACHE = await allAsync(`SELECT * FROM bag_price_rules WHERE COALESCE(active,1)=1 ORDER BY id ASC`);
+  } catch (e) {
+    console.error('bag price rules load failed:', e?.message || e);
+    BAG_PRICE_RULES_CACHE = null;
+  }
+  return BAG_PRICE_RULES_CACHE || [];
+}
+function matchBagPriceRule(row = {}) {
+  const rules = Array.isArray(BAG_PRICE_RULES_CACHE) ? BAG_PRICE_RULES_CACHE : [];
+  const origin = String(row?.origin || '').trim();
+  return rules.find(r => num(r.length) === num(row?.length) && num(r.width) === num(row?.width) && num(r.gusset) === num(row?.gusset)
+    && (!String(r.origin || '').trim() || String(r.origin || '').trim() === origin)) || null;
+}
+/* سعر الصنف اليدوي هو الأولوية، ولو صفر بناخد سعر الإعدادات لنفس المقاس/النوع. */
+function effectiveBagPrices(row = {}) {
+  const rule = matchBagPriceRule(row);
+  const manualBuy = num(row?.buy_price), manualSell = num(row?.sell_price);
+  const buy = manualBuy > 0 ? manualBuy : num(rule?.buy_price);
+  const sell = manualSell > 0 ? manualSell : num(rule?.sell_price);
+  return {
+    buy_price: buy,
+    sell_price: sell,
+    buy_price_source: manualBuy > 0 ? 'bag' : (num(rule?.buy_price) > 0 ? 'settings' : 'none'),
+    sell_price_source: manualSell > 0 ? 'bag' : (num(rule?.sell_price) > 0 ? 'settings' : 'none'),
+    price_rule_id: num(rule?.id)
+  };
+}
 function normalizeBagOrigin(value) {
   const clean = String(value == null ? '' : value).trim();
   if (!clean) return '';
@@ -15772,7 +15818,57 @@ app.get('/ready-bags-summary', authRequired, requirePerm('perm_view_bags'), asyn
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/get-bags', authRequired, requireAnyPerm('perm_view_bags','perm_calculator','perm_add_order'), async (req, res) => { try { const rows = (await allAsync(`SELECT * FROM bags ORDER BY id DESC`)).map(row => bagWithPricingVisibility(row, req.user)); res.json(rows); } catch (e) { res.status(500).json({ error: e.message }); } });
+app.get('/bag-price-rules', authRequired, requireAnyPerm('perm_view_bags','perm_system_config','perm_manage_bags'), async (req, res) => {
+  try {
+    const rules = await allAsync(`SELECT * FROM bag_price_rules ORDER BY length, width, gusset, origin`);
+    res.json({ count: rules.length, rules });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/bag-price-rules', authRequired, requirePerm('perm_system_config'), async (req, res) => {
+  try {
+    const id = num(req.body?.id);
+    const payload = {
+      length: num(req.body?.length), width: num(req.body?.width), gusset: num(req.body?.gusset),
+      origin: normalizeBagOrigin(req.body?.origin),
+      buy_price: num(req.body?.buy_price), sell_price: num(req.body?.sell_price),
+      active: num(req.body?.active, 1) === 0 ? 0 : 1,
+      note: String(req.body?.note || '').trim()
+    };
+    if (!(payload.length > 0 && payload.width > 0)) return res.status(400).json({ error: 'اكتب الطول والعرض' });
+    if (id) {
+      await runAsync(`UPDATE bag_price_rules SET length=?,width=?,gusset=?,origin=?,buy_price=?,sell_price=?,active=?,note=?,updated_at=? WHERE id=?`,
+        [payload.length, payload.width, payload.gusset, payload.origin, payload.buy_price, payload.sell_price, payload.active, payload.note, new Date().toISOString(), id]);
+    } else {
+      await runAsync(`INSERT INTO bag_price_rules (length,width,gusset,origin,buy_price,sell_price,active,note) VALUES (?,?,?,?,?,?,?,?)`,
+        [payload.length, payload.width, payload.gusset, payload.origin, payload.buy_price, payload.sell_price, payload.active, payload.note]);
+    }
+    await refreshBagPriceRulesCache();
+    await recordAudit({ req, action: 'bag-price-rule-save', entity_type: 'bag-price-rule', entity_id: id || null, details: `سعر شنطة جاهزة: ${payload.length}×${payload.width}×${payload.gusset}${payload.origin ? ' - '+payload.origin : ''} | شراء ${payload.buy_price} | بيع ${payload.sell_price}` });
+    const rules = await allAsync(`SELECT * FROM bag_price_rules ORDER BY length, width, gusset, origin`);
+    res.json({ success: true, rules });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.delete('/bag-price-rules/:id', authRequired, requirePerm('perm_system_config'), async (req, res) => {
+  try {
+    const id = num(req.params.id);
+    const rule = await getAsync(`SELECT * FROM bag_price_rules WHERE id=?`, [id]);
+    if (!rule) return res.status(404).json({ error: 'القاعدة غير موجودة' });
+    await runAsync(`DELETE FROM bag_price_rules WHERE id=?`, [id]);
+    await refreshBagPriceRulesCache();
+    await recordAudit({ req, action: 'bag-price-rule-delete', entity_type: 'bag-price-rule', entity_id: id, details: `حذف سعر شنطة: ${num(rule.length)}×${num(rule.width)}×${num(rule.gusset)}${rule.origin ? ' - '+rule.origin : ''}` });
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/get-bags', authRequired, requireAnyPerm('perm_view_bags','perm_calculator','perm_add_order'), async (req, res) => {
+  try {
+    const rows = (await allAsync(`SELECT * FROM bags ORDER BY id DESC`)).map(row => {
+      const visible = bagWithPricingVisibility(row, req.user);
+      const eff = effectiveBagPrices(row);
+      return { ...visible, buy_price: eff.buy_price, sell_price: eff.sell_price, manual_buy_price: num(row.buy_price), manual_sell_price: num(row.sell_price), buy_price_source: eff.buy_price_source, sell_price_source: eff.sell_price_source, price_rule_id: eff.price_rule_id };
+    });
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.post('/set-bags-min-all', authRequired, requirePerm('perm_manage_bags'), async (req, res) => {
   try {
     if (!canManageBags(req.user)) return res.status(403).json({ error: 'غير مصرح' });
@@ -21560,6 +21656,7 @@ ensureSchema().then(async (schemaState) => {
   await ensureUpgradeColumns().catch((e) => console.error('upgrade columns failed:', e?.message || e));
   await refreshCatalogListCache().catch(() => {});
   await refreshBagCutRulesCache().catch(() => {});
+  await refreshBagPriceRulesCache().catch(() => {});
   // v10.12: الجلسات اللي كانت في الذاكرة قبل الـ restart بترجع من قاعدة البيانات،
   // وقيمة الخمول القديمة (180 ثانية) بتتحدّث مرة واحدة لـ 30 يوم.
   await restoreSessionsFromDb();
