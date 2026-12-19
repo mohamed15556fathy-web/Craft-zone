@@ -4050,6 +4050,18 @@ function normalizeBagOrigin(value) {
   const allowed = catalogNamesSync('bag_origins', ['محلي', 'مستورد']);
   return allowed.includes(clean) ? clean : '';
 }
+// الصنف في مخزن الشنط بيتعرّف بـ(المقاس + اللون + نوع اليد + المصدر).
+// المصدر الفاضي بيتعامل كـ«محلي» عشان الصفوف القديمة تفضل شغالة.
+function bagOriginKey(value) {
+  return normalizeBagOrigin(value) || 'محلي';
+}
+const BAG_ORIGIN_KEY_SQL = "COALESCE(NULLIF(TRIM(origin),''),'محلي')";
+function bagLookupParams(bag = {}) {
+  return [num(bag.l ?? bag.length), num(bag.w ?? bag.width), num(bag.g ?? bag.gusset), String(bag.color || '').trim(), String(bag.handle || '').trim(), bagOriginKey(bag.bag_origin ?? bag.origin)];
+}
+async function findBagRowByKeys(bag = {}) {
+  return await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? AND ${BAG_ORIGIN_KEY_SQL}=? ORDER BY id DESC LIMIT 1`, bagLookupParams(bag));
+}
 function normalizePriority(value) {
   const allowed = catalogNamesSync('priorities', PRIORITY_FALLBACK);
   const v = String(value || '').trim();
@@ -4720,6 +4732,8 @@ async function ensureSchema({ force = false } = {}) {
   }
   await addColumnIfMissing('orders', 'created_by', "TEXT DEFAULT ''");
   await addColumnIfMissing('orders', 'order_page_name', "TEXT DEFAULT ''");
+  // مصدر الشنط الجاهزة اللي بيتخصم منه الأوردر: محلي / مستورد.
+  await addColumnIfMissing('orders', 'bag_origin', "TEXT DEFAULT 'محلي'");
   // أعمدة الربط مع موقع البيع: رقم الأوردر الموحد وحالة المزامنة في الاتجاهين.
   for (const [name, def] of [
     ['store_ref', "TEXT DEFAULT ''"],
@@ -6082,14 +6096,15 @@ async function addBagStock(order, note, opts = {}) {
     const existing = await getAsync(`SELECT * FROM bags_history WHERE source_type=? AND source_ref=? LIMIT 1`, [sourceType, sourceRef]);
     if (existing) return { skipped: true, reason: 'existing-source', history_id: existing.id, bag_id: existing.bag_id };
   }
-  let bag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(order.l), num(order.w), num(order.g), order.color || '', order.handle || '']);
+  const bagOrigin = bagOriginKey(order.bag_origin ?? order.origin);
+  let bag = await findBagRowByKeys(order);
   let bagId;
   if (bag) {
     await runAsync(`UPDATE bags SET total_qty=total_qty+? WHERE id=?`, [num(order.qty), bag.id]);
     bagId = bag.id;
     bag = await getAsync(`SELECT * FROM bags WHERE id=?`, [bag.id]);
   } else {
-    const r = await runAsync(`INSERT INTO bags (length,width,gusset,color,handle,total_qty,min_qty,buy_price,sell_price) VALUES (?,?,?,?,?,?,?,?,?)`, [num(order.l), num(order.w), num(order.g), order.color || '', order.handle || '', num(order.qty), 0, 0, 0]);
+    const r = await runAsync(`INSERT INTO bags (length,width,gusset,color,handle,total_qty,min_qty,buy_price,sell_price,origin) VALUES (?,?,?,?,?,?,?,?,?,?)`, [num(order.l), num(order.w), num(order.g), order.color || '', order.handle || '', num(order.qty), 0, 0, 0, bagOrigin]);
     bagId = r.lastID;
     bag = await getAsync(`SELECT * FROM bags WHERE id=?`, [bagId]);
   }
@@ -6104,8 +6119,9 @@ async function subtractBagStock(order, note, opts = {}) {
     const existing = await getAsync(`SELECT * FROM bags_history WHERE source_type=? AND source_ref=? LIMIT 1`, [sourceType, sourceRef]);
     if (existing) return { skipped: true, reason: 'existing-source', history_id: existing.id, bag_id: existing.bag_id };
   }
-  const bag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(order.l), num(order.w), num(order.g), order.color || '', order.handle || '']);
-  if (!bag || num(bag.total_qty) < num(order.qty)) throw new Error('كمية الشنط غير متاحة في مخزن الشنط');
+  const bag = await findBagRowByKeys(order);
+  if (!bag) throw new Error('مفيش رصيد بالمصدر ده في مخزن الشنط الجاهزة');
+  if (num(bag.total_qty) < num(order.qty)) throw new Error('كمية الشنط غير متاحة في مخزن الشنط');
   await runAsync(`UPDATE bags SET total_qty=total_qty-? WHERE id=?`, [num(order.qty), bag.id]);
   const hist = await runAsync(`INSERT INTO bags_history (bag_id,order_id,type,qty,color,handle,length,width,gusset,note,source_type,source_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, [bag.id, order.id, 'sub', num(order.qty), bag.color, bag.handle, bag.length, bag.width, bag.gusset, note, sourceType, sourceRef]);
   return { deducted: true, bag_id: bag.id, history_id: hist.lastID };
@@ -6114,7 +6130,7 @@ async function subtractBagStock(order, note, opts = {}) {
 async function getReadyStockAvailability(order = {}) {
   const qty = Math.max(0, Math.trunc(num(order.qty)));
   const deducted = num(order.ready_stock_deducted) === 1;
-  const bag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(order.l), num(order.w), num(order.g), String(order.color || '').trim(), String(order.handle || '').trim()]);
+  const bag = await findBagRowByKeys(order);
   const available = Math.max(0, Math.trunc(num(bag?.total_qty)));
   const missing = deducted ? 0 : Math.max(0, qty - available);
   return { bag, available, required: qty, missing, deducted, has_match: !!bag };
@@ -6133,7 +6149,7 @@ async function deductReadyBagStockIfNeeded(order = {}, note = '', opts = {}) {
     return { skipped: true, reason: 'existing-source', history_id: existingMovement.id, bag_id: existingMovement.bag_id };
   }
   const info = await getReadyStockAvailability(order);
-  if (!info.bag) throw new Error('لا يمكن جعل الأوردر جاهز للشحن: الصنف غير موجود في مخزن الشنط الجاهزة');
+  if (!info.bag) throw new Error(`لا يمكن جعل الأوردر جاهز للشحن: مفيش رصيد بالمصدر ده (${bagOriginKey(order.bag_origin ?? order.origin)}) في مخزن الشنط الجاهزة`);
   if (info.available < info.required) throw new Error(`لا يمكن جعل الأوردر جاهز للشحن: الكمية ناقصة في مخزن الشنط الجاهزة. المطلوب ${info.required} والمتاح ${info.available}`);
   const eventDate = normalizeDateOnly(opts?.date || opts?.eventDate || '', today());
   await runAsync(`UPDATE bags SET total_qty=COALESCE(total_qty,0)-? WHERE id=?`, [info.required, info.bag.id]);
@@ -6699,7 +6715,7 @@ async function getOrdersWithFiles(sql, params=[]) {
 }
 function calcHandFixCost(handle, qty, useReadyStock=0) { return num(useReadyStock) === 1 ? 0 : (handle === 'بيد' ? +((num(qty) / 1000) * getCachedNumberSetting('hand_fix_price_per_1000', 100, 0)).toFixed(2) : 0); }
 async function getMatchingBag(order) {
-  return await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(order.l), num(order.w), num(order.g), order.color || '', order.handle || '']);
+  return await findBagRowByKeys(order);
 }
 async function getReadyStockPurchaseTotal(order) {
   const bag = await getMatchingBag(order);
@@ -10183,7 +10199,7 @@ async function completeHandleInstallProductionJob(job, finalQty=0, actor='system
     await runAsync(`UPDATE handles SET qty=COALESCE(qty,0)-? WHERE id=?`, [qty, handleRow.id]);
     await runAsync(`INSERT INTO handles_history (handle_id,order_id,type,qty,color,handle_type,note,date) VALUES (?,?,?,?,?,?,?,?)`, [handleRow.id, null, 'sub', qty, handleRow.color, normalizeHandleType(handleRow.handle_type || handleType), `خصم يد لتركيبها على شنط جاهزة بدون يد - أمر تشغيل #${cleanJobId}`, new Date().toISOString()]);
 
-    let targetBag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(sourceBag.length), num(sourceBag.width), num(sourceBag.gusset), String(sourceBag.color || '').trim(), 'بيد']);
+    let targetBag = await findBagRowByKeys(sourceBag);
     const computedBuy = roundMoney(num(sourceBag.buy_price) + finalUnitCost);
     const targetBuy = targetBag ? num(targetBag.buy_price) : computedBuy;
     const targetSell = targetBag ? num(targetBag.sell_price) : num(sourceBag.sell_price);
@@ -10305,7 +10321,7 @@ async function completeProductionJob(jobId, actor='system', opts={}) {
 
     let existingBag = null;
     if (num(job.bag_id) > 0) existingBag = await getAsync(`SELECT * FROM bags WHERE id=?`, [num(job.bag_id)]);
-    if (!existingBag) existingBag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(job.length), num(job.width), num(job.gusset), String(job.color || '').trim(), String(job.handle || '').trim()]);
+    if (!existingBag) existingBag = await findBagRowByKeys(job);
     const computedBuyPrice = finalUnitCost > 0 ? finalUnitCost : num(job.bag_buy_price);
     const shouldUpdatePrice = opts && Object.prototype.hasOwnProperty.call(opts, 'updatePriceOnComplete') ? (num(opts.updatePriceOnComplete) === 1) : (num(job.update_price_on_complete) === 1);
     const buyPrice = existingBag ? (shouldUpdatePrice ? computedBuyPrice : num(existingBag.buy_price)) : (shouldUpdatePrice ? computedBuyPrice : num(job.bag_buy_price));
@@ -10384,7 +10400,7 @@ async function buildProductionCompletionUndoContext(jobId=0, opts={}) {
     if (sourceBag) {
       await addBagSnapshot(sourceBag);
       const targetHandle = 'بيد';
-      const targetBag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? ORDER BY id DESC LIMIT 1`, [num(sourceBag.length), num(sourceBag.width), num(sourceBag.gusset), String(sourceBag.color || '').trim(), targetHandle]);
+      const targetBag = await findBagRowByKeys(sourceBag);
       await addBagSnapshot(targetBag || { length:sourceBag.length, width:sourceBag.width, gusset:sourceBag.gusset, color:sourceBag.color, handle:targetHandle });
       defs.push({ table:'ready_bag_sizes', criteria:[...criteriaEq('length', num(sourceBag.length)), ...criteriaEq('width', num(sourceBag.width)), ...criteriaEq('gusset', num(sourceBag.gusset))] });
       const handleType = normalizeHandleType(job.handle_type || 'مجدول');
@@ -10394,7 +10410,7 @@ async function buildProductionCompletionUndoContext(jobId=0, opts={}) {
   } else {
     let targetBag = null;
     if (num(job.bag_id) > 0) targetBag = await getAsync(`SELECT * FROM bags WHERE id=?`, [num(job.bag_id)]);
-    if (!targetBag) targetBag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? ORDER BY id DESC LIMIT 1`, [num(job.length), num(job.width), num(job.gusset), String(job.color || '').trim(), String(job.handle || '').trim()]);
+    if (!targetBag) targetBag = await findBagRowByKeys(job);
     await addBagSnapshot(targetBag || { length:job.length, width:job.width, gusset:job.gusset, color:job.color, handle:job.handle });
     defs.push({ table:'ready_bag_sizes', criteria:[...criteriaEq('length', num(job.length)), ...criteriaEq('width', num(job.width)), ...criteriaEq('gusset', num(job.gusset))] });
 
@@ -10532,10 +10548,11 @@ async function getReadyBagSizeRows() {
   return [...sizesMap.values()].sort((a, b) => num(a.length) - num(b.length) || num(a.width) - num(b.width) || num(a.gusset) - num(b.gusset));
 }
 
-async function findReadyBagMatch({ l=0, w=0, g=null, color='', handle='' }) {
-  const params = [num(l), num(w), String(color || '').trim(), String(handle || '').trim()];
+async function findReadyBagMatch({ l=0, w=0, g=null, color='', handle='', origin='' }) {
+  const originKey = bagOriginKey(origin);
+  const params = [num(l), num(w), String(color || '').trim(), String(handle || '').trim(), originKey];
   if (g !== null && g !== undefined && String(g).trim() !== '') {
-    return await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? ORDER BY id DESC LIMIT 1`, [num(l), num(w), num(g), ...params.slice(2)]);
+    return await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? AND ${BAG_ORIGIN_KEY_SQL}=? ORDER BY id DESC LIMIT 1`, [num(l), num(w), num(g), ...params.slice(2)]);
   }
   const exact = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND color=? AND handle=? ORDER BY total_qty DESC, id DESC LIMIT 1`, params);
   if (exact) return exact;
@@ -11864,7 +11881,7 @@ async function repairReadyBagInventoryForOrder(order = {}, { actor='system', for
     return result;
   }
   if (num(order.ready_stock_deducted) === 1 && !hasHistory) {
-    const bag = info.bag || await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(order.l), num(order.w), num(order.g), String(order.color || '').trim(), String(order.handle || '').trim()]).catch(()=>null);
+    const bag = info.bag || await findBagRowByKeys(order).catch(()=>null);
     const note = `تصحيح سجل مخزن الشنط الجاهزة من فحص السيستم للأوردر #${orderId}`;
     await runAsync(`INSERT INTO bags_history (bag_id,order_id,type,qty,date,color,handle,length,width,gusset,note) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [num(bag?.id), orderId, 'sub', num(order.qty), stageDate, String(bag?.color || order.color || '').trim(), String(bag?.handle || order.handle || '').trim(), num(bag?.length || order.l), num(bag?.width || order.w), num(bag?.gusset || order.g), note]);
     // نفس المشكلة: السجل كان بيتكتب من غير ما رصيد الشنط الجاهزة ينقص.
@@ -11875,7 +11892,7 @@ async function repairReadyBagInventoryForOrder(order = {}, { actor='system', for
   if (shouldDeduct && !num(order.ready_stock_deducted) && !hasHistory) {
     try {
       if (forceHistoricalStock) {
-        let bag = info.bag || await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(order.l), num(order.w), num(order.g), String(order.color || '').trim(), String(order.handle || '').trim()]).catch(()=>null);
+        let bag = info.bag || await findBagRowByKeys(order).catch(()=>null);
         if (!bag) {
           const ins = await runAsync(`INSERT INTO bags (length,width,gusset,color,handle,total_qty,min_qty,buy_price,sell_price) VALUES (?,?,?,?,?,?,?,?,?)`, [num(order.l), num(order.w), num(order.g), String(order.color || '').trim(), String(order.handle || '').trim(), 0, 0, 0, 0]);
           bag = await getAsync(`SELECT * FROM bags WHERE id=?`, [num(ins.lastID)]);
@@ -12679,7 +12696,7 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
       let expected = null;
       let source = '';
       if (num(item.useReadyStock) === 1 && num(item.qty) > 0) {
-        const exactBag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? ORDER BY id DESC LIMIT 1`, [num(item.l), num(item.w), num(item.g), String(item.color || '').trim(), String(item.handle || '').trim()]);
+        const exactBag = await findBagRowByKeys(item);
         if (exactBag && num(exactBag.sell_price) > 0) {
           expected = ORDER_PRICING.readyStockTotal({
             sellPrice: num(exactBag.sell_price),
@@ -12833,7 +12850,7 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
         await syncOpeningOrderPayment(r.lastID, paid, req.user.full_name || req.user.username, b.payment_actor_username || b.cashbox_actor_username || '');
         await refreshOrderPaymentSummary(r.lastID, req.user.full_name || req.user.username);
         if (num(item.useReadyStock) === 1) {
-          const bag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(item.l), num(item.w), num(item.g), item.color || '', item.handle || '']);
+          const bag = await findBagRowByKeys(item);
           if (bag && num(bag.total_qty) >= num(item.qty)) {
             if (!bagSnapshots.has(String(bag.id))) {
               bagSnapshots.set(String(bag.id), await snapshotTableSubset('bags', criteriaEq('id', bag.id)));
@@ -12878,6 +12895,11 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
       undo_payload: undoPayload,
       touch_refs: [...orderTouchRefs(createdIds), ...bagTouchRefs(touchedBagIds)]
     });
+    // مصدر الشنط الجاهزة اللي الأوردر هيتخصم منه (محلي/مستورد) — افتراضي محلي.
+    if (num(b.useReadyStock) === 1 || String(b.useReadyStock || '').trim() === '1') {
+      const bagOriginForOrder = bagOriginKey(b.bag_origin);
+      for (const cid of createdIds) await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [bagOriginForOrder, num(cid)]);
+    }
     res.json({ success: true, id: createdIds[0], ids: createdIds, group_code: bundleCode, items_count: items.length });
   } catch (e) { res.status(num(e?.statusCode, 500)).json({ error: e.message }); }
 });
@@ -12931,7 +12953,7 @@ app.post('/update-status', authRequired, requirePerm('perm_change_status'), asyn
     const needsReadyStockDeduction = num(before.useReadyStock) === 1 && isReadyStockShippingStatus(status) && !num(before.ready_stock_deducted);
     if (needsReadyStockDeduction) {
       const info = await getReadyStockAvailability(before);
-      if (!info.bag) return res.status(400).json({ error: 'لا يمكن تغيير الحالة إلى جاهز للشحن: الصنف غير موجود في مخزن الشنط الجاهزة' });
+      if (!info.bag) return res.status(400).json({ error: `لا يمكن تغيير الحالة إلى جاهز للشحن: مفيش رصيد بالمصدر ده (${bagOriginKey(order.bag_origin)}) في مخزن الشنط الجاهزة` });
       if (info.available < info.required) return res.status(400).json({ error: `لا يمكن تغيير الحالة إلى جاهز للشحن: الكمية ناقصة في مخزن الشنط الجاهزة. المطلوب ${info.required} والمتاح ${info.available}` });
     }
     let paid = num(before.paid_amount), remaining = num(before.remaining_amount), paymentType = before.paymentType || 'لم يتم الدفع';
@@ -13018,7 +13040,7 @@ app.post('/update-status', authRequired, requirePerm('perm_change_status'), asyn
     await syncDueOrderCostExpensesForOrder(id, { actor: req.user.full_name || req.user.username, autoPayDue: true });
     await runAsync(`INSERT INTO order_status_history (order_id,from_status,to_status,changed_by,note) VALUES (?,?,?,?,?)`, [id, before.status, status, req.user.full_name || req.user.username, note]);
 
-    const bagAfter = bagCouldChange ? await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(before.l), num(before.w), num(before.g), before.color || '', before.handle || '']) : null;
+    const bagAfter = bagCouldChange ? await findBagRowByKeys(before) : null;
     const handleAfter = needsHandleConfirmation ? await getAsync(`SELECT * FROM handles WHERE color=? AND COALESCE(handle_type,'مجدول')=?`, [handleColor, handleType]) : null;
     await recordAudit({
       req,
@@ -13085,8 +13107,7 @@ function parseSavedCutAllocations(order = {}) {
 async function moveBagStockForEdit(order = {}, qtyDelta = 0, note = '') {
   const delta = Math.trunc(num(qtyDelta));
   if (!delta || !num(order.qty)) return;
-  const criteria = [num(order.l), num(order.w), num(order.g), String(order.color || '').trim(), String(order.handle || '').trim()];
-  let bag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, criteria);
+  let bag = await findBagRowByKeys(order);
   if (delta > 0) {
     if (!bag || num(bag.total_qty) < delta) throw new Error('كمية الشنط الجاهزة غير كافية بعد تعديل الأوردر');
     await runAsync(`UPDATE bags SET total_qty=COALESCE(total_qty,0)-? WHERE id=?`, [delta, bag.id]);
@@ -13330,6 +13351,7 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
       const nextHandleStockDeducted = Number.isFinite(Number(inventoryDelta?.nextHandleStockDeducted)) ? Number(inventoryDelta.nextHandleStockDeducted) : num(before.handle_stock_deducted);
       const nextBagReturned = num(afterPreview.useReadyStock) === 1 ? (nextReadyStockDeducted ? 0 : num(before.bag_returned_to_stock)) : 0;
       const stretchInfo = stretchMetricsForOrder(afterPreview);
+      await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [bagOriginKey(b.bag_origin || before.bag_origin || 'محلي'), num(b.id)]);
       await runAsync(`UPDATE orders SET custName=?,custPhone=?,custAddress=?,orderDate=?,l=?,w=?,g=?,qty=?,color=?,handle=?,handle_color=?,printType=?,colorSpecs=?,total_price=?,paid_amount=?,remaining_amount=?,paymentType=?,status=?,paperGrammage=?,useReadyStock=?,handle_stock_deducted=?,bag_returned_to_stock=?,ready_stock_deducted=?,cost_hand_fix=?,priority=?,due_date=?,shipping_cost=?,product_type=?,paper_type=?,handle_type=?,has_lamination=?,lamination_type=?,lamination_sheet_class=?,has_breaking=?,breaking_sheet_class=?,form_id=?,has_stretch=?,stretch_stock_deducted=?,stretch_length=?,stretch_width=?,stretch_kg=?,notes=?,order_page_name=?,background_ink=? WHERE id=?`, [b.custName || '', nextCustPhone, b.custAddress || '', b.orderDate || today(), num(b.l), num(b.w), num(b.g), num(b.qty), orderColor, b.handle || '', handleColor, nextPrintType, b.colorSpecs || '', total, paid, remaining, paymentType, nextStatus, num(b.paperGrammage), num(b.useReadyStock), nextHandleStockDeducted, nextBagReturned, nextReadyStockDeducted, handFixCost, priority, dueDate || null, shippingCost, orderProductType, paperType, handleType, hasLamination, laminationType, laminationSheetClass, hasBreaking, breakingSheetClass, formId, hasStretch, nextStretchStockDeducted, stretchInfo.length, stretchInfo.width, stretchInfo.kg, nextNotes, nextOrderPageName, num(b.background_ink), num(b.id)]);
       if (isAfterManufacturing(nextStatus) && num(afterPreview.useReadyStock) !== 1 && String(afterPreview.handle || '').trim() === 'بيد' && !num(nextHandleStockDeducted)) {
         await deductHandles({ ...afterPreview, id:num(b.id), handle_stock_deducted:0 }, 'خصم اليد بعد الوصول لمرحلة التصنيع من تعديل الأوردر', { actor:req.user.full_name || req.user.username });
@@ -13484,7 +13506,7 @@ app.post('/add-order-item/:id', authRequired, requirePerm('perm_edit_order'), up
         actorUsername: b.payment_actor_username || b.cashbox_actor_username || ''
       });
       if (useReadyStock) {
-        const bag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(b.l), num(b.w), g, orderColor, b.handle || parent.handle || '']);
+        const bag = await findBagRowByKeys({ l: num(b.l), w: num(b.w), g, color: orderColor, handle: b.handle || parent.handle || '', origin: b.bag_origin || parent.bag_origin });
         if (!bag || num(bag.total_qty) < qty) throw new Error('كمية الشنط الجاهزة غير كافية');
         await subtractBagStock({ ...b, id:newId, l:num(b.l), w:num(b.w), g, qty, color:orderColor, handle:b.handle || parent.handle || '' }, 'خصم من مخزن الشنط عند إضافة صنف جديد للأوردر', {
           sourceType:'order_ready_stock_deduction', sourceRef:`${num(newId)}:cycle:0`
@@ -14417,7 +14439,7 @@ async function deleteOrderCore({ id: rawOrderId = 0, req = null, user = null, de
       throw err;
     }
 
-    const bagAfter = bagCouldChange ? await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(order.l), num(order.w), num(order.g), order.color || '', order.handle || '']) : null;
+    const bagAfter = bagCouldChange ? await findBagRowByKeys(order) : null;
     const handleAfter = handleCouldChange ? await getAsync(`SELECT * FROM handles WHERE color=? AND COALESCE(handle_type,'مجدول')=?`, [handleColor, handleType]) : null;
     await recordAudit({
       req,
@@ -14761,7 +14783,7 @@ app.post('/create-handle-install-production-order', authRequired, requirePerm('p
       actorInfo = await resolveRequestedActor(req, b.actor_username, { allowBlank: false });
       if (!actorInfo.username || !isTrackedAdminUserRow(actorInfo)) return res.status(400).json({ error: 'اختار العهدة التي ستدفع مصاريف تركيب اليد' });
     }
-    const targetBag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [num(sourceBag.length), num(sourceBag.width), num(sourceBag.gusset), String(sourceBag.color || '').trim(), 'بيد']);
+    const targetBag = await findBagRowByKeys(sourceBag);
     const costHand = roundMoney(qty * readyBagHandleUnit());
     const totalCost = roundMoney(costHand + operationExpense);
     const unitCost = qty > 0 ? roundMoney(totalCost / qty) : 0;
@@ -14833,7 +14855,7 @@ app.post('/create-production-order', authRequired, requirePerm('perm_create_prod
 
     const paper = await ensurePaperDerivedBalance(paperId);
     if (!paper) return res.status(404).json({ error: 'الورق المطلوب غير موجود' });
-    let existingBag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [l, w, g, color, handle]);
+    let existingBag = await findBagRowByKeys({ l, w, g, color, handle, origin: b.bag_origin || b.origin });
 
     const options = await getProductionPlanOptions({ l, w, g, qty, color, handle, paperId });
     const selected = options.find(o => o.layoutKey === layoutKey);
@@ -15260,7 +15282,7 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
         const itemHandCost = item.handle === 'بيد' ? roundMoney(item.qty * readyBagHandleUnit()) : 0;
         const itemTotalCost = roundMoney(itemPaperCost + itemHandCost + itemOperationExpense);
         const itemUnitCost = item.qty > 0 ? roundMoney(itemTotalCost / item.qty) : 0;
-        let bag = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [item.l, item.w, item.g, item.color, item.handle]);
+        let bag = await findBagRowByKeys(item);
         if (!bag) {
           const bagInsert = await runAsync(`INSERT INTO bags (length,width,gusset,color,handle,total_qty,min_qty,buy_price,sell_price) VALUES (?,?,?,?,?,?,?,?,?)`, [item.l, item.w, item.g, item.color, item.handle, 0, 0, itemUnitCost, 0]);
           bag = await getAsync(`SELECT * FROM bags WHERE id=?`, [bagInsert.lastID]);
@@ -15462,7 +15484,7 @@ app.post('/add-bag', authRequired, requirePerm('perm_manage_bags'), async (req, 
       await recordAudit({ req, action: 'update-bag', entity_type: 'bag', entity_id: editId, details: `تعديل صنف شنط ${cleanLength}×${cleanWidth}×${num(b.g)} | ${b.color || ''} | ${cleanHandle} | ${diffNote || 'بدون تغييرات'}`, can_undo: 1, undo_type: 'update-bag', undo_payload: undoPayload, touch_refs: bagTouchRefs([editId]) });
       return res.json({ success: true, updated: true });
     }
-    const row = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=?`, [cleanLength, cleanWidth, num(b.g), b.color || '', cleanHandle]);
+    const row = await findBagRowByKeys({ l: cleanLength, w: cleanWidth, g: num(b.g), color: b.color || '', handle: cleanHandle, origin: cleanOrigin });
     const qty = num(b.qty); let bagId;
     let undoPayload = row ? await buildUndoPayloadFromDefs([
       { table:'bags', criteria: criteriaEq('id', row.id) },

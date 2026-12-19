@@ -412,7 +412,7 @@ function itemCardHtml(index) {
         <div class="full" id="${itemId(index, 'breakingDetails')}" style="display:none;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px"><div><label>مقاس التكسير</label><select id="${itemId(index, 'breaking_sheet_class')}" onchange="updateStagePreview(${index})"><option value="auto">تلقائي حسب المقاس</option><option value="quarter">ربع فرخ</option><option value="half">نصف فرخ</option><option value="full">فرخ كامل</option></select></div><div><label>مقاس القص الفعلي</label><input id="${itemId(index, 'cutSizePreview')}" readonly value="-"></div></div>
         <div class="full stage-toggle-card lamination" id="${itemId(index, 'laminationWrap')}"><div class="stage-toggle-icon">✨</div><div class="stage-toggle-copy"><span class="stage-toggle-title">مرحلة السلوفان</span><small id="${itemId(index, 'laminationPreview')}" class="stage-toggle-preview" data-empty="حدد النوع ومقاس التشغيل لتظهر التكلفة"></small></div><label class="stage-toggle-switch" aria-label="إضافة السلوفان"><input id="${itemId(index, 'has_lamination')}" type="checkbox" onchange="updateLaminationUI(${index})"><span class="stage-toggle-slider"></span></label></div>
         <div class="full" id="${itemId(index, 'laminationTypeWrap')}" style="display:none;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px"><div><label>نوع السلوفان</label><select id="${itemId(index, 'lamination_type')}" data-cz-list="lamination_types" data-cz-placeholder="اختر"></select></div><div><label>مقاس التشغيل</label><select id="${itemId(index, 'lamination_sheet_class')}" onchange="updateStagePreview(${index})"><option value="auto">تلقائي حسب المقاس</option><option value="quarter">ربع فرخ</option><option value="half">نصف فرخ</option><option value="full">فرخ كامل</option></select></div></div>
-        <div class="full stock-toggle" id="${itemId(index, 'readyStockWrap')}"><div class="txt">📦 سحب من مخزن الشنط الجاهزة</div><label class="switch"><input id="${itemId(index, 'useReadyStock')}" type="checkbox" onchange="checkStock(${index}); handlePrintUI(${index}); suggestReadyStockSaleTotal(${index})"><span class="slider"></span></label></div>
+        <div class="full stock-toggle" id="${itemId(index, 'readyStockWrap')}"><div class="txt">📦 سحب من مخزن الشنط الجاهزة</div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><select id="${itemId(index, 'bag_origin')}" data-cz-list="bag_origins" data-cz-placeholder="المصدر" style="min-width:130px" onchange="checkStock(${index}); suggestReadyStockSaleTotal(${index})"></select><label class="switch"><input id="${itemId(index, 'useReadyStock')}" type="checkbox" onchange="checkStock(${index}); handlePrintUI(${index}); suggestReadyStockSaleTotal(${index})"><span class="slider"></span></label></div></div>
         <div><label>نوع الطباعة</label><select id="${itemId(index, 'pt')}" onchange="handlePrintUI(${index}); suggestReadyStockSaleTotal(${index})"><option>سادة</option><option>سلك سكرين</option><option>أوفست</option></select></div>
         <div id="${itemId(index, 'totalWrap')}" class="item-finance-field"><label>إجمالي مبلغ هذا الصنف</label><input id="${itemId(index, 'total_price')}" type="number" oninput="markTotalAsManual(${index})"></div>
         <div id="${itemId(index, 'silkBox')}" style="display:none"><label>لون الطباعة</label><input id="${itemId(index, 'silkColor')}"></div>
@@ -786,6 +786,7 @@ function collectItems() {
       form_id: el(index, 'form_id')?.value || '0',
       has_stretch: (isBagItem && el(index, 'has_stretch')?.checked) ? '1' : '0',
       useReadyStock: (isBagItem && el(index, 'useReadyStock').checked) ? '1' : '0',
+      bag_origin: String(el(index, 'bag_origin')?.value || 'محلي'),
       background_ink: (el(index, 'background_ink')?.checked) ? '1' : '0',
       printType,
       colorSpecs,
@@ -887,6 +888,7 @@ async function saveOrder() {
   formData.append('order_page_name', String(dom.orderPageName?.value || '').trim());
   formData.append('orderDate', new Date().toISOString().slice(0, 10));
   formData.append('priority', urgentMode ? 'مستعجل' : 'عادي');
+  formData.append('bag_origin', String((document.getElementById('item_1_bag_origin') || {}).value || 'محلي'));
   formData.append('notes', String(dom.orderNotes?.value || '').trim());
   formData.append('urgent_note', String(dom.urgentNote.value || '').trim());
   formData.append('items_json', JSON.stringify(items));
