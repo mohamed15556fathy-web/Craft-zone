@@ -35,6 +35,7 @@
   <form id="wbOutputForm" class="wb-form" hidden><input id="wbOutputId" type="hidden">
   <label>التاريخ<input id="wbOutputDay" type="date"></label>
   <label class="wb-item-label">بند الشغل (اسم حر أو اختار من القايمة)<input id="wbItem" maxlength="150" list="wbItems" placeholder="مثال: شنط"><datalist id="wbItems"></datalist></label>
+  <label>المقاس (اختياري)<input id="wbSize" maxlength="60" placeholder="مثال: 20×30×10"></label>
   <label>الكمية *<input id="wbQty" type="number" min="1" max="100000000" step="1" required></label>
   <label>إجمالي تصنيع يدوي (اختياري لو فيه سعر سارٍ)<input id="wbValue" type="number" min="0" max="100000000" step="0.01" placeholder="حسب سعر البند"></label>
   <details class="wb-full wb-extras" id="wbOutputExtras"><summary>اختياري: تكلفة يدوية، ربط أوردر أو ملاحظة</summary><div class="wb-form wb-extra-fields"><label>تكلفة الوحدة اليدوية (اختياري)<input id="wbCost" type="number" min="0" max="100000000" step="0.000001" placeholder="حسب السعر أو متوسط الأجور"></label>
@@ -82,7 +83,7 @@
     preserveSelect(select,options,keep);
   }
   function editOutput(r){
-    $('wbOutputId').value=r.id;$('wbOutputDay').value=r.entry_date;$('wbItem').value=r.item_name;$('wbQty').value=r.qty;
+    $('wbOutputId').value=r.id;$('wbOutputDay').value=r.entry_date;$('wbItem').value=r.item_name;$('wbSize').value=r.size||'';$('wbQty').value=r.qty;
     $('wbValue').value='';$('wbCost').value=r.unit_cost??'';$('wbCost').disabled=false;$('wbMean').checked=false;$('wbMemo').value=r.memo||'';
     if(r.order_id&&![...$('wbOrder').options].some(o=>Number(o.value)===r.order_id)){const o=node('option',r.order_label||r.order_id);o.value=r.order_id;$('wbOrder').append(o);}
     $('wbOrder').value=r.order_id??'';$('wbOutputExtras').open=!!(r.order_id||r.memo||r.unit_cost!=null);$('wbSaveOutput').textContent='حفظ التعديل';$('wbCancelOutput').hidden=false;outputHint();$('wbOutputForm').scrollIntoView({block:'nearest'});
@@ -92,13 +93,13 @@
     const input=$('wbItems');input.replaceChildren();for(const x of d.price_options){const el=node('option');el.value=x.item_name;input.append(el);}
     $('wbOutputCount').textContent=count(d.rows.reduce((total,r)=>total+r.qty,0))+' قطعة';
     const rows=d.rows.map(r=>{
-      const base=[r.item_name,count(r.qty)];
+      const base=[r.item_name,r.size||'—',count(r.qty)];
       if(d.finance_visible)base.push(money(r.mfg_total),r.unit_cost==null?'متوسط الأجور':money(r.unit_cost));
       if(d.can_link_order)base.push(r.order_label||'بدون أوردر');base.push(r.memo||'—');
       if(d.can_delete){const wrap=node('div','','wb-actions');wrap.append(btn('تعديل',()=>editOutput(r)),btn('حذف',async()=>{if(!confirm('تحذف سطر الإنتاج ده؟ هيفضل ظاهر كإلغاء في السجل.'))return;try{await request('/delete-workshop-daily-output/'+r.id,'DELETE');if(String(r.id)===$('wbOutputId').value)resetOutput();await load();status('سطر الإنتاج اتحذف والإلغاء اتسجّل.');}catch(e){status(e.message,true);}}));base.push(wrap);}
       return base;
     });
-    const labels=['البند','الكمية',...(d.finance_visible?['إجمالي التصنيع','تكلفة الوحدة']:[]),...(d.can_link_order?['الأوردر']:[]),'الملاحظة',...(d.can_delete?['التحكم']:[])];
+    const labels=['البند','المقاس','الكمية',...(d.finance_visible?['إجمالي التصنيع','تكلفة الوحدة']:[]),...(d.can_link_order?['الأوردر']:[]),'الملاحظة',...(d.can_delete?['التحكم']:[])];
     table($('wbOutputRows'),labels,rows,'مفيش إنتاج مسجل لليوم ده.');outputHint();
     if(d.can_link_order&&$('wbOrder').options.length===1)getOrderOptions().catch(()=>{});
   }
@@ -135,7 +136,7 @@
     let orderTimer; $('wbOrderSearch').addEventListener('input',()=>{clearTimeout(orderTimer);orderTimer=setTimeout(()=>getOrderOptions().catch(e=>status(e.message,true)),300);});
     $('wbMean').addEventListener('change',()=>{$('wbCost').disabled=$('wbMean').checked;});
     bindForm($('wbOutputForm'),async()=>{
-      const v={id:$('wbOutputId').value||undefined, entry_date:$('wbOutputDay').value||today,item_name:$('wbItem').value,qty:$('wbQty').value,memo:$('wbMemo').value};
+      const v={id:$('wbOutputId').value||undefined, entry_date:$('wbOutputDay').value||today,item_name:$('wbItem').value,size:$('wbSize').value,qty:$('wbQty').value,memo:$('wbMemo').value};
       if($('wbValue').value!=='')v.manufacturing_amount=$('wbValue').value;
       if($('wbMean').checked)v.unit_cost=null;else if($('wbCost').value!=='')v.unit_cost=$('wbCost').value;
       if(cache.can_link_order)v.order_id=$('wbOrder').value||null;
