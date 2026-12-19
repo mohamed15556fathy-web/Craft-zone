@@ -2656,7 +2656,7 @@ async function showDetails(id,forCut=false,targetStatus='في القص',flowMeta
     window.currentPlan={plan,order:o,poolOptions:pool,best,selected:actualSplit?null:best,selectedSplit:actualSplit,selectedGram:actualCut?getOptionGramValue(actualCut)||null:null,forCut,targetStatus,flowMeta,showActualCutOnly:!!actualCut,showAlternatives:false};
     if(actualSplit) renderSplitPlanSelection();
     else if(best) renderPlanSelectionMeta(best);
-    else detailsMeta.innerHTML=`<div><b>المطلوب:</b> ${esc(plan.requiredPaper?.paperType||o.paper_type||'')} | ${esc(plan.requiredPaper?.color||o.color||'')} | ${esc(plan.requiredPaper?.grammage||o.paperGrammage||'-')} جم</div><div style="margin-top:8px;color:#fca5a5">لا يوجد فرخ مطابق رصيده يكفي كمية الأوردر. يمكنك فتح الورق البديل لو متاح.</div>`;
+    else detailsMeta.innerHTML=renderPlanShortageHtml(plan,o);
     renderPlanChoices();
     if(!actualSplit) detailsBox.innerHTML=best?drawSheetSvg(best,o,plan):'';
     saveCutBtn.style.display=forCut && !actualCut && best?'inline-flex':'none';
@@ -3913,6 +3913,30 @@ async function resyncCurrentOrderFinance(){
   await load();
 }
 
+function renderPlanShortageHtml(plan={},o={}){
+  const req=plan.requiredPaper||{};
+  const gram=Number(req.grammage||o.paperGrammage||0)>0?`${Number(req.grammage||o.paperGrammage)} جم`:'أي جرام';
+  let html=`<div><b>المطلوب:</b> ${esc(req.paperType||o.paper_type||'')} | ${esc(req.color||o.color||'')} | ${esc(gram)}</div>`;
+  const sh=plan.shortageSummary||null;
+  if(sh){
+    html+=`<div style="margin-top:8px"><b>الفرخ:</b> ${esc(sh.paperLabel||'-')}</div>
+      <div style="margin-top:4px"><b>المطلوب:</b> ${sh.neededSheets} فرخ (${sh.neededKg} كجم) | <b>المتاح:</b> ${sh.availableSheets} فرخ (${sh.availableKg} كجم) | <b style="color:#fca5a5">الناقص: ${sh.missingSheets} فرخ (${sh.missingKg} كجم)</b></div>`;
+  }
+  const alts=plan.nearestAlternatives||[];
+  const offcuts=(plan.offcutOptions||[]).filter(x=>Number(x.enoughStock));
+  if(offcuts.length){
+    html+=`<div style="margin-top:10px"><b>قصاصات متاحة تكفي:</b><table class="shortage-table" style="margin-top:6px"><thead><tr><th>القصاصة</th><th>المطلوب</th><th>المتاح</th></tr></thead><tbody>`
+      +offcuts.map(a=>`<tr><td>${esc(a.paperLabelFull||a.paperLabel||'')}</td><td>${Math.round(Number(a.neededSheets||0))}</td><td>${Math.round(Number(a.availableSheets||0))}</td></tr>`).join('')
+      +`</tbody></table></div>`;
+  }
+  if(alts.length){
+    html+=`<div style="margin-top:10px"><b>أقرب بدائل في المخزن:</b><table class="shortage-table" style="margin-top:6px"><thead><tr><th>الفرخ</th><th>الفرق</th><th>المطلوب</th><th>المتاح</th><th>الحالة</th></tr></thead><tbody>`
+      +alts.map(a=>`<tr><td>${esc(a.paperLabelFull||a.paperLabel||'')}</td><td>${a.alternativeReason==='color'?'لون مختلف':'جرام مختلف'}</td><td>${Math.round(Number(a.neededSheets||0))}</td><td>${Math.round(Number(a.availableSheets||0))}</td><td>${Number(a.enoughStock)?'<b style="color:#86efac">يكفي</b>':'<b style="color:#fca5a5">ناقص '+Math.max(0,Math.round(Number(a.neededSheets||0)-Number(a.availableSheets||0)))+'</b>'}</td></tr>`).join('')
+      +`</tbody></table></div>`;
+  }
+  if(!sh && !alts.length) html+=`<div style="margin-top:8px;color:#fca5a5">مفيش أي فرخ من نفس النوع في المخزن.</div>`;
+  return html;
+}
 function closeModal(id){ document.getElementById(id).style.display='none'; if(id==='detailsModal'){detailsChoices.innerHTML=''; detailsBox.innerHTML=''; saveCutBtn.style.display='none'; window.currentPlan=null; window.pendingTargetStatus=null; if(!window.skipGroupFlowReset) currentGroupStatusFlow=null;} if(id==='bostaModal'){ window.currentBostaOrderId=null; window.currentBostaGroupCode=null; window.currentBostaIsReship=false; window.currentBostaAllowOpen=false; window.currentBostaEstimate=null; window.currentBostaEstimateKey=''; window.currentBostaEstimateLoading=false; window.currentBostaShowDetails=false; if(window.bostaModalTitle)bostaModalTitle.textContent='🚚 إرسال إلى بوسطة'; } if(id==='reshipModal'){ currentReshipOrderId=0; currentReshipGroupCode=''; } if(id==='paymentsModal'){ currentPaymentsOrderId=null; } if(id==='directionModal'){ currentDirectionOrderId=null; currentDirectionData={order:null,steps:[],partners:[]}; } if(id==='printChoiceModal'){ printSelectionSnapshot=[]; } if(id==='orderFinanceModal'){ currentOrderFinanceId=0; orderFinanceBox.innerHTML=''; } }
 window.openEdit = openEdit;
 window.saveEdit = saveEdit;
