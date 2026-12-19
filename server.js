@@ -649,7 +649,9 @@ async function seedDefaultCatalogItems() {
     artisan_types: ['صنايعي', 'مطبعة', 'زنكات', 'تكسير', 'سلوفان', 'تركيب يد', 'أخرى'],
     paper_colors: ['بني', 'أبيض', 'أسود'],
     // نوع اليد: بيد / بدون يد — قايمة عرض كانت ثابتة في الكود.
-    handle_attachment_types: ['بيد', 'بدون يد']
+    handle_attachment_types: ['بيد', 'بدون يد'],
+    // مصدر الشنط الجاهزة (جرد المخزن): محلي / مستورد.
+    bag_origins: ['محلي', 'مستورد']
   };
   let idx = 1;
   for (const [type, values] of Object.entries(groups)) {
@@ -4041,6 +4043,13 @@ function detectDeviceInfo(ua = '') {
   else if (/safari\//.test(source) && !/chrome\//.test(source)) browser = 'Safari';
   return { deviceType, os, browser, label: `${deviceType} | ${os} | ${browser}` };
 }
+// مصدر الشنطة بيتحقق من كتالوج bag_origins (محلي/مستورد)، وأي قيمة غريبة بتترفض.
+function normalizeBagOrigin(value) {
+  const clean = String(value == null ? '' : value).trim();
+  if (!clean) return '';
+  const allowed = catalogNamesSync('bag_origins', ['محلي', 'مستورد']);
+  return allowed.includes(clean) ? clean : '';
+}
 function normalizePriority(value) {
   const allowed = catalogNamesSync('priorities', PRIORITY_FALLBACK);
   const v = String(value || '').trim();
@@ -4850,6 +4859,8 @@ async function ensureSchema({ force = false } = {}) {
     total_qty INTEGER DEFAULT 0,min_qty INTEGER DEFAULT 0,buy_price REAL DEFAULT 0,sell_price REAL DEFAULT 0
   )`);
   for (const [name, def] of [['min_qty', 'INTEGER DEFAULT 0'],['buy_price', 'REAL DEFAULT 0'],['sell_price', 'REAL DEFAULT 0']]) await addColumnIfMissing('bags', name, def);
+  // مصدر الشنطة: محلي / مستورد. القيم من كتالوج bag_origins مش من الكود.
+  await addColumnIfMissing('bags', 'origin', "TEXT DEFAULT ''");
 
   await runAsync(`CREATE TABLE IF NOT EXISTS ready_bag_sizes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -11384,7 +11395,8 @@ app.get('/app-lists', authRequired, async (req, res) => {
       murabaha_types: text('murabaha_types', []),
       artisan_types: text('artisan_types', []),
       paper_colors: text('paper_colors', []),
-      handle_attachment_types: text('handle_attachment_types', ['بيد', 'بدون يد'])
+      handle_attachment_types: text('handle_attachment_types', ['بيد', 'بدون يد']),
+      bag_origins: text('bag_origins', ['محلي', 'مستورد'])
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -15437,14 +15449,15 @@ app.post('/add-bag', authRequired, requirePerm('perm_manage_bags'), async (req, 
     const cleanLength = num(b.l), cleanWidth = num(b.w), cleanHandle = normalizeReadyBagHandle(b.handle);
     if (cleanHandle === 'بيد' && isReadyBagNoHandleOnlySize(cleanLength, cleanWidth)) return res.status(400).json({ error: 'مقاس 10×10 و10×15 لا يركب له يد نهائيًا؛ احفظه بدون يد' });
     const cleanMinQty = readyBagMinimumForPolicy({ length: cleanLength, width: cleanWidth, handle: cleanHandle, minQty: b.min_qty });
+    const cleanOrigin = normalizeBagOrigin(b.origin);
     if (editId) {
       const old = await getAsync(`SELECT * FROM bags WHERE id=?`, [editId]);
       const undoPayload = await buildUndoPayloadFromDefs([
         { table:'bags', criteria: criteriaEq('id', editId) },
         { table:'bags_history', criteria: criteriaEq('bag_id', editId) }
       ]);
-      await runAsync(`UPDATE bags SET length=?,width=?,gusset=?,color=?,handle=?,total_qty=?,min_qty=?,buy_price=?,sell_price=? WHERE id=?`, [cleanLength, cleanWidth, num(b.g), b.color || '', cleanHandle, num(b.qty), cleanMinQty, num(b.buy_price), num(b.sell_price), editId]);
-      const diffNote = describeDiff(old, { length: cleanLength, width: cleanWidth, gusset: num(b.g), color: b.color || '', handle: cleanHandle, total_qty: num(b.qty), min_qty: cleanMinQty, buy_price: num(b.buy_price), sell_price: num(b.sell_price) });
+      await runAsync(`UPDATE bags SET length=?,width=?,gusset=?,color=?,handle=?,total_qty=?,min_qty=?,buy_price=?,sell_price=?,origin=? WHERE id=?`, [cleanLength, cleanWidth, num(b.g), b.color || '', cleanHandle, num(b.qty), cleanMinQty, num(b.buy_price), num(b.sell_price), cleanOrigin, editId]);
+      const diffNote = describeDiff(old, { length: cleanLength, width: cleanWidth, gusset: num(b.g), color: b.color || '', handle: cleanHandle, total_qty: num(b.qty), min_qty: cleanMinQty, buy_price: num(b.buy_price), sell_price: num(b.sell_price), origin: cleanOrigin });
       await runAsync(`INSERT INTO bags_history (bag_id,order_id,type,qty,color,handle,length,width,gusset,note) VALUES (?,?,?,?,?,?,?,?,?,?)`, [editId, null, 'edit', 0, b.color || '', cleanHandle, cleanLength, cleanWidth, num(b.g), diffNote]);
       await recordAudit({ req, action: 'update-bag', entity_type: 'bag', entity_id: editId, details: `تعديل صنف شنط ${cleanLength}×${cleanWidth}×${num(b.g)} | ${b.color || ''} | ${cleanHandle} | ${diffNote || 'بدون تغييرات'}`, can_undo: 1, undo_type: 'update-bag', undo_payload: undoPayload, touch_refs: bagTouchRefs([editId]) });
       return res.json({ success: true, updated: true });
@@ -15457,9 +15470,9 @@ app.post('/add-bag', authRequired, requirePerm('perm_manage_bags'), async (req, 
     ]) : [];
     if (row) {
       bagId = row.id;
-      await runAsync(`UPDATE bags SET total_qty=total_qty+?,min_qty=?,buy_price=?,sell_price=? WHERE id=?`, [qty, b.min_qty === undefined || b.min_qty === '' ? num(row.min_qty) : cleanMinQty, b.buy_price === undefined || b.buy_price === '' ? num(row.buy_price) : num(b.buy_price), b.sell_price === undefined || b.sell_price === '' ? num(row.sell_price) : num(b.sell_price), row.id]);
+      await runAsync(`UPDATE bags SET total_qty=total_qty+?,min_qty=?,buy_price=?,sell_price=?,origin=? WHERE id=?`, [qty, b.min_qty === undefined || b.min_qty === '' ? num(row.min_qty) : cleanMinQty, b.buy_price === undefined || b.buy_price === '' ? num(row.buy_price) : num(b.buy_price), b.sell_price === undefined || b.sell_price === '' ? num(row.sell_price) : num(b.sell_price), cleanOrigin || String(row.origin || ''), row.id]);
     } else {
-      const r = await runAsync(`INSERT INTO bags (length,width,gusset,color,handle,total_qty,min_qty,buy_price,sell_price) VALUES (?,?,?,?,?,?,?,?,?)`, [cleanLength, cleanWidth, num(b.g), b.color || '', cleanHandle, qty, cleanMinQty, num(b.buy_price), num(b.sell_price)]);
+      const r = await runAsync(`INSERT INTO bags (length,width,gusset,color,handle,total_qty,min_qty,buy_price,sell_price,origin) VALUES (?,?,?,?,?,?,?,?,?,?)`, [cleanLength, cleanWidth, num(b.g), b.color || '', cleanHandle, qty, cleanMinQty, num(b.buy_price), num(b.sell_price), cleanOrigin]);
       bagId = r.lastID;
       undoPayload = emptyUndoPayloadFromDefs([
         { table:'bags', criteria: criteriaEq('id', bagId) },

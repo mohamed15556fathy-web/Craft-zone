@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head><link rel="stylesheet" href="sys.css?v=10.16-wa">
-<script src="shell.js?v=10.24-lists"></script>
+<script src="shell.js?v=10.25-lists"></script>
 <script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
   <meta charset="UTF-8">
   
@@ -256,6 +256,11 @@
         </div>
 
         <div class="block">
+          <label>المصدر</label>
+          <div class="form-field"><select id="bagOrigin" data-cz-list="bag_origins" data-cz-placeholder="بدون تحديد"></select></div>
+        </div>
+
+        <div class="block">
           <label>بيانات الصنف</label>
           <div class="grid">
             <div class="form-field"><label for="qty">الكمية الحالية</label><input id="qty" type="number"></div>
@@ -291,6 +296,7 @@
               <input id="searchInput" type="text" placeholder="ابحث بالمقاس أو اللون أو نوع اليد" oninput="renderAll()">
             </div>
             <div class="filter-row" id="filterChips"></div>
+            <div class="filter-row" style="margin-top:10px"><select id="originFilter" data-cz-list="bag_origins" data-cz-placeholder="كل المصادر" onchange="renderAll()" style="max-width:220px"></select></div>
           </div>
 
           <div id="itemsGrid" class="items-grid"></div>
@@ -525,6 +531,7 @@ const qty = document.getElementById('qty');
 const buy_price = document.getElementById('buy_price');
 const sell_price = document.getElementById('sell_price');
 const globalMinQty = document.getElementById('globalMinQty');
+const bagOrigin = document.getElementById('bagOrigin');
 const searchInput = document.getElementById('searchInput');
 const presetToggleBtn = document.getElementById('presetToggleBtn');
 const itemsSectionBody = document.getElementById('itemsSectionBody');
@@ -696,6 +703,7 @@ function resetBagForm(keepBasics = false){
     buy_price.value = '';
     sell_price.value = '';
     globalMinQty.value = '';
+    if (bagOrigin) bagOrigin.value = '';
     bagColor.value = getColorOptions()[0] || 'بني';
     handle.value = getHandleOptions()[0] || 'بدون يد';
   }
@@ -717,6 +725,7 @@ function editBag(id){
   buy_price.value = b.buy_price;
   sell_price.value = b.sell_price;
   globalMinQty.value = b.min_qty || 0;
+  if (bagOrigin) bagOrigin.value = b.origin || '';
   bagColor.value = b.color;
   handle.value = b.handle;
   syncFormState();
@@ -730,8 +739,10 @@ function getFilteredBags(){
     if (activeFilter === 'low' && !low) return false;
     if (activeFilter === 'inStock' && Number(b.total_qty || 0) <= 0) return false;
     if (activeFilter === 'out' && Number(b.total_qty || 0) > 0) return false;
+    const originFilter = String(document.getElementById('originFilter')?.value || '').trim();
+    if (originFilter && String(b.origin || '').trim() !== originFilter) return false;
     if (!q) return true;
-    return [b.color, b.handle, sizeLabel(b), bagName(b)].join(' ').toLowerCase().includes(q);
+    return [b.color, b.handle, sizeLabel(b), bagName(b), b.origin].join(' ').toLowerCase().includes(q);
   });
 }
 
@@ -927,6 +938,7 @@ function renderTable(){
                 ${inlineNumber(b.id,'width',b.width,'عرض')}
                 ${inlineNumber(b.id,'gusset',b.gusset,'جنب')}
               </div>
+              ${b.origin ? `<div class="status-badge ok" style="width:max-content">${esc(b.origin)}</div>` : ''}
             </div>
           </td>
           <td>${inlineNumber(b.id,'qty',qtyNum,'الرصيد')}</td>
@@ -1083,6 +1095,7 @@ async function saveBag(){
         handle: handle.value,
         qty: qty.value || 0,
         min_qty: globalMinQty.value || 0,
+        origin: bagOrigin ? bagOrigin.value || '' : '',
         buy_price: buy_price.value || 0,
         sell_price: sell_price.value || 0,
       })
