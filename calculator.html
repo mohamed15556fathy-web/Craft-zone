@@ -219,7 +219,7 @@ function openCuttingOptimizer(){
   location.href = `cutting_optimizer.html?${params.toString()}`;
 }
 window.addEventListener('DOMContentLoaded', ()=>{
-  const allowed =window.czPerm('perm_cutting_optimizer')===1;
+  const allowed =!!window.czPerm('perm_cutting_optimizer');
   const button = document.getElementById('cuttingOptimizerBtn');
   if(button && !allowed) button.style.display='none';
 });

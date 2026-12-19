@@ -19664,6 +19664,19 @@ async function enrichAuditLogRow(row = {}) {
   return row;
 }
 
+app.get('/activity-logs/facets', authRequired, requirePerm('perm_activity_logs'), async (req, res) => {
+  try {
+    const [users, actions] = await Promise.all([
+      allAsync(`SELECT TRIM(COALESCE(username,'')) AS username, MAX(COALESCE(full_name,'')) AS full_name, COUNT(*) AS n
+        FROM audit_logs WHERE TRIM(COALESCE(username,''))<>'' AND COALESCE(action,'') NOT IN ('login','logout')
+        GROUP BY TRIM(COALESCE(username,'')) ORDER BY n DESC LIMIT 200`),
+      allAsync(`SELECT TRIM(COALESCE(action,'')) AS action, COUNT(*) AS n FROM audit_logs
+        WHERE TRIM(COALESCE(action,''))<>'' AND COALESCE(action,'') NOT IN ('login','logout')
+        GROUP BY TRIM(COALESCE(action,'')) ORDER BY n DESC LIMIT 300`)
+    ]);
+    res.json({ users, actions });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/activity-logs', authRequired, requirePerm('perm_activity_logs'), async (req, res) => {
   try {
     const q = String(req.query.q || '').trim();
@@ -19675,6 +19688,15 @@ app.get('/activity-logs', authRequired, requirePerm('perm_activity_logs'), async
       where += ` AND (username LIKE ? OR full_name LIKE ? OR action LIKE ? OR entity_type LIKE ? OR details LIKE ? OR ip_address LIKE ? OR device_label LIKE ?)`;
       for (let i = 0; i < 7; i++) params.push(`%${q}%`);
     }
+    // فلاتر: المستخدم، نوع العملية، والفترة الزمنية.
+    const username = String(req.query.username || '').trim();
+    if (username) { where += ` AND TRIM(COALESCE(username,''))=?`; params.push(username); }
+    const action = String(req.query.action || '').trim();
+    if (action) { where += ` AND TRIM(COALESCE(action,''))=?`; params.push(action); }
+    const from = String(req.query.from || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(from)) { where += ` AND COALESCE(created_at,'')>=?`; params.push(from); }
+    const to = String(req.query.to || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(to)) { where += ` AND COALESCE(created_at,'')<=?`; params.push(to + ' 23:59:59'); }
     const countRow = await getAsync(`SELECT COUNT(*) c FROM audit_logs${where}`, params);
     const total = num(countRow?.c);
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
