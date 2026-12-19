@@ -3053,20 +3053,23 @@ function collectInvoiceNotes(order){
   return uniqueInvoiceStrings([...orderLevel, ...itemLevel]);
 }
 function renderInvoiceItemSpecs(item){
-  const specs = [
-    ['نوع المنتج', String(item?.product_type || 'شنط').trim() || 'شنط'],
-    ['نوع الورق', normalizePaperType(item?.paper_type)],
-    ['اللون', String(item?.color || '').trim() || '-'],
-    ['اليد', `${String(item?.handle || '').trim() || '-'}${item?.handle_type ? ' - '+String(item.handle_type).trim() : ''}${String(item?.handle||'')==='بيد' ? ' - لون '+String(item?.handle_color||item?.color||'-').trim() : ''}`],
-    ['السلوفان', Number(item?.has_lamination||0) ? (String(item?.lamination_type||'').trim() || 'نعم') : 'لا'],
-    ['التكسير', Number(item?.has_breaking||0) ? `نعم${item?.form_id||item?.form_code_snapshot ? ' - فورمة رقم '+String(item.form_code_snapshot||item.form_id)+' ('+(item.form_construction_mode==='pieceByPiece'?'حتة ف حتة':'حتة واحدة')+')' : ''}${Number(item?.breaking_strikes||0)?` - ${Number(item.breaking_strikes)} ضربة`:''}` : 'لا'],
-    ['الاستريشة', Number(item?.has_stretch||0) ? `${Number(item?.stretch_length||0)}×${Number(item?.stretch_width||0)} سم - ${Number(item?.stretch_kg||0).toFixed(4)} كجم` : 'لا'],
-    ['الطباعة', String(item?.printType || 'سادة').trim() || 'سادة'],
-    ['تفاصيل الطباعة', String(item?.colorSpecs || '').trim() || '-'],
-    ['جرام الورق', formatPaperGramText(item?.paperGrammage) || '-'],
-    ['المصدر', invoiceSourceSummary(item)],
-    ['الحالة', normalizedStatusText(item?.status)]
-  ];
+  // الفاتورة بتطبع الخدمات المختارة فعلاً بس؛ أي خدمة مش مختارة أو قيمتها صفر متظهرش خالص.
+  const specs = [];
+  const push=(label, value)=>{
+    const text=String(value==null?'':value).trim();
+    if(!text || text==='-' || text==='لا') return;
+    specs.push([label, text]);
+  };
+  push('نوع المنتج', String(item?.product_type || 'شنط').trim() || 'شنط');
+  push('نوع الورق', normalizePaperType(item?.paper_type));
+  push('اللون', String(item?.color || '').trim());
+  push('اليد', `${String(item?.handle || '').trim()}${item?.handle_type ? ' - '+String(item.handle_type).trim() : ''}${String(item?.handle||'')==='بيد' ? ' - لون '+String(item?.handle_color||item?.color||'').trim() : ''}`);
+  if (Number(item?.has_lamination||0) === 1) push('السلوفان', String(item?.lamination_type||'').trim() || 'نعم');
+  if (Number(item?.has_breaking||0) === 1) push('التكسير', `نعم${item?.form_id||item?.form_code_snapshot ? ' - فورمة رقم '+String(item.form_code_snapshot||item.form_id)+' ('+(item.form_construction_mode==='pieceByPiece'?'حتة ف حتة':'حتة واحدة')+')' : ''}${Number(item?.breaking_strikes||0)?` - ${Number(item.breaking_strikes)} ضربة`:''}`);
+  if (Number(item?.has_stretch||0) === 1) push('الاستريشة', `${Number(item?.stretch_length||0)}×${Number(item?.stretch_width||0)} سم - ${Number(item?.stretch_kg||0).toFixed(4)} كجم`);
+  push('الطباعة', String(item?.printType || 'سادة').trim() || 'سادة');
+  push('تفاصيل الطباعة', String(item?.colorSpecs || '').trim());
+  push('جرام الورق', formatPaperGramText(item?.paperGrammage));
   return specs.map(([label, value])=>`<div><b>${esc(label)}:</b> ${esc(value)}</div>`).join('');
 }
 function renderInvoiceItemsRows(order){
@@ -3104,7 +3107,6 @@ function renderInvoiceCard(order, printedAt=''){
         <div class="invoice-meta">
           <div><span>رقم الأوردر · رقم الفاتورة</span><b>#${esc(orderDisplayNo(order))}</b><b style="display:block;color:#0f766e">${esc(invoiceNumber(order))}</b></div>
           <div><span>تاريخ الطباعة</span><b>${esc(printedAt)}</b></div>
-          <div><span>الحالة</span><b>${esc(invoiceStatusText(order))}</b></div>
         </div>
       </div>
       <div class="chips-row">
@@ -3117,11 +3119,9 @@ function renderInvoiceCard(order, printedAt=''){
         <div class="box"><span>العنوان</span><b>${esc(order.custAddress || '-')}</b></div>
         <div class="box"><span>تاريخ الأوردر</span><b>${esc(invoiceOrderDateText(order))}</b></div>
         <div class="box"><span>ميعاد التسليم</span><b>${esc(invoiceDueDateText(order))}</b></div>
-        <div class="box"><span>الأولوية</span><b>${esc(normalizePriority(order.priority || 'عادي'))}</b></div>
         <div class="box"><span>حالة الدفع</span><b>${esc(invoicePaymentTypeText(order))}</b></div>
         <div class="box"><span>مرجع الشحنة</span><b>${esc(labelReference(order))}</b></div>
         <div class="box"><span>رقم التتبع</span><b>${esc(invoiceTrackingText(order))}</b></div>
-        <div class="box"><span>مصدر التنفيذ</span><b>${esc(invoiceSourceSummary(order))}</b></div>
       </div>
       <table class="invoice-table">
         <thead>
