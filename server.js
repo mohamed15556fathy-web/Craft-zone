@@ -545,6 +545,26 @@ async function ensureUpgradeColumns() {
       created_by TEXT DEFAULT ''
     )`);
   } catch (e) { console.error('[schema] paper_offcuts:', e?.message || e); }
+  // البواقي المعلّقة: بنحسبها بعد القص لكن مش بتدخل المخزن غير لما المستخدم يعتمدها.
+  try {
+    await runAsync(`CREATE TABLE IF NOT EXISTS paper_offcut_proposals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER DEFAULT 0,
+      paper_id INTEGER DEFAULT 0,
+      cut_mode TEXT DEFAULT 'current_order',
+      layout_key TEXT DEFAULT '',
+      cut_sheets INTEGER DEFAULT 0,
+      items TEXT DEFAULT '[]',
+      status TEXT DEFAULT 'pending',
+      resolved_items TEXT DEFAULT '[]',
+      resolved_at TEXT DEFAULT '',
+      resolved_by TEXT DEFAULT '',
+      note TEXT DEFAULT '',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      created_by TEXT DEFAULT ''
+    )`);
+    await runAsync(`CREATE INDEX IF NOT EXISTS idx_offcut_proposals_order ON paper_offcut_proposals(order_id, status)`);
+  } catch (e) { console.error('[schema] paper_offcut_proposals:', e?.message || e); }
   for (const [table, name, def] of REQUIRED_UPGRADE_COLUMNS) {
     try {
       const before = await tableColumns(table);
@@ -9691,6 +9711,59 @@ async function registerPaperOffcuts(paper = {}, order = {}, sheetsUsed = 0, layo
   }
   return saved;
 }
+/* بنحسب البواقي المتوقعة من الفرخ ونحفظها كطلب معلّق. مش بتدخل المخزن غير بالاعتماد. */
+function offcutProposalItems(layout, sheets) {
+  const qty = Math.max(0, Math.round(num(sheets)));
+  if (!layout || qty <= 0) return [];
+  return offcutStrips(layout).map(strip => {
+    const length = +num(strip.length).toFixed(2);
+    const width = +num(strip.width).toFixed(2);
+    return { length, width, qty, unit: 'قطعة', label: `${Math.round(length)}×${Math.round(width)} سم` };
+  });
+}
+async function createOffcutProposal({ paper = {}, order = {}, sheets = 0, layout = null, cutMode = 'current_order', layoutKey = '', req = null } = {}) {
+  const items = offcutProposalItems(layout, sheets);
+  if (!items.length) return null;
+  const actor = String(req?.user?.full_name || req?.user?.username || 'system');
+  const ins = await runAsync(`INSERT INTO paper_offcut_proposals (order_id,paper_id,cut_mode,layout_key,cut_sheets,items,status,note,created_by) VALUES (?,?,?,?,?,?,?,?,?)`,
+    [num(order?.id), num(paper?.id), String(cutMode || 'current_order'), String(layoutKey || ''), Math.round(num(sheets)), JSON.stringify(items), 'pending', `بواقي متوقعة من قص ${Math.round(num(sheets))} فرخ`, actor]);
+  return { id: ins.lastID, order_id: num(order?.id), paper_id: num(paper?.id), paper_label: paperLabelBase(paper), cut_sheets: Math.round(num(sheets)), layout_key: String(layoutKey || ''), status: 'pending', items };
+}
+function offcutProposalShape(row = {}) {
+  return {
+    ...row,
+    items: safeJsonParse(row.items, []),
+    resolved_items: safeJsonParse(row.resolved_items, []),
+    scraps_pending: String(row.status || '') === 'pending'
+  };
+}
+/* تسجيل البواقي في مخزن القصاصات بالمقاسات المعتمدة. */
+async function saveApprovedOffcuts(paper = {}, orderId = 0, items = [], actor = 'system') {
+  const type = paperTypeFromRow(paper);
+  const color = String(paper.color || '').trim();
+  const gram = num(paper.grammage);
+  const saved = [];
+  for (const item of (Array.isArray(items) ? items : [])) {
+    const length = +num(item?.length).toFixed(2);
+    const width = +num(item?.width).toFixed(2);
+    const qty = Math.max(0, Math.round(num(item?.qty)));
+    if (!(length > 0 && width > 0 && qty > 0)) continue;
+    const existing = await getAsync(`SELECT * FROM paper_offcuts WHERE paper_id=? AND paper_type=? AND color=? AND ABS(grammage-?)<0.001 AND ABS(length-?)<0.01 AND ABS(width-?)<0.01 LIMIT 1`,
+      [num(paper.id), type, color, gram, length, width]);
+    if (existing) {
+      await runAsync(`UPDATE paper_offcuts SET qty=qty+? WHERE id=?`, [qty, existing.id]);
+      saved.push({ id: existing.id, length, width, qty });
+    } else {
+      const ins = await runAsync(`INSERT INTO paper_offcuts (paper_id,source_order_id,paper_type,color,grammage,length,width,qty,created_by) VALUES (?,?,?,?,?,?,?,?,?)`,
+        [num(paper.id), num(orderId), type, color, gram, length, width, qty, actor]);
+      saved.push({ id: ins.lastID, length, width, qty });
+    }
+  }
+  return saved;
+}
+function offcutItemsText(items = []) {
+  return (Array.isArray(items) ? items : []).map(it => `${Math.round(num(it.length))}×${Math.round(num(it.width))} سم × ${Math.round(num(it.qty))}`).join(' + ');
+}
 function computeOffcutLayout(order, offcut, mode) {
   const qty = Math.max(1, num(order.qty));
   const cut = getOrderCutDimensions(order, mode);
@@ -16072,8 +16145,16 @@ app.post('/cut-paper', authRequired, requirePerm('perm_cut_paper'), async (req, 
       }
       await syncOrderAutoPlateCost(orderId, req.user.full_name || req.user.username);
       await syncDueOrderCostExpensesForOrder(orderId, { actor: req.user.full_name || req.user.username, autoPayDue: true });
+      const splitProposals = [];
+      for (const row of validated) {
+        try {
+          const rowLayout = computeLayout(order, row.paper, row.layoutKey);
+          const proposal = await createOffcutProposal({ paper: row.paper, order, sheets: row.sheetsToUse, layout: rowLayout, cutMode: 'current_order', layoutKey: row.layoutKey, req });
+          if (proposal) splitProposals.push(proposal);
+        } catch (offcutError) { console.error('offcut proposal failed:', offcutError?.message || offcutError); }
+      }
       await recordAudit({ req, action: 'cut-paper-split', entity_type: 'order', entity_id: orderId, details: `${noteBase} | ${totalSheets} فرخ | ${totalKg.toFixed(2)} كجم`, can_undo: 1, undo_type: 'cut-paper', undo_payload: undoPayload, touch_refs: [...orderTouchRefs([orderId]), ...paperTouchRefs(allocationPaperIds)] });
-      return res.json({ success: true, split_cut: true, allocations: allocationsForSave, cost_paper: +totalCost.toFixed(2), kg: +totalKg.toFixed(6), sheets: totalSheets, status: 'في القص', cut_mode: 'current_order' });
+      return res.json({ success: true, split_cut: true, allocations: allocationsForSave, cost_paper: +totalCost.toFixed(2), kg: +totalKg.toFixed(6), sheets: totalSheets, status: 'في القص', cut_mode: 'current_order', scraps_pending: splitProposals.length > 0, offcut_proposals: splitProposals });
     }
 
     if (!paperMatchesOrderTypeAndColor(order, paper)) {
@@ -16123,11 +16204,12 @@ app.post('/cut-paper', authRequired, requirePerm('perm_cut_paper'), async (req, 
     const singleAllocation = JSON.stringify([{ paperId, paperLabel:paperLabelBase(paper), paperLabelFull:paperLabelFull(paper), paperColor:paper.color, paperGrammage:num(paper.grammage), layoutKey:layoutKey || 'pieceByPiece', layoutLabel:(layoutKey || 'pieceByPiece') === 'singlePiece' ? 'حته واحدة' : 'حته ف حته', sheetsToUse:sheets, neededSheets:sheets, kgToUse:kg, costToUse:+cost.toFixed(2), isAlternative:usesAlternativeGram }]);
     await runAsync(`UPDATE orders SET cost_paper=COALESCE(cost_paper,0)+?, paperGrammage=?, paper_cut_done=1, last_cut_layout=?, last_cut_paper_label=?, last_cut_paper_id=?, last_cut_allocations=? WHERE id=?`, [cost, num(paper.grammage), layoutKey || 'pieceByPiece', paperLabelBase(paper), paperId, singleAllocation, orderId]);
     await addCostLog({ order_id: orderId, cost_field:'cost_paper', amount:cost, source:'paper-cut', source_ref:String(paperId), notes: note, created_by:req.user.full_name || req.user.username });
-    // بواقي الفرخ بتتسجل كمقاسات صغيرة تقدر تخدم أصناف تانية بعد كده.
+    // بواقي الفرخ بتتحسب وتفضل معلّقة لحد ما المستخدم يعتمدها من شاشة التأكيد.
+    let offcutProposal = null;
     try {
       const usedLayout = layoutKey ? computeLayout(order, paper, layoutKey) : null;
-      if (usedLayout) await registerPaperOffcuts(paper, order, sheets, usedLayout);
-    } catch (offcutError) { console.error('offcut register failed:', offcutError?.message || offcutError); }
+      if (usedLayout) offcutProposal = await createOffcutProposal({ paper, order, sheets, layout: usedLayout, cutMode: 'current_order', layoutKey, req });
+    } catch (offcutError) { console.error('offcut proposal failed:', offcutError?.message || offcutError); }
     await syncOrderAutoPlateCost(orderId, req.user.full_name || req.user.username);
     const afterCut = await getAsync(`SELECT * FROM orders WHERE id=?`, [orderId]);
     if (afterCut && !['تم الشحن','تم التسليم','مرتجع'].includes(String(afterCut.status || '').trim()) && String(afterCut.status || '').trim() !== 'في القص') {
@@ -16136,7 +16218,84 @@ app.post('/cut-paper', authRequired, requirePerm('perm_cut_paper'), async (req, 
     }
     await syncDueOrderCostExpensesForOrder(orderId, { actor: req.user.full_name || req.user.username, autoPayDue: true });
     await recordAudit({ req, action: 'cut-paper', entity_type: 'order', entity_id: orderId, details: `${note} | ${Math.round(sheets)} فرخ | ${kg.toFixed(2)} كجم`, can_undo: 1, undo_type: 'cut-paper', undo_payload: undoPayload, touch_refs: [...orderTouchRefs([orderId]), ...paperTouchRefs([paperId])] });
-    res.json({ success: true, cost_paper: cost, kg, sheets, layoutKey, status: 'في القص', cut_mode: 'current_order' });
+    res.json({ success: true, cost_paper: cost, kg, sheets, layoutKey, status: 'في القص', cut_mode: 'current_order', scraps_pending: !!offcutProposal, offcut_proposal: offcutProposal, offcut_proposals: offcutProposal ? [offcutProposal] : [] });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/paper-offcut-proposals', authRequired, requireAnyPerm('perm_cut_paper','perm_view_orders'), async (req, res) => {
+  try {
+    const orderId = num(req.query.order_id || req.query.orderId);
+    const status = String(req.query.status || '').trim();
+    const where = [];
+    const params = [];
+    if (orderId) { where.push('order_id=?'); params.push(orderId); }
+    if (status) { where.push('status=?'); params.push(status); }
+    const rows = await allAsync(`SELECT * FROM paper_offcut_proposals${where.length ? ' WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT 200`, params);
+    const out = [];
+    for (const row of rows) {
+      const shaped = offcutProposalShape(row);
+      const paper = row.paper_id ? await getAsync(`SELECT * FROM paper WHERE id=?`, [num(row.paper_id)]) : null;
+      shaped.paper_label = paper ? paperLabelBase(paper) : '';
+      out.push(shaped);
+    }
+    res.json({ count: out.length, proposals: out });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/paper-offcut-proposals/:id', authRequired, requireAnyPerm('perm_cut_paper','perm_view_orders'), async (req, res) => {
+  try {
+    const row = await getAsync(`SELECT * FROM paper_offcut_proposals WHERE id=?`, [num(req.params.id)]);
+    if (!row) return res.status(404).json({ error: 'طلب البواقي غير موجود' });
+    const shaped = offcutProposalShape(row);
+    const paper = row.paper_id ? await getAsync(`SELECT * FROM paper WHERE id=?`, [num(row.paper_id)]) : null;
+    shaped.paper_label = paper ? paperLabelBase(paper) : '';
+    res.json({ proposal: shaped });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+/* اعتماد البواقي: approve زي ما هي / edit بالمقاس الفعلي / reject هدر (متتسجلش في المخزن). */
+app.post('/paper-offcut-proposals/:id/resolve', authRequired, requirePerm('perm_cut_paper'), async (req, res) => {
+  try {
+    if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' });
+    const id = num(req.params.id);
+    const row = await getAsync(`SELECT * FROM paper_offcut_proposals WHERE id=?`, [id]);
+    if (!row) return res.status(404).json({ error: 'طلب البواقي غير موجود' });
+    if (String(row.status || '') !== 'pending') {
+      return res.status(409).json({ error: 'تم اعتماد البواقي بالفعل', proposal: offcutProposalShape(row) });
+    }
+    const rawMode = String(req.body?.mode || req.body?.status || '').trim().toLowerCase();
+    const mode = ['approve','approved','accept','اعتماد'].includes(rawMode) ? 'approve'
+      : ['edit','edited','تعديل'].includes(rawMode) ? 'edit'
+      : ['reject','rejected','cancel','waste','الغاء','إلغاء'].includes(rawMode) ? 'reject' : '';
+    if (!mode) return res.status(400).json({ error: 'اختر اعتماد / تعديل واعتماد / إلغاء' });
+
+    const actor = String(req.user.full_name || req.user.username || 'system');
+    const paper = row.paper_id ? await getAsync(`SELECT * FROM paper WHERE id=?`, [num(row.paper_id)]) : null;
+    const computedItems = safeJsonParse(row.items, []);
+    let finalItems = [];
+    if (mode === 'approve') {
+      finalItems = computedItems;
+    } else if (mode === 'edit') {
+      const incoming = Array.isArray(req.body?.items) ? req.body.items : [];
+      finalItems = incoming
+        .map(it => ({ length: +num(it?.length ?? it?.l).toFixed(2), width: +num(it?.width ?? it?.w).toFixed(2), qty: Math.max(0, Math.round(num(it?.qty ?? it?.count))) }))
+        .filter(it => it.length > 0 && it.width > 0 && it.qty > 0);
+      if (!finalItems.length) return res.status(400).json({ error: 'اكتب المقاس الفعلي والعدد للبواقي' });
+    }
+
+    const saved = (mode === 'reject') ? [] : await saveApprovedOffcuts(paper || {}, row.order_id, finalItems, actor);
+    const status = mode === 'approve' ? 'approved' : mode === 'edit' ? 'edited' : 'rejected';
+    await runAsync(`UPDATE paper_offcut_proposals SET status=?, resolved_items=?, resolved_at=?, resolved_by=? WHERE id=?`,
+      [status, JSON.stringify(finalItems), new Date().toISOString(), actor, id]);
+
+    const paperLabel = paper ? paperLabelBase(paper) : `ورق #${num(row.paper_id)}`;
+    const orderLabel = await orderDisplayLabelForId(num(row.order_id), '').catch(() => `أوردر #${num(row.order_id)}`);
+    const actionName = mode === 'approve' ? 'offcut-approve' : mode === 'edit' ? 'offcut-edit-approve' : 'offcut-reject';
+    const details = mode === 'reject'
+      ? `إلغاء بواقي القص - ${orderLabel} - ${paperLabel} - ${offcutItemsText(computedItems) || 'بدون مقاسات'} - اتسجلت هدر ولم تدخل المخزن`
+      : mode === 'edit'
+        ? `تعديل واعتماد بواقي القص - ${orderLabel} - ${paperLabel} - المتوقع: ${offcutItemsText(computedItems)} - المعتمد: ${offcutItemsText(finalItems)}`
+        : `اعتماد بواقي القص - ${orderLabel} - ${paperLabel} - ${offcutItemsText(finalItems)}`;
+    await recordAudit({ req, action: actionName, entity_type: 'order', entity_id: num(row.order_id), details, touch_refs: orderTouchRefs([num(row.order_id)]) });
+    const fresh = await getAsync(`SELECT * FROM paper_offcut_proposals WHERE id=?`, [id]);
+    res.json({ success: true, mode, status, proposal: offcutProposalShape(fresh), saved_offcuts: saved });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/update-paper-min', authRequired, requirePerm('perm_manage_paper'), async (req, res) => { try { if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' }); await runAsync(`UPDATE paper SET min_kg=?,min_sheets=? WHERE id=?`, [num(req.body.min_kg), num(req.body.min_sheets), num(req.body.id)]); await recordAudit({ req, action: 'update-paper-min', entity_type: 'paper', entity_id: num(req.body.id), details: `تعديل الحد الأدنى للورق إلى ${num(req.body.min_kg)} كجم / ${num(req.body.min_sheets)} فرخ` }); res.json({ success: true }); } catch (e) { res.status(500).json({ error: e.message }); } });

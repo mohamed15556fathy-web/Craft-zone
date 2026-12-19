@@ -315,6 +315,7 @@ body.orders-page{background:var(--cream)!important;padding:0!important;font-fami
 <div class="modal" id="reshipModal"><div class="modal-content" style="width:650px;max-width:95%"><h3>🔁 إعادة شحن الأوردر</h3><div class="reship-summary" id="reshipSummary"></div><div class="reship-fields"><div><label>طريقة إعادة الشحن</label><select id="reship_method" onchange="toggleReshipMethod()"><option value="manual">شركة شحن أخرى</option><option value="bosta">بوسطة</option></select></div><div id="reship_carrier_wrap"><label>اسم شركة الشحن</label><input id="reship_carrier" placeholder="مثال: شركة الشحن السريع"/></div><div id="reship_cost_wrap"><label>تكلفة الشحن الجديدة</label><input id="reship_cost" min="0" step="0.01" type="number" placeholder="اكتب تكلفة الشحنة الجديدة"/></div><div class="full"><label>ملاحظات إعادة الشحن</label><textarea id="reship_notes" rows="3" placeholder="سبب الإعادة أو أي تفاصيل"></textarea></div><div class="full" id="reshipMethodHint" style="color:var(--muted);line-height:1.8"></div></div><div style="display:flex;gap:10px;margin-top:15px;flex-wrap:wrap"><button class="btn green" id="reshipSubmitBtn" onclick="submitReship()">🔁 تأكيد إعادة الشحن</button><button class="btn red" onclick="closeModal('reshipModal')">إغلاق</button></div></div></div>
 <div class="modal" id="readyStockShortageModal"><div class="modal-content" style="width:900px;max-width:96%"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">⚠️ تفاصيل النقص في مخزن الشنط</h3><button class="btn red" onclick="closeModal('readyStockShortageModal')">إغلاق</button></div><div id="readyStockShortageBox" class="history" style="margin-top:12px;display:block"></div></div></div>
 <div class="modal" id="detailsModal"><div class="modal-content" style="width:1100px;max-width:98%"><h3>📐 رسم القص واختيار الورق</h3><div class="history" id="detailsMeta" style="margin-bottom:12px"></div><div id="detailsChoices" style="margin-bottom:12px"></div><div id="detailsBox" style="background:#fff;border-radius:14px;padding:14px;overflow:auto"></div><div style="margin-top:12px;display:flex;gap:10px"><button class="btn green" id="saveCutBtn" onclick="saveCutFromPlan()" style="display:none">اعتماد القص</button><button class="btn red" onclick="closeModal('detailsModal')">إغلاق</button></div></div></div>
+<div class="modal" id="offcutModal"><div class="modal-content" style="width:760px;max-width:96%"><h3>✂️ تأكيد بواقي القص</h3><div id="offcutHint" style="color:var(--muted);line-height:1.9">البواقي المتوقعة من الفرخ بعد القص — مش بتتسجل في المخزن لحد ما تعتمدها.</div><div id="offcutBody" style="margin-top:12px"></div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button class="btn green" id="offcutApproveBtn" onclick="resolveOffcutCurrent('approve')">✅ اعتماد في المخزن</button><button class="btn cyan" id="offcutEditBtn" onclick="offcutEditAction()">✏️ تعديل واعتماد</button><button class="btn red" id="offcutRejectBtn" onclick="resolveOffcutCurrent('reject')">🚫 مش اعتماد (هدر)</button><button class="btn dark" onclick="closeModal('offcutModal')">إغلاق</button></div><div style="margin-top:10px;color:var(--muted);font-size:13px">لو قفلت الشاشة من غير اختيار، البواقي تفضل معلّقة وتلاقيها في زرار «مراجعة البواقي» جوه نافذة القص.</div></div></div>
 <div class="modal" id="paymentsModal"><div class="modal-content" style="width:720px;max-width:96%"><h3>💵 دفتر دفعات الأوردر</h3><div class="grid"><input id="pay_amount" placeholder="المبلغ" type="number"/><input id="pay_date" type="date"/><select id="pay_method"><option>نقدي</option><option>تحويل</option><option>فودافون كاش</option><option>شيك</option></select><select id="pay_actor_username"><option value="__cashbox__">الخزنة</option></select><input id="pay_note" placeholder="ملاحظة (اختياري)"/></div><div style="display:flex;gap:10px;margin-top:15px"><button class="btn green" onclick="saveOrderPayment()">➕ إضافة دفعة</button><button class="btn red" onclick="closeModal('paymentsModal')">إغلاق</button></div><div class="bosta-preview" id="paymentsSummary" style="display:block;margin-top:14px"></div><div class="history" id="paymentsBox" style="margin-top:12px"></div></div></div>
 <div class="modal" id="orderFinanceModal"><div class="modal-content" style="width:980px;max-width:98%"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">📊 حسابات الأوردر</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn dark" id="orderFinanceResyncBtn" onclick="resyncCurrentOrderFinance()">🔁 إعادة مزامنة</button><button class="btn red" onclick="closeModal('orderFinanceModal')">إغلاق</button></div></div><div id="orderFinanceBox" class="history" style="margin-top:12px;display:block"></div></div></div>
 <div class="modal" id="groupActionModal"><div class="modal-content" style="width:760px;max-width:96%"><h3 id="groupActionTitle">🧩 اختر الصنف</h3><div class="direction-note" id="groupActionHint">الأوردر ظاهر كأوردر واحد، ولما الإجراء يخص صنف بعينه اختَر الصنف المطلوب من هنا.</div><div class="history" id="groupActionBox" style="display:block;margin-top:12px"></div><div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn red" onclick="closeModal('groupActionModal')">إغلاق</button><button class="btn green" id="groupAddItemBtn" onclick="openAddItemFromGroupPicker()" style="display:none">➕ إضافة صنف</button></div></div></div>
@@ -466,6 +467,60 @@ async function deleteOrderPayment(id){
   await loadOrderPayments();
 }
 
+/* بواقي القص: البواقي بتتحسب بعد القص وتفضل معلّقة لحد ما المستخدم يختار. */
+window.offcutQueue=[]; window.offcutEditing=false;
+function offcutTableRow(it,i){
+  const editing=window.offcutEditing;
+  if(editing){
+    return `<tr><td><input id="oc_l_${i}" type="number" step="0.1" min="0" value="${Number(it.length)||0}" style="width:110px"/></td><td><input id="oc_w_${i}" type="number" step="0.1" min="0" value="${Number(it.width)||0}" style="width:110px"/></td><td><input id="oc_q_${i}" type="number" step="1" min="0" value="${Number(it.qty)||0}" style="width:110px"/></td></tr>`;
+  }
+  return `<tr><td>${Math.round(Number(it.length)||0)} سم</td><td>${Math.round(Number(it.width)||0)} سم</td><td>${Math.round(Number(it.qty)||0)} قصاصة</td></tr>`;
+}
+function renderOffcutProposal(){
+  const p=window.offcutQueue[0];
+  if(!p){ closeModal('offcutModal'); return; }
+  const items=Array.isArray(p.items)?p.items:[];
+  const rows=items.map((it,i)=>offcutTableRow(it,i)).join('');
+  document.getElementById('offcutHint').innerHTML=`البواقي المتوقعة من ${Math.round(Number(p.cut_sheets)||0)} فرخ${p.paper_label?(' - '+p.paper_label):''}. مش بتتسجل في المخزن لحد ما تعتمدها.`;
+  document.getElementById('offcutBody').innerHTML=`<table style="width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden"><thead><tr style="background:#f3f5f9;text-align:right"><th style="padding:8px">الطول</th><th style="padding:8px">العرض</th><th style="padding:8px">العدد</th></tr></thead><tbody>${rows}</tbody></table>`+(window.offcutQueue.length>1?`<div style="margin-top:10px;color:var(--muted)">فاضل ${window.offcutQueue.length-1} طلب بواقي تاني هيتعرض بعد ده</div>`:'');
+  document.getElementById('offcutApproveBtn').style.display=window.offcutEditing?'none':'inline-flex';
+  document.getElementById('offcutRejectBtn').style.display=window.offcutEditing?'none':'inline-flex';
+  document.getElementById('offcutEditBtn').textContent=window.offcutEditing?'✅ اعتماد بالمقاس الفعلي':'✏️ تعديل واعتماد';
+}
+function openOffcutConfirm(proposals){
+  const list=(Array.isArray(proposals)?proposals:[]).filter(p=>p&&p.id&&Array.isArray(p.items)&&p.items.length);
+  if(!list.length) return;
+  window.offcutQueue=list; window.offcutEditing=false;
+  renderOffcutProposal();
+  document.getElementById('offcutModal').style.display='block';
+}
+async function openOffcutConfirmFromOrder(orderId){
+  try{
+    const r=await authFetch('/paper-offcut-proposals?order_id='+orderId+'&status=pending');
+    openOffcutConfirm(r.proposals||[]);
+  }catch(e){ alert(e.message); }
+}
+function offcutEditAction(){
+  if(window.offcutEditing){ resolveOffcutCurrent('edit'); return; }
+  window.offcutEditing=true; renderOffcutProposal();
+}
+async function resolveOffcutCurrent(mode){
+  const p=window.offcutQueue[0];
+  if(!p) return;
+  const body={mode};
+  if(mode==='edit'){
+    const items=(p.items||[]).map((it,i)=>({length:Number(document.getElementById('oc_l_'+i)?.value||0),width:Number(document.getElementById('oc_w_'+i)?.value||0),qty:Number(document.getElementById('oc_q_'+i)?.value||0)}));
+    if(!items.length||items.some(it=>!(it.length>0&&it.width>0&&it.qty>0))){ alert('اكتب الطول والعرض والعدد لكل قصاصة قبل الاعتماد'); return; }
+    body.items=items;
+  }
+  if(mode==='reject' && !confirm('البواقي مش هتتسجل في المخزن خالص وهتتحسب هدر. تأكد؟')) return;
+  try{
+    await authFetch('/paper-offcut-proposals/'+p.id+'/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  }catch(e){ alert(e.message); return; }
+  window.offcutQueue.shift(); window.offcutEditing=false;
+  if(window.offcutQueue.length) renderOffcutProposal();
+  else { closeModal('offcutModal'); load(); }
+}
 function authFetch(url,opts={}){
   opts.headers=Object.assign({},opts.headers||{},{Authorization:'Bearer '+token});
   return fetch(url,opts).then(async r=>{
@@ -2661,6 +2716,12 @@ async function showDetails(id,forCut=false,targetStatus='في القص',flowMeta
     if(!actualSplit) detailsBox.innerHTML=best?drawSheetSvg(best,o,plan):'';
     saveCutBtn.style.display=forCut && !actualCut && best?'inline-flex':'none';
     detailsModal.style.display='block';
+    try{
+      const pend=await authFetch('/paper-offcut-proposals?order_id='+id+'&status=pending');
+      if(pend&&Number(pend.count||0)>0){
+        detailsMeta.insertAdjacentHTML('afterbegin',`<div style="margin-bottom:8px;padding:10px 12px;border-radius:12px;background:#fff7e6;border:1px solid #f0c36d;font-weight:800;display:flex;gap:10px;align-items:center;flex-wrap:wrap">✂️ فيه ${pend.count} بواقي قص معلّقة على الأوردر ده<button class="btn cyan" type="button" onclick="openOffcutConfirmFromOrder(${id})">مراجعة البواقي</button></div>`);
+      }
+    }catch(_){}
   }catch(e){ alert(e.message); }
 }
 async function delOrder(id){ const order=ordersData.find(x=>x.id==id)||{}; if(!confirm('حذف الأوردر؟')) return; try{ const body={}; const canAskDeleteReturnedBagStock=!Number(order.useReadyStock||0) && (order.status||'')==='مرتجع' && Number(order.bag_returned_to_stock||0)===1; if(canAskDeleteReturnedBagStock){ body.deleteReturnedBagStock=confirm('الأوردر حالته مرتجع وتمت إضافة الكمية لمخزن الشنط الجاهز.\nهل تريد حذف نفس الكمية من مخزن الشنط الجاهز أيضًا؟'); } await authFetch('/delete-order/'+id,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); load(); }catch(e){ alert(e.message); } }
@@ -3236,6 +3297,7 @@ function selectPlanOption(encoded){
 }
 async function saveCutFromPlan(){
   if(!window.currentPlan||(!window.currentPlan.selected&&!window.currentPlan.selectedSplit)) return;
+  const pendingScraps=[];
   try{
     const targetStatus=window.currentPlan.targetStatus||'في القص';
     const activePlan=window.currentPlan;
@@ -3245,12 +3307,14 @@ async function saveCutFromPlan(){
       const summary=allocations.map(row=>`${row.paperLabelFull||row.paperLabel}: ${row.sheetsToUse||row.neededSheets} فرخ`).join('\n');
       const alt=Number(split.usesAlternativeGram||0)===1;
       if(!confirm(`سيتم استكمال ورق الأوردر من ${allocations.length} مقاسات أفرخ:\n${summary}\n\nالإجمالي ${split.totalSheets} فرخ.${alt?'\nالخطة تشمل جرامًا بديلًا.':''}\nلن يتم الخصم إلا بالكامل، ولو فشلت حركة واحدة ستُلغى العملية كلها. هل توافق؟`)) return;
-      await authFetch('/cut-paper',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paper_id:allocations[0]?.paperId,order_id:activePlan.order.id,layoutKey:split.layoutKey,allow_alternative:alt?1:0,allocations:allocations.map(row=>({paper_id:row.paperId,layoutKey:row.layoutKey||split.layoutKey,sheetsToUse:row.sheetsToUse||row.neededSheets}))})});
+      const splitCutRes=await authFetch('/cut-paper',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paper_id:allocations[0]?.paperId,order_id:activePlan.order.id,layoutKey:split.layoutKey,allow_alternative:alt?1:0,allocations:allocations.map(row=>({paper_id:row.paperId,layoutKey:row.layoutKey||split.layoutKey,sheetsToUse:row.sheetsToUse||row.neededSheets}))})});
+      if(splitCutRes&&Array.isArray(splitCutRes.offcut_proposals)) pendingScraps.push(...splitCutRes.offcut_proposals);
     }else{
       const opt=activePlan.selected;
       const usingAlternative=Number(opt.isAlternative||0)===1;
       if(usingAlternative && !confirm(`الفرخ المختار بديل عن جرام الأوردر (${getOptionGramValue(opt)} جم).\nسيتم خصمه وتسجيل الجرام الفعلي على الأوردر. هل تريد المتابعة؟`)) return;
-      await authFetch('/cut-paper',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paper_id:opt.paperId,offcut_id:opt.offcutId||0,order_id:activePlan.order.id,layoutKey:opt.layoutKey,sheets:opt.neededSheets,allow_alternative:usingAlternative?1:0})});
+      const cutRes=await authFetch('/cut-paper',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paper_id:opt.paperId,offcut_id:opt.offcutId||0,order_id:activePlan.order.id,layoutKey:opt.layoutKey,sheets:opt.neededSheets,allow_alternative:usingAlternative?1:0})});
+      if(cutRes&&Array.isArray(cutRes.offcut_proposals)) pendingScraps.push(...cutRes.offcut_proposals);
     }
     const body={id:activePlan.order.id,status:targetStatus};
     if(activePlan.flowMeta?.groupFlow && currentGroupStatusFlow){
@@ -3269,6 +3333,7 @@ async function saveCutFromPlan(){
       currentGroupStatusFlow.currentIndex += 1;
       if(currentGroupStatusFlow.currentIndex < currentGroupStatusFlow.itemIds.length){
         await load();
+        openOffcutConfirm(pendingScraps);
         await openNextGroupCutItem();
         return;
       }
@@ -3286,6 +3351,7 @@ async function saveCutFromPlan(){
       }
     }
     await load();
+    openOffcutConfirm(pendingScraps);
   }catch(e){ alert(e.message); }
 }
 let bostaCitiesCache=null;
