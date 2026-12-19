@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
-<head><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
+<head><script src="shell.js?v=10.25-lists"></script><script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script><style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
 <meta charset="UTF-8">
 
 <title>المشتريات والموردين</title>
@@ -214,9 +214,9 @@ table{width:100%;border-collapse:collapse}.table-wrap{overflow:auto}th,td{paddin
 const token = localStorage.getItem('token');
 const user = JSON.parse(localStorage.getItem('user') || 'null');
 if(!token || !user) location.href = 'login.html';
-const canManagePurchases =window.czPerm('perm_purchases')=== 1;
+const canManagePurchases =!!window.czPerm('perm_purchases');
 const canEditPurchases = (user.username==='admin'||user.role==='super_admin') || (user.perm_edit_purchases == null ? canManagePurchases : Number(user.perm_edit_purchases || 0) === 1);
-const canManageSuppliers =window.czPerm('perm_suppliers')=== 1 || canManagePurchases;
+const canManageSuppliers =!!window.czPerm('perm_suppliers') || canManagePurchases;
 if(!canManagePurchases && !canManageSuppliers) location.href = 'index.html';
 
 let suppliers = [], purchases = [], stockCache = { paper: [], handle: [], bag: [] }, currentPurchaseGroupKey = null;
@@ -801,5 +801,5 @@ if(!canManageSuppliers){
 reloadAll();
 if(location.hash==='#suppliers' || location.hash==='#suppliersSection') setTimeout(()=>goToSuppliers(),120);
 </script>
-<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script><script src="shell.js?v=10.25-lists"></script></body>
+<script src="idle_guard.js"></script><script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',done,{once:true});}else{done();}setTimeout(done,1200);})();</script></body>
 </html>

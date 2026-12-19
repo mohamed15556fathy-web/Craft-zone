@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
-<head>
+<head><script src="shell.js?v=10.25-lists"></script>
   <script id="auth-flicker-guard">(function(){try{if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script>
   <style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
   <meta charset="UTF-8">
@@ -415,5 +415,5 @@ window.addEventListener('DOMContentLoaded',async()=>{try{const fresh=await authF
 </script>
 <script src="idle_guard.js"></script>
 <script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',done,{once:true});else done();setTimeout(done,1200);})();</script>
-<script src="shell.js?v=10.25-lists"></script></body>
+</body>
 </html>
