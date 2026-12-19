@@ -565,6 +565,33 @@ async function ensureUpgradeColumns() {
     )`);
     await runAsync(`CREATE INDEX IF NOT EXISTS idx_offcut_proposals_order ON paper_offcut_proposals(order_id, status)`);
   } catch (e) { console.error('[schema] paper_offcut_proposals:', e?.message || e); }
+  // قواعد قص الشنطة: عدد القطع لكل شنطة وزيادات القص بقت بيانات في الكتالوج مش أرقام ثابتة في الكود.
+  try {
+    await runAsync(`CREATE TABLE IF NOT EXISTS bag_cut_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT DEFAULT '',
+      paper_type TEXT DEFAULT '',
+      min_width REAL DEFAULT 0,
+      max_width REAL DEFAULT 0,
+      min_length REAL DEFAULT 0,
+      max_length REAL DEFAULT 0,
+      min_gusset REAL DEFAULT 0,
+      max_gusset REAL DEFAULT 0,
+      pieces_per_bag INTEGER DEFAULT 1,
+      allowance_width REAL DEFAULT 0,
+      allowance_length REAL DEFAULT 5,
+      priority INTEGER DEFAULT 0,
+      active INTEGER DEFAULT 1,
+      note TEXT DEFAULT '',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT ''
+    )`);
+    const ruleCount = await getAsync(`SELECT COUNT(*) c FROM bag_cut_rules`);
+    if (!num(ruleCount?.c)) {
+      await runAsync(`INSERT INTO bag_cut_rules (name,paper_type,min_width,max_width,min_length,max_length,min_gusset,max_gusset,pieces_per_bag,allowance_width,allowance_length,priority,active,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        ['القاعدة الافتراضية - شنطة من قطعة واحدة', '', 0, 0, 0, 0, 0, 0, 1, 0, 5, 0, 1, 'العرض المطلوب = 2×العرض + 2×الجوانب، والطول = الارتفاع + حرفة القاعدة']);
+    }
+  } catch (e) { console.error('[schema] bag_cut_rules:', e?.message || e); }
   for (const [table, name, def] of REQUIRED_UPGRADE_COLUMNS) {
     try {
       const before = await tableColumns(table);
@@ -6834,6 +6861,47 @@ function withFormCutAllowance(value = 0) {
   const base = num(value);
   return base > 0 ? +(base + formCutAllowanceCm()).toFixed(2) : 0;
 }
+let BAG_CUT_RULES_CACHE = null;
+async function refreshBagCutRulesCache() {
+  try {
+    BAG_CUT_RULES_CACHE = await allAsync(`SELECT * FROM bag_cut_rules WHERE COALESCE(active,1)=1 ORDER BY priority DESC, id ASC`);
+  } catch (e) {
+    console.error('bag cut rules load failed:', e?.message || e);
+    BAG_CUT_RULES_CACHE = null;
+  }
+  return BAG_CUT_RULES_CACHE || [];
+}
+function bagCutRules() {
+  return Array.isArray(BAG_CUT_RULES_CACHE) ? BAG_CUT_RULES_CACHE : [];
+}
+function ruleMatchesRange(value, min, max) {
+  const v = num(value), lo = num(min), hi = num(max);
+  if (lo > 0 && v < lo) return false;
+  if (hi > 0 && v > hi) return false;
+  return true;
+}
+/* بنختار أول قاعدة مطابقة للمقاس (الأولوية الأعلى الأول)، ولو مفيش قاعدة مطابقة نرجع الافتراضي: قطعة واحدة. */
+function matchBagCutRule({ width = 0, length = 0, gusset = 0, paperType = '' } = {}) {
+  const type = String(paperType || '').trim();
+  for (const rule of bagCutRules()) {
+    const ruleType = String(rule.paper_type || '').trim();
+    if (ruleType && type && ruleType !== type) continue;
+    if (!ruleMatchesRange(width, rule.min_width, rule.max_width)) continue;
+    if (!ruleMatchesRange(length, rule.min_length, rule.max_length)) continue;
+    if (!ruleMatchesRange(gusset, rule.min_gusset, rule.max_gusset)) continue;
+    return rule;
+  }
+  return null;
+}
+function bagCutRuleValues(rule = null) {
+  return {
+    piecesPerBag: Math.max(1, Math.round(num(rule?.pieces_per_bag, 1))),
+    allowanceWidth: num(rule?.allowance_width, 0),
+    allowanceLength: num(rule?.allowance_length, 5),
+    ruleName: String(rule?.name || '').trim(),
+    ruleId: num(rule?.id)
+  };
+}
 function getOrderCutDimensions(order, mode = null) {
   const layoutMode = String(mode || order?.last_cut_layout || 'pieceByPiece').trim() || 'pieceByPiece';
   const formPieceCount = Math.max(1, Math.round(num(order?.form_piece_count, 1)));
@@ -6864,13 +6932,32 @@ function getOrderCutDimensions(order, mode = null) {
   const width = num(order?.w);
   const length = num(order?.l);
   const gusset = num(order?.g);
-  const cutWidth = +(layoutMode === 'pieceByPiece' ? (width + gusset + 2) : ((width * 2) + (gusset * 2) + 2)).toFixed(2);
+  const rule = matchBagCutRule({ width, length, gusset, paperType: order?.paper_type });
+  const ruleValues = bagCutRuleValues(rule);
+  // قطعة واحدة (الافتراضي في الكتالوج): العرض = 2×العرض + 2×الجوانب، والطول = الارتفاع + حرفة القاعدة.
+  if (layoutMode !== 'pieceByPiece') {
+    const cutWidth = +((width * 2) + (gusset * 2) + ruleValues.allowanceWidth).toFixed(2);
+    const cutLength = +(length + ruleValues.allowanceLength).toFixed(2);
+    return {
+      mode: layoutMode,
+      cutWidth,
+      cutLength,
+      piecesNeededPerBag: 1,
+      cutRuleId: ruleValues.ruleId,
+      cutRuleName: ruleValues.ruleName
+    };
+  }
+  // حته ف حته: الشنطة بتتقسم لأكتر من قطعة، وعدد القطع بييجي من الكتالوج.
+  const pieces = Math.max(2, ruleValues.piecesPerBag);
+  const cutWidth = +(width + gusset + 2).toFixed(2);
   const cutLength = +(length + (gusset / 2) + 2).toFixed(2);
   return {
     mode: layoutMode,
     cutWidth,
     cutLength,
-    piecesNeededPerBag: layoutMode === 'pieceByPiece' ? 2 : 1
+    piecesNeededPerBag: pieces,
+    cutRuleId: ruleValues.ruleId,
+    cutRuleName: ruleValues.ruleName
   };
 }
 // حدود تصنيف الفرخ وأسعار الزنكة والطباعة كلها من الإعدادات.
@@ -16221,6 +16308,39 @@ app.post('/cut-paper', authRequired, requirePerm('perm_cut_paper'), async (req, 
     res.json({ success: true, cost_paper: cost, kg, sheets, layoutKey, status: 'في القص', cut_mode: 'current_order', scraps_pending: !!offcutProposal, offcut_proposal: offcutProposal, offcut_proposals: offcutProposal ? [offcutProposal] : [] });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+app.get('/bag-cut-rules', authRequired, requireAnyPerm('perm_cut_paper','perm_system_config','perm_view_orders'), async (req, res) => {
+  try {
+    const rows = await allAsync(`SELECT * FROM bag_cut_rules ORDER BY priority DESC, id ASC`);
+    res.json({ count: rows.length, rules: rows });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/bag-cut-rules', authRequired, requirePerm('perm_system_config'), async (req, res) => {
+  try {
+    const id = num(req.body?.id);
+    const payload = {
+      name: String(req.body?.name || '').trim(),
+      paper_type: String(req.body?.paper_type || '').trim(),
+      min_width: num(req.body?.min_width), max_width: num(req.body?.max_width),
+      min_length: num(req.body?.min_length), max_length: num(req.body?.max_length),
+      min_gusset: num(req.body?.min_gusset), max_gusset: num(req.body?.max_gusset),
+      pieces_per_bag: Math.max(1, Math.round(num(req.body?.pieces_per_bag, 1))),
+      allowance_width: num(req.body?.allowance_width, 0), allowance_length: num(req.body?.allowance_length, 5),
+      priority: num(req.body?.priority), active: num(req.body?.active, 1) === 0 ? 0 : 1,
+      note: String(req.body?.note || '').trim()
+    };
+    if (id) {
+      await runAsync(`UPDATE bag_cut_rules SET name=?,paper_type=?,min_width=?,max_width=?,min_length=?,max_length=?,min_gusset=?,max_gusset=?,pieces_per_bag=?,allowance_width=?,allowance_length=?,priority=?,active=?,note=?,updated_at=? WHERE id=?`,
+        [payload.name,payload.paper_type,payload.min_width,payload.max_width,payload.min_length,payload.max_length,payload.min_gusset,payload.max_gusset,payload.pieces_per_bag,payload.allowance_width,payload.allowance_length,payload.priority,payload.active,payload.note,new Date().toISOString(),id]);
+    } else {
+      await runAsync(`INSERT INTO bag_cut_rules (name,paper_type,min_width,max_width,min_length,max_length,min_gusset,max_gusset,pieces_per_bag,allowance_width,allowance_length,priority,active,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [payload.name,payload.paper_type,payload.min_width,payload.max_width,payload.min_length,payload.max_length,payload.min_gusset,payload.max_gusset,payload.pieces_per_bag,payload.allowance_width,payload.allowance_length,payload.priority,payload.active,payload.note]);
+    }
+    await refreshBagCutRulesCache();
+    await recordAudit({ req, action: 'bag-cut-rule-save', entity_type: 'bag-cut-rule', entity_id: id || null, details: `قاعدة قص: ${payload.name || 'بدون اسم'} | ${payload.pieces_per_bag} قطعة لكل شنطة | زيادة عرض ${payload.allowance_width} وطول ${payload.allowance_length}` });
+    const rows = await allAsync(`SELECT * FROM bag_cut_rules ORDER BY priority DESC, id ASC`);
+    res.json({ success: true, rules: rows });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/paper-offcut-proposals', authRequired, requireAnyPerm('perm_cut_paper','perm_view_orders'), async (req, res) => {
   try {
     const orderId = num(req.query.order_id || req.query.orderId);
@@ -21417,6 +21537,7 @@ ensureSchema().then(async (schemaState) => {
   await seedDefaultCatalogItems().catch((e) => console.error('catalog seed failed:', e?.message || e));
   await ensureUpgradeColumns().catch((e) => console.error('upgrade columns failed:', e?.message || e));
   await refreshCatalogListCache().catch(() => {});
+  await refreshBagCutRulesCache().catch(() => {});
   // v10.12: الجلسات اللي كانت في الذاكرة قبل الـ restart بترجع من قاعدة البيانات،
   // وقيمة الخمول القديمة (180 ثانية) بتتحدّث مرة واحدة لـ 30 يوم.
   await restoreSessionsFromDb();
