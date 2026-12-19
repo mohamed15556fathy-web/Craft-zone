@@ -4173,7 +4173,23 @@ async function recordAudit({ req=null, user=null, action='', entity_type='', ent
     ]);
     if (!req && action) DATA_REVISION.mark('/' + action);
   } catch (e) {
+    // قاعدة SQLite ممكن تكون مشغولة لحظة الكتابة؛ بنحاول تاني بدل ما السجل يضيع بصمت.
+    if (String(e?.code || '').includes('SQLITE_BUSY') || /database is locked/i.test(String(e?.message || ''))) {
+      await new Promise(r => setTimeout(r, 120));
+      try {
+        const actor = user || req?.user || {};
+        const ua = req ? getUserAgent(req) : '';
+        const device = detectDeviceInfo(ua);
+        const refs = normalizeTouchRefs(touch_refs, entity_type, entity_id);
+        const payloadText = typeof undo_payload === 'string' ? undo_payload : safeJsonStringify(undo_payload, '[]');
+        await runAsync(`INSERT INTO audit_logs (username,full_name,action,entity_type,entity_id,details,ip_address,user_agent,device_type,device_label,can_undo,undo_type,undo_payload,touch_refs) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          [String(actor.username || '').trim(), String(actor.full_name || '').trim(), String(action || '').trim(), String(entity_type || '').trim(), entity_id == null ? null : num(entity_id), String(details || '').trim(), req ? clientIp(req) : '', ua, device.deviceType, device.label, num(can_undo) === 1 ? 1 : 0, String(undo_type || '').trim(), payloadText || '[]', safeJsonStringify(refs, '[]')]);
+        if (!req && action) DATA_REVISION.mark('/' + action);
+        return;
+      } catch (_) { /* fall through */ }
+    }
     if (num(strict) === 1) throw e;
+    console.error('audit write failed:', action, e?.code || e?.message || e);
   }
 }
 async function closeSessionHistory(sessionRow, req = null, reason = 'manual') {
