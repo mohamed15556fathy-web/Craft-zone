@@ -517,6 +517,32 @@ async function addColumnIfMissing(table, name, def) {
   const cols = await tableColumns(table);
   if (!cols.includes(name)) await runAsync(`ALTER TABLE ${table} ADD COLUMN ${name} ${def}`);
 }
+/* أعمدة اتضافت بعد أول إنشاء للقاعدة. ترحيل الورشة والإعدادات بيتشغّل مرة واحدة،
+   فقاعدة قديمة ممكن تفضل من غير العمود الجديد والكود يقع. الدالة دي بتتأكد من
+   الأعمدة دي كل تشغيل (ALTER آمن ومش بيكرر) قبل ما السيرفر يفتح. */
+const REQUIRED_UPGRADE_COLUMNS = [
+  ['orders', 'bag_origin', "TEXT DEFAULT 'محلي'"],
+  ['bags', 'origin', "TEXT DEFAULT ''"],
+  ['workshop_daily_output', 'size', "TEXT DEFAULT ''"],
+  ['workshop_attendance', 'fixed_amount', 'REAL'],
+  ['workshop_attendance', 'size_note', "TEXT DEFAULT ''"]
+];
+async function ensureUpgradeColumns() {
+  const added = [];
+  for (const [table, name, def] of REQUIRED_UPGRADE_COLUMNS) {
+    try {
+      const before = await tableColumns(table);
+      if (!before.length) continue;
+      if (before.includes(name)) continue;
+      await addColumnIfMissing(table, name, def);
+      added.push(`${table}.${name}`);
+    } catch (e) {
+      console.error(`[schema] failed to add ${table}.${name}:`, e?.message || e);
+    }
+  }
+  if (added.length) console.log('[schema] added columns:', added.join(', '));
+  return added;
+}
 let APP_SETTING_DEFAULTS = [];
 async function setAppSettingValue(key, value, { label = '', category = 'عام', updatedBy = 'system' } = {}) {
   const settingKey = String(key || '').trim();
@@ -12898,7 +12924,7 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
     // مصدر الشنط الجاهزة اللي الأوردر هيتخصم منه (محلي/مستورد) — افتراضي محلي.
     if (num(b.useReadyStock) === 1 || String(b.useReadyStock || '').trim() === '1') {
       const bagOriginForOrder = bagOriginKey(b.bag_origin);
-      for (const cid of createdIds) await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [bagOriginForOrder, num(cid)]);
+      for (const cid of createdIds) await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [bagOriginForOrder, num(cid)]).catch((e) => console.error('bag_origin update skipped:', e?.message || e));
     }
     res.json({ success: true, id: createdIds[0], ids: createdIds, group_code: bundleCode, items_count: items.length });
   } catch (e) { res.status(num(e?.statusCode, 500)).json({ error: e.message }); }
@@ -13351,7 +13377,8 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
       const nextHandleStockDeducted = Number.isFinite(Number(inventoryDelta?.nextHandleStockDeducted)) ? Number(inventoryDelta.nextHandleStockDeducted) : num(before.handle_stock_deducted);
       const nextBagReturned = num(afterPreview.useReadyStock) === 1 ? (nextReadyStockDeducted ? 0 : num(before.bag_returned_to_stock)) : 0;
       const stretchInfo = stretchMetricsForOrder(afterPreview);
-      await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [bagOriginKey(b.bag_origin || before.bag_origin || 'محلي'), num(b.id)]);
+      // لو القاعدة القديمة لسه من غير العمود، تعديل الأوردر ميقفش لأجله.
+      await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [bagOriginKey(b.bag_origin || before.bag_origin || 'محلي'), num(b.id)]).catch((e) => console.error('bag_origin update skipped:', e?.message || e));
       await runAsync(`UPDATE orders SET custName=?,custPhone=?,custAddress=?,orderDate=?,l=?,w=?,g=?,qty=?,color=?,handle=?,handle_color=?,printType=?,colorSpecs=?,total_price=?,paid_amount=?,remaining_amount=?,paymentType=?,status=?,paperGrammage=?,useReadyStock=?,handle_stock_deducted=?,bag_returned_to_stock=?,ready_stock_deducted=?,cost_hand_fix=?,priority=?,due_date=?,shipping_cost=?,product_type=?,paper_type=?,handle_type=?,has_lamination=?,lamination_type=?,lamination_sheet_class=?,has_breaking=?,breaking_sheet_class=?,form_id=?,has_stretch=?,stretch_stock_deducted=?,stretch_length=?,stretch_width=?,stretch_kg=?,notes=?,order_page_name=?,background_ink=? WHERE id=?`, [b.custName || '', nextCustPhone, b.custAddress || '', b.orderDate || today(), num(b.l), num(b.w), num(b.g), num(b.qty), orderColor, b.handle || '', handleColor, nextPrintType, b.colorSpecs || '', total, paid, remaining, paymentType, nextStatus, num(b.paperGrammage), num(b.useReadyStock), nextHandleStockDeducted, nextBagReturned, nextReadyStockDeducted, handFixCost, priority, dueDate || null, shippingCost, orderProductType, paperType, handleType, hasLamination, laminationType, laminationSheetClass, hasBreaking, breakingSheetClass, formId, hasStretch, nextStretchStockDeducted, stretchInfo.length, stretchInfo.width, stretchInfo.kg, nextNotes, nextOrderPageName, num(b.background_ink), num(b.id)]);
       if (isAfterManufacturing(nextStatus) && num(afterPreview.useReadyStock) !== 1 && String(afterPreview.handle || '').trim() === 'بيد' && !num(nextHandleStockDeducted)) {
         await deductHandles({ ...afterPreview, id:num(b.id), handle_stock_deducted:0 }, 'خصم اليد بعد الوصول لمرحلة التصنيع من تعديل الأوردر', { actor:req.user.full_name || req.user.username });
@@ -21016,6 +21043,7 @@ ensureSchema().then(async (schemaState) => {
   // قوائم الشاشات بتتزرع كل تشغيل (INSERT OR IGNORE) عشان أي قائمة جديدة
   // تبان على قاعدة قديمة من غير تدخل يدوي، زي الإعدادات بالظبط.
   await seedDefaultCatalogItems().catch((e) => console.error('catalog seed failed:', e?.message || e));
+  await ensureUpgradeColumns().catch((e) => console.error('upgrade columns failed:', e?.message || e));
   await refreshCatalogListCache().catch(() => {});
   // v10.12: الجلسات اللي كانت في الذاكرة قبل الـ restart بترجع من قاعدة البيانات،
   // وقيمة الخمول القديمة (180 ثانية) بتتحدّث مرة واحدة لـ 30 يوم.
