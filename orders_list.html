@@ -3250,7 +3250,7 @@ async function saveCutFromPlan(){
       const opt=activePlan.selected;
       const usingAlternative=Number(opt.isAlternative||0)===1;
       if(usingAlternative && !confirm(`الفرخ المختار بديل عن جرام الأوردر (${getOptionGramValue(opt)} جم).\nسيتم خصمه وتسجيل الجرام الفعلي على الأوردر. هل تريد المتابعة؟`)) return;
-      await authFetch('/cut-paper',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paper_id:opt.paperId,order_id:activePlan.order.id,layoutKey:opt.layoutKey,sheets:opt.neededSheets,allow_alternative:usingAlternative?1:0})});
+      await authFetch('/cut-paper',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paper_id:opt.paperId,offcut_id:opt.offcutId||0,order_id:activePlan.order.id,layoutKey:opt.layoutKey,sheets:opt.neededSheets,allow_alternative:usingAlternative?1:0})});
     }
     const body={id:activePlan.order.id,status:targetStatus};
     if(activePlan.flowMeta?.groupFlow && currentGroupStatusFlow){

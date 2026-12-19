@@ -529,6 +529,22 @@ const REQUIRED_UPGRADE_COLUMNS = [
 ];
 async function ensureUpgradeColumns() {
   const added = [];
+  // قصاصات الورق: بواقي الأفرخ بعد القص، بتتسجل كمقاسات صغيرة وتتاح لأي صنف تاني.
+  try {
+    await runAsync(`CREATE TABLE IF NOT EXISTS paper_offcuts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      paper_id INTEGER DEFAULT 0,
+      source_order_id INTEGER DEFAULT 0,
+      paper_type TEXT DEFAULT '',
+      color TEXT DEFAULT '',
+      grammage REAL DEFAULT 0,
+      length REAL DEFAULT 0,
+      width REAL DEFAULT 0,
+      qty INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      created_by TEXT DEFAULT ''
+    )`);
+  } catch (e) { console.error('[schema] paper_offcuts:', e?.message || e); }
   for (const [table, name, def] of REQUIRED_UPGRADE_COLUMNS) {
     try {
       const before = await tableColumns(table);
@@ -9618,6 +9634,87 @@ async function normalizeOrderGroupAfterMutation(groupCode='') {
   }
 }
 
+/* بواقي الفرخ بعد القص: بنحسب الشريط الفاضي على اليمين والشريط الفاضي تحت،
+   ونسجلهم كمقاسات صغيرة في paper_offcuts عشان أي صنف تاني يستخدمهم. */
+function offcutStrips(layout = {}) {
+  const sheetW = num(layout.sheetWidth), sheetH = num(layout.sheetHeight);
+  const usedW = num(layout.cols) * num(layout.cutWidth), usedH = num(layout.rows) * num(layout.cutLength);
+  const MIN_SIDE = 10;
+  const strips = [];
+  const restW = sheetW - usedW, restH = sheetH - usedH;
+  if (restW >= MIN_SIDE && sheetH >= MIN_SIDE) strips.push({ length: Math.max(sheetH, restW), width: Math.min(sheetH, restW) });
+  if (restH >= MIN_SIDE && usedW >= MIN_SIDE) strips.push({ length: Math.max(usedW, restH), width: Math.min(usedW, restH) });
+  const seen = new Set();
+  return strips.filter(s => {
+    const key = `${s.length}x${s.width}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+async function registerPaperOffcuts(paper = {}, order = {}, sheetsUsed = 0, layout = null) {
+  const qty = Math.max(0, Math.round(num(sheetsUsed)));
+  if (!layout || qty <= 0) return [];
+  const strips = offcutStrips(layout);
+  if (!strips.length) return [];
+  const type = paperTypeFromRow(paper);
+  const color = String(paper.color || '').trim();
+  const gram = num(paper.grammage);
+  const saved = [];
+  for (const strip of strips) {
+    const existing = await getAsync(`SELECT * FROM paper_offcuts WHERE paper_id=? AND paper_type=? AND color=? AND ABS(grammage-?)<0.001 AND ABS(length-?)<0.01 AND ABS(width-?)<0.01 LIMIT 1`,
+      [num(paper.id), type, color, gram, strip.length, strip.width]);
+    if (existing) {
+      await runAsync(`UPDATE paper_offcuts SET qty=qty+? WHERE id=?`, [qty, existing.id]);
+      saved.push({ id: existing.id, ...strip, qty });
+    } else {
+      const ins = await runAsync(`INSERT INTO paper_offcuts (paper_id,source_order_id,paper_type,color,grammage,length,width,qty,created_by) VALUES (?,?,?,?,?,?,?,?,?)`,
+        [num(paper.id), num(order.id), type, color, gram, strip.length, strip.width, qty, 'system']);
+      saved.push({ id: ins.lastID, ...strip, qty });
+    }
+  }
+  return saved;
+}
+function computeOffcutLayout(order, offcut, mode) {
+  const qty = Math.max(1, num(order.qty));
+  const cut = getOrderCutDimensions(order, mode);
+  if (cut.usesFormCut && mode === 'singlePiece') return null;
+  const { cutWidth, cutLength, piecesNeededPerBag } = cut;
+  let best = null;
+  for (const ori of [
+    { w: num(offcut.length), h: num(offcut.width), rotated: false },
+    { w: num(offcut.width), h: num(offcut.length), rotated: true }
+  ]) {
+    const cols = Math.floor(ori.w / cutWidth), rows = Math.floor(ori.h / cutLength);
+    const piecesPerSheet = cols * rows;
+    if (piecesPerSheet <= 0) continue;
+    const neededSheets = Math.ceil((qty * piecesNeededPerBag) / piecesPerSheet);
+    const availableSheets = Math.max(0, Math.round(num(offcut.qty)));
+    const usedArea = piecesPerSheet * cutWidth * cutLength, totalArea = ori.w * ori.h;
+    const candidate = {
+      offcutId: num(offcut.id),
+      isOffcut: true,
+      paperId: num(offcut.paper_id),
+      paperLabel: `قصاصة ${Math.round(num(offcut.length))}×${Math.round(num(offcut.width))} - ${num(offcut.grammage)} جم`,
+      paperLabelFull: `قصاصة ${Math.round(num(offcut.length))}×${Math.round(num(offcut.width))} - ${num(offcut.grammage)} جم - ${offcut.paper_type || ''} ${offcut.color || ''}`.trim(),
+      paperColor: offcut.color,
+      paperGrammage: num(offcut.grammage),
+      layoutKey: mode,
+      layoutLabel: cut.usesFormCut ? 'قص على مقاس الفورمة' : (mode === 'pieceByPiece' ? 'حته ف حته' : 'حته واحدة'),
+      sheetWidth: ori.w, sheetHeight: ori.h,
+      cutWidth: +cutWidth.toFixed(2), cutLength: +cutLength.toFixed(2),
+      cols, rows, rotated: ori.rotated, piecesPerSheet, piecesNeededPerBag,
+      neededSheets, neededKg: 0, availableSheets, availableKg: 0,
+      missingSheets: Math.max(0, neededSheets - availableSheets),
+      enoughStock: availableSheets >= neededSheets,
+      wastePercent: Math.max(0, ((totalArea - usedArea) / totalArea) * 100),
+      colorMatch: true,
+      isAlternative: false
+    };
+    if (!best || candidate.missingSheets < best.missingSheets || (candidate.missingSheets === best.missingSheets && candidate.wastePercent < best.wastePercent)) best = candidate;
+  }
+  return best;
+}
 function computeLayout(order, paper, mode) {
   const qty = Math.max(1, num(order.qty));
   const cut = getOrderCutDimensions(order, mode);
@@ -14632,7 +14729,7 @@ app.get('/order-paper-plan/:id', authRequired, requireAnyPerm('perm_view_orders'
       return x.neededSheets - y.neededSheets;
     });
     const sufficientOptions = allOptions.filter(o => !!o.enoughStock);
-    const displayOptions = sortOptions(sufficientOptions
+    let displayOptions = sortOptions(sufficientOptions
       .filter(o => wantedGram <= 0 || Math.abs(num(o.paperGrammage) - wantedGram) < 0.001)
       .map(o => ({ ...o, isAlternative: false })));
     const alternativeOptions = wantedGram > 0
@@ -14640,6 +14737,27 @@ app.get('/order-paper-plan/:id', authRequired, requireAnyPerm('perm_view_orders'
           .filter(o => Math.abs(num(o.paperGrammage) - wantedGram) >= 0.001)
           .map(o => ({ ...o, isAlternative: true })))
       : [];
+    // قصاصات موجودة من قص سابق: أي قصاصة يقدر الصنف يتركب عليها تبقى مرشح متاح.
+    let offcutOptions = [];
+    try {
+      const offcutRows = await allAsync(`SELECT * FROM paper_offcuts WHERE COALESCE(qty,0) > 0 ORDER BY id DESC`);
+      for (const row of offcutRows) {
+        if (String(row.paper_type || '').trim() !== wantedType) continue;
+        if (!bagColorMatchesPaper(wantedColor, row.color)) continue;
+        for (const mode of ['pieceByPiece', 'singlePiece']) {
+          const opt = computeOffcutLayout(order, row, mode);
+          if (opt && opt.piecesPerSheet > 0) offcutOptions.push(opt);
+        }
+      }
+      offcutOptions = offcutOptions
+        .sort((x, y) => (num(y.enoughStock) - num(x.enoughStock)) || (x.missingSheets - y.missingSheets) || (x.wastePercent - y.wastePercent))
+        .filter((o, i, arr) => arr.findIndex(z => z.offcutId === o.offcutId && z.layoutKey === o.layoutKey) === i);
+    } catch (_) { offcutOptions = []; }
+    // لو مفيش فرخ كامل يكفي، بس فيه قصاصة تكفي — القصاصة تبقى هي الخطة المعروضة.
+    if (!displayOptions.length) {
+      const usableOffcuts = offcutOptions.filter(o => o.enoughStock);
+      if (usableOffcuts.length) displayOptions = usableOffcuts.map(o => ({ ...o, isAlternative: false }));
+    }
     const shortageOptions = allOptions.filter(o => !o.enoughStock && (wantedGram <= 0 || Math.abs(num(o.paperGrammage) - wantedGram) < 0.001));
     const splitPlan = chooseCombinedCutPlan(order, papers, { wantedGram, allowDifferentGram: false });
     const alternativeSplitPlan = wantedGram > 0
@@ -14775,6 +14893,7 @@ app.get('/order-paper-plan/:id', authRequired, requireAnyPerm('perm_view_orders'
       requiredStockShortageCount: shortageOptions.length,
       shortageSummary,
       nearestAlternatives: nearestAlternatives.slice(0, 4),
+      offcutOptions,
       actualCut,
       actualCutAllocations
     });
@@ -15964,6 +16083,20 @@ app.post('/cut-paper', authRequired, requirePerm('perm_cut_paper'), async (req, 
     if (kg <= 0 && sheets <= 0) return res.status(400).json({ error: 'أدخل كمية' });
     if (kg <= 0 && sheets > 0) kg = ((num(paper.length)*num(paper.width)*num(paper.grammage)*sheets)/10000000);
     if (sheets <= 0 && kg > 0) sheets = Math.round((kg*10000000)/(num(paper.length)*num(paper.width)*num(paper.grammage)));
+    const offcutId = num(body.offcut_id || body.offcutId);
+    if (offcutId > 0) {
+      const offcut = await getAsync(`SELECT * FROM paper_offcuts WHERE id=?`, [offcutId]);
+      if (!offcut) return res.status(404).json({ error: 'القصاصة غير موجودة' });
+      if (num(offcut.qty) < sheets) return res.status(400).json({ error: `القصاصة المتاحة ${Math.round(num(offcut.qty))} والتطلب ${Math.round(sheets)}` });
+      await runAsync(`UPDATE paper_offcuts SET qty=MAX(0, COALESCE(qty,0)-?) WHERE id=?`, [Math.round(sheets), offcutId]);
+      const noteOffcut = `قص ${orderLabel} من قصاصة ${Math.round(num(offcut.length))}×${Math.round(num(offcut.width))} - ${Math.round(sheets)} قصاصة`;
+      await runAsync(`UPDATE orders SET paper_cut_done=1, last_cut_layout=?, last_cut_paper_id=?, last_cut_paper_label=? WHERE id=?`, [layoutKey || 'pieceByPiece', num(offcut.paper_id), `قصاصة ${Math.round(num(offcut.length))}×${Math.round(num(offcut.width))}`, orderId]);
+      if (!['تم الشحن','تم التسليم','مرتجع','في القص'].includes(String((await getAsync(`SELECT status FROM orders WHERE id=?`, [orderId]))?.status || '').trim())) {
+        await runAsync(`UPDATE orders SET status=? WHERE id=?`, ['في القص', orderId]);
+      }
+      await recordAudit({ req, action: 'cut-paper-offcut', entity_type: 'order', entity_id: orderId, details: noteOffcut, can_undo: 0 });
+      return res.json({ success: true, offcut_id: offcutId, sheets, status: 'في القص', cut_mode: 'current_order', offcut: true });
+    }
     const stockMessage = paperStockCheckMessage(paper, kg, sheets);
     if (stockMessage) return res.status(400).json({ error: stockMessage });
 
@@ -15974,6 +16107,11 @@ app.post('/cut-paper', authRequired, requirePerm('perm_cut_paper'), async (req, 
     const singleAllocation = JSON.stringify([{ paperId, paperLabel:paperLabelBase(paper), paperLabelFull:paperLabelFull(paper), paperColor:paper.color, paperGrammage:num(paper.grammage), layoutKey:layoutKey || 'pieceByPiece', layoutLabel:(layoutKey || 'pieceByPiece') === 'singlePiece' ? 'حته واحدة' : 'حته ف حته', sheetsToUse:sheets, neededSheets:sheets, kgToUse:kg, costToUse:+cost.toFixed(2), isAlternative:usesAlternativeGram }]);
     await runAsync(`UPDATE orders SET cost_paper=COALESCE(cost_paper,0)+?, paperGrammage=?, paper_cut_done=1, last_cut_layout=?, last_cut_paper_label=?, last_cut_paper_id=?, last_cut_allocations=? WHERE id=?`, [cost, num(paper.grammage), layoutKey || 'pieceByPiece', paperLabelBase(paper), paperId, singleAllocation, orderId]);
     await addCostLog({ order_id: orderId, cost_field:'cost_paper', amount:cost, source:'paper-cut', source_ref:String(paperId), notes: note, created_by:req.user.full_name || req.user.username });
+    // بواقي الفرخ بتتسجل كمقاسات صغيرة تقدر تخدم أصناف تانية بعد كده.
+    try {
+      const usedLayout = layoutKey ? computeLayout(order, paper, layoutKey) : null;
+      if (usedLayout) await registerPaperOffcuts(paper, order, sheets, usedLayout);
+    } catch (offcutError) { console.error('offcut register failed:', offcutError?.message || offcutError); }
     await syncOrderAutoPlateCost(orderId, req.user.full_name || req.user.username);
     const afterCut = await getAsync(`SELECT * FROM orders WHERE id=?`, [orderId]);
     if (afterCut && !['تم الشحن','تم التسليم','مرتجع'].includes(String(afterCut.status || '').trim()) && String(afterCut.status || '').trim() !== 'في القص') {
