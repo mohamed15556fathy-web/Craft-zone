@@ -2243,7 +2243,24 @@ function toggleAlternativePlanChoices(){
   }
   const opt=window.currentPlan.selected;
   if(opt){ renderPlanSelectionMeta(opt); detailsBox.innerHTML=drawSheetSvg(opt,window.currentPlan.order,window.currentPlan.plan); }
-  else { detailsMeta.innerHTML='لا يوجد ورق كافٍ من نفس نوع ولون الأوردر.'; detailsBox.innerHTML=''; }
+  else {
+    const req=window.currentPlan.plan.requiredPaper||{};
+    const sh=window.currentPlan.plan.shortageSummary||null;
+    const alts=window.currentPlan.plan.nearestAlternatives||[];
+    const gram=Number(req.grammage||0)>0?` | ${Number(req.grammage)} جم`:' | أي جرام';
+    let html=`<div><b>المطلوب:</b> ${esc(req.paperType||window.currentPlan.order.paper_type||'')} | ${esc(req.color||window.currentPlan.order.color||'')}${esc(gram)}</div>`;
+    if(sh){
+      html+=`<div style="margin-top:6px"><b>الفرخ:</b> ${esc(sh.paperLabel||'-')} — <b>المطلوب</b> ${sh.neededSheets} فرخ (${sh.neededKg} كجم) | <b>المتاح</b> ${sh.availableSheets} فرخ (${sh.availableKg} كجم) | <b class="late">الناقص ${sh.missingSheets} فرخ (${sh.missingKg} كجم)</b></div>`;
+    }
+    if(alts.length){
+      html+='<div style="margin-top:8px"><b>أقرب بدائل موجودة:</b><table class="shortage-table" style="margin-top:6px"><thead><tr><th>الفرخ</th><th>الفرق</th><th>المطلوب</th><th>المتاح</th><th>الحالة</th></tr></thead><tbody>'
+        +alts.map(a=>`<tr><td>${esc(a.paperLabelFull||a.paperLabel||'')}</td><td>${a.alternativeReason==='color'?'لون مختلف':'جرام مختلف'}</td><td>${Math.round(Number(a.neededSheets||0))}</td><td>${Math.round(Number(a.availableSheets||0))}</td><td>${Number(a.enoughStock)?'<b class="ok">يكفي</b>':'<b class="late">ناقص '+Math.max(0,Math.round(Number(a.neededSheets||0)-Number(a.availableSheets||0)))+'</b>'}</td></tr>`).join('')
+        +'</tbody></table></div>';
+    } else if(!sh){
+      html+='<div style="margin-top:6px">مفيش أي فرخ من نفس النوع في المخزن.</div>';
+    }
+    detailsMeta.innerHTML=html; detailsBox.innerHTML='';
+  }
   saveCutBtn.style.display=window.currentPlan.forCut&&opt?'inline-flex':'none';
   renderPlanChoices();
 }

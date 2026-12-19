@@ -14722,6 +14722,41 @@ app.get('/order-paper-plan/:id', authRequired, requireAnyPerm('perm_view_orders'
       }
     }
 
+    /* لو مفيش فرخ مطابق كفاية: بنجمع تفاصيل واضحة (المطلوب/المتاح/الناقص) وأقرب
+       بديل (نفس النوع بلون أو جرام مختلف) عشان الرسالة تقول أرقام مش «مفيش ورق». */
+    const nearestAlternatives = [];
+    if (!displayOptions.length) {
+      for (const p of (await allAsync(`SELECT * FROM paper WHERE total_sheets > 0 OR total_kg > 0 ORDER BY id DESC`))) {
+        if (paperTypeFromRow(p) !== wantedType) continue;
+        for (const mode of ['pieceByPiece', 'singlePiece']) {
+          const alt = computeLayout(order, p, mode);
+          if (!alt) continue;
+          nearestAlternatives.push({
+            ...alt,
+            isAlternative: true,
+            alternativeReason: paperMatchesOrderTypeAndColor(order, p) ? 'grammage' : 'color'
+          });
+        }
+      }
+      nearestAlternatives.sort((x, y) => {
+        const xs = num(x.enoughStock) ? 0 : 1, ys = num(y.enoughStock) ? 0 : 1;
+        if (xs !== ys) return xs - ys;
+        if (x.alternativeReason !== y.alternativeReason) return x.alternativeReason === 'grammage' ? -1 : 1;
+        return num(x.missingSheets) - num(y.missingSheets) || num(x.wastePercent) - num(y.wastePercent);
+      });
+    }
+    const shortfallSource = shortageOptions[0] || nearestAlternatives[0] || null;
+    const shortageSummary = shortfallSource ? {
+      paperLabel: shortfallSource.paperLabelFull || shortfallSource.paperLabel || '',
+      neededSheets: Math.max(0, Math.round(num(shortfallSource.neededSheets))),
+      availableSheets: Math.max(0, Math.round(num(shortfallSource.availableSheets))),
+      missingSheets: Math.max(0, Math.round(num(shortfallSource.neededSheets) - num(shortfallSource.availableSheets))),
+      neededKg: +num(shortfallSource.neededKg).toFixed(2),
+      availableKg: +num(shortfallSource.availableKg).toFixed(2),
+      missingKg: +Math.max(0, num(shortfallSource.neededKg) - num(shortfallSource.availableKg)).toFixed(2),
+      piecesPerSheet: num(shortfallSource.piecesPerSheet),
+      layoutLabel: shortfallSource.layoutLabel || ''
+    } : null;
     res.json({
       order,
       layouts: {
@@ -14738,6 +14773,8 @@ app.get('/order-paper-plan/:id', authRequired, requireAnyPerm('perm_view_orders'
       requiredPaper: { paperType: wantedType, color: wantedColor, grammage: wantedGram },
       hasRequiredStockShortage: shortageOptions.length > 0,
       requiredStockShortageCount: shortageOptions.length,
+      shortageSummary,
+      nearestAlternatives: nearestAlternatives.slice(0, 4),
       actualCut,
       actualCutAllocations
     });
