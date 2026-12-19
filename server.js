@@ -9891,19 +9891,30 @@ function computeOffcutLayout(order, offcut, mode) {
   }
   return best;
 }
+/* الشنطة ممكن تتقص بالعرض والطول زي ما هم، أو بالعكس لو المقاس اتسجل معكوس.
+   بنجرب الاتجاهين ونختار اللي بيركب أحسن. */
+function orderCutDimensionCandidates(order, mode = null) {
+  const base = getOrderCutDimensions(order, mode);
+  const w = num(order?.w), l = num(order?.l);
+  const normal = { ...base, bagOrientation: 'normal', orientationLabel: `عرض ${w} × طول ${l}` };
+  if (!(w > 0 && l > 0) || Math.abs(w - l) < 0.001) return [normal];
+  const swappedBase = getOrderCutDimensions({ ...order, w: l, l: w }, mode);
+  const swapped = { ...swappedBase, bagOrientation: 'swapped', orientationLabel: `عرض ${l} × طول ${w} (معكوس)` };
+  return [normal, swapped];
+}
 function computeLayout(order, paper, mode) {
   const qty = Math.max(1, num(order.qty));
-  const cut = getOrderCutDimensions(order, mode);
-  if (cut.usesFormCut && mode === 'singlePiece') return null;
-  const { cutWidth, cutLength, piecesNeededPerBag } = cut;
+  const cutCandidates = orderCutDimensionCandidates(order, mode);
+  if (cutCandidates[0]?.usesFormCut && mode === 'singlePiece') return null;
   const isPieceByPiece = mode === 'pieceByPiece';
-  const layoutLabel = cut.usesFormCut ? 'قص على مقاس الفورمة' : (isPieceByPiece ? 'حته ف حته' : 'حته واحدة');
+  const layoutLabel = cutCandidates[0]?.usesFormCut ? 'قص على مقاس الفورمة' : (isPieceByPiece ? 'حته ف حته' : 'حته واحدة');
   const orientations = [
     { sheetWidth: num(paper.length), sheetHeight: num(paper.width), rotated: false },
     { sheetWidth: num(paper.width), sheetHeight: num(paper.length), rotated: true }
   ];
   let best = null;
-  for (const ori of orientations) {
+  for (const cut of cutCandidates) for (const ori of orientations) {
+    const { cutWidth, cutLength, piecesNeededPerBag } = cut;
     const cols = Math.floor(ori.sheetWidth / cutWidth);
     const rows = Math.floor(ori.sheetHeight / cutLength);
     const piecesPerSheet = cols * rows;
@@ -9932,6 +9943,10 @@ function computeLayout(order, paper, mode) {
       cols, rows, rotated: ori.rotated,
       piecesPerSheet,
       piecesNeededPerBag,
+      bagOrientation: cut.bagOrientation || 'normal',
+      orientationLabel: cut.orientationLabel || '',
+      cutRuleId: cut.cutRuleId || 0,
+      cutRuleName: cut.cutRuleName || '',
       bagsPerSheet: +(piecesPerSheet / piecesNeededPerBag).toFixed(2),
       neededSheets,
       neededKg,
@@ -9947,7 +9962,10 @@ function computeLayout(order, paper, mode) {
       gram: num(paper.grammage),
       paperLabelFull: paperLabelFull(paper)
     };
-    if (!best || c.wastePercent < best.wastePercent || (c.wastePercent === best.wastePercent && c.neededSheets < best.neededSheets)) best = c;
+    if (!best
+      || c.piecesPerSheet > best.piecesPerSheet
+      || (c.piecesPerSheet === best.piecesPerSheet && c.wastePercent < best.wastePercent)
+      || (c.piecesPerSheet === best.piecesPerSheet && c.wastePercent === best.wastePercent && c.neededSheets < best.neededSheets)) best = c;
   }
   return best;
 }
@@ -14900,9 +14918,13 @@ app.get('/order-paper-plan/:id', authRequired, requireAnyPerm('perm_view_orders'
       if (a) allOptions.push(a);
       if (b) allOptions.push(b);
     }
+    // الأقل أفرخ الأول، ولو نفس الأفرخ نفضّل «قطعة واحدة لكل شنطة» (القاعدة الافتراضية)، وبعدها الأقل هدر.
     const sortOptions = (rows=[]) => rows.slice().sort((x, y) => {
-      if (x.wastePercent !== y.wastePercent) return x.wastePercent - y.wastePercent;
-      return x.neededSheets - y.neededSheets;
+      if (num(x.neededSheets) !== num(y.neededSheets)) return num(x.neededSheets) - num(y.neededSheets);
+      const xp = num(x.piecesNeededPerBag, 1) <= 1 ? 0 : 1;
+      const yp = num(y.piecesNeededPerBag, 1) <= 1 ? 0 : 1;
+      if (xp !== yp) return xp - yp;
+      return num(x.wastePercent) - num(y.wastePercent);
     });
     const sufficientOptions = allOptions.filter(o => !!o.enoughStock);
     let displayOptions = sortOptions(sufficientOptions

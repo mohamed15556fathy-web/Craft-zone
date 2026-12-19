@@ -2193,9 +2193,11 @@ function renderPlanSelectionMeta(opt){
     <div style="margin-top:8px"><b>حته ف حته:</b> نص شنطة × نص شنطة (${esc(p1?.cutWidth||0)} × ${esc(p1?.cutLength||0)}) ${opt.layoutKey==='pieceByPiece'?'⭐':''} &nbsp;&nbsp; <b>حته واحدة:</b> شنطة كاملة (${esc(p2?.cutWidth||0)} × ${esc(p2?.cutLength||0)}) ${opt.layoutKey==='singlePiece'?'⭐':''}</div>`;
     return;
   }
+  const orientationLine=opt.orientationLabel ? `<div style="margin-top:8px"><b>اتجاه الشنطة:</b> ${esc(opt.orientationLabel)}${opt.bagOrientation==='swapped'?' <span style="color:#fbbf24;font-weight:800">(اتقص بالعرض والطول متبادلين عشان يركب)</span>':''}</div>` : '';
   const alternativeWarning=Number(opt.isAlternative||0)===1 ? `<div style="margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.55);color:#fde68a"><b>⚠️ ورق بديل عند العجز:</b> نفس نوع ولون الأوردر، لكن الجرام مختلف. لن يتم اعتماده إلا بعد تأكيدك.</div>` : '';
   detailsMeta.innerHTML=`${renderGroupCutProgress()}<div><b>الأوردر:</b> #${esc(planOrderDisplayNo(window.currentPlan.order))} | <b>العميل:</b> ${esc(window.currentPlan.order.custName||'')} | <b>المقاس:</b> ${esc(window.currentPlan.order.l)} × ${esc(window.currentPlan.order.w)} × ${esc(window.currentPlan.order.g)} | <b>الكمية المدخلة:</b> ${esc(window.currentPlan.order.qty)}</div>${alternativeWarning}
   <div style="margin-top:8px"><b>الفرخ المختار:</b> ${esc(opt.paperColor||'')} | <b>المقاس:</b> ${esc(opt.paperLabel)} | <b>الجرام:</b> ${esc(gram||'-')} جم | <b>الطريقة:</b> ${esc(opt.layoutLabel)} | <b>إنتاج الفرخ:</b> ${esc(opt.outputLabel||opt.piecesPerSheet)} | <b>المطلوب:</b> ${esc(opt.neededSheets)} فرخ | <b>المتاح:</b> ${esc(opt.availableSheets)} | <b>الهدر:</b> ${esc(opt.wastePercent)}%</div>
+  ${orientationLine}
   <div style="margin-top:8px"><b>حته ف حته:</b> نص شنطة × نص شنطة (${esc(p1?.cutWidth||0)} × ${esc(p1?.cutLength||0)}) ${opt.layoutKey==='pieceByPiece'?'⭐':''} &nbsp;&nbsp; <b>حته واحدة:</b> شنطة كاملة (${esc(p2?.cutWidth||0)} × ${esc(p2?.cutLength||0)}) ${opt.layoutKey==='singlePiece'?'⭐':''}</div>`;
 }
 function renderGroupCutProgress(){
