@@ -3069,7 +3069,6 @@ function renderInvoiceItemSpecs(item){
   if (Number(item?.has_stretch||0) === 1) push('الاستريشة', `${Number(item?.stretch_length||0)}×${Number(item?.stretch_width||0)} سم - ${Number(item?.stretch_kg||0).toFixed(4)} كجم`);
   push('الطباعة', String(item?.printType || 'سادة').trim() || 'سادة');
   push('تفاصيل الطباعة', String(item?.colorSpecs || '').trim());
-  push('جرام الورق', formatPaperGramText(item?.paperGrammage));
   return specs.map(([label, value])=>`<div><b>${esc(label)}:</b> ${esc(value)}</div>`).join('');
 }
 function renderInvoiceItemsRows(order){
