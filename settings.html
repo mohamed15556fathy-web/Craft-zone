@@ -526,7 +526,7 @@ function renderContent(){
   html+=renderBostaIntro();
   const types=typesForCurrentSection();
   if(types.length) html+=types.map(renderCatalogCard).join('');
-  if(!types.length && !['security','pricing','health','storelink','mobileapp'].includes(activeSection)) html+='<div class="panel muted">لا توجد قوائم في هذا القسم.</div>';
+  if(!types.length && !['security','pricing','health','storelink','mobileapp','bagprices'].includes(activeSection)) html+='<div class="panel muted">لا توجد قوائم في هذا القسم.</div>';
   if(!health)html+=renderRecentSettings();
   $('content').innerHTML=html;
 }
