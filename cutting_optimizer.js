@@ -53,134 +53,346 @@
     return global === 'auto' ? ['single', 'piece'] : [global];
   }
 
-  function splitFreeRectangles(freeRects, used){
-    const next = [];
-    for(const free of freeRects){
-      if(!overlaps(free, used)){
-        next.push(free);
-        continue;
-      }
-      if(used.x > free.x + EPS) next.push({ x:free.x, y:free.y, w:used.x - free.x, h:free.h });
-      if(used.x + used.w < free.x + free.w - EPS) next.push({ x:used.x + used.w, y:free.y, w:(free.x + free.w) - (used.x + used.w), h:free.h });
-      if(used.y > free.y + EPS) next.push({ x:free.x, y:free.y, w:free.w, h:used.y - free.y });
-      if(used.y + used.h < free.y + free.h - EPS) next.push({ x:free.x, y:used.y + used.h, w:free.w, h:(free.y + free.h) - (used.y + used.h) });
+  // ---------------------------------------------------------------------------
+  // قص قيليوتين: كل قص خط مستقيم من حرف القطعة لحرفها. لا توجد قطعة تتقاطع مع خط قص.
+  // الفراغات (free rectangles) هنا لا تُقسم إلا بقص كامل: رأسي بطول الفراغ كله
+  // ثم أفقي بعرض الجزء المتبقي، أو العكس. كده كل توزيع ناتج قابل للقص بالمقص.
+  // ---------------------------------------------------------------------------
+
+  function splitFreeRect(free, pw, ph, splitMode){
+    const x0 = free.x, y0 = free.y, fw = free.w, fh = free.h;
+    const rightW = fw - pw, bottomH = fh - ph;
+    const cuts = [], remainders = [];
+    if(rightW <= EPS && bottomH <= EPS) return { cuts, remainders };
+    if(rightW <= EPS){
+      cuts.push({ o:'h', pos:y0 + ph, region:{ x:x0, y:y0, w:fw, h:fh } });
+      remainders.push({ x:x0, y:y0 + ph, w:fw, h:bottomH });
+      return { cuts, remainders };
     }
-    const valid = next.filter(rect => rect.w > EPS && rect.h > EPS);
-    return valid.filter((rect, index) => !valid.some((other, otherIndex) => index !== otherIndex && contains(other, rect)));
+    if(bottomH <= EPS){
+      cuts.push({ o:'v', pos:x0 + pw, region:{ x:x0, y:y0, w:fw, h:fh } });
+      remainders.push({ x:x0 + pw, y:y0, w:rightW, h:fh });
+      return { cuts, remainders };
+    }
+    let verticalFirst;
+    if(splitMode === 'longerLeftover') verticalFirst = rightW > bottomH;
+    else if(splitMode === 'proportional') verticalFirst = (rightW / fw) <= (bottomH / fh);
+    else verticalFirst = rightW <= bottomH;
+    if(verticalFirst){
+      // قص رأسي على طول الفراغ، ثم قص أفقي في الجزء اللي فيه القطعة.
+      cuts.push({ o:'v', pos:x0 + pw, region:{ x:x0, y:y0, w:fw, h:fh } });
+      remainders.push({ x:x0 + pw, y:y0, w:rightW, h:fh });
+      cuts.push({ o:'h', pos:y0 + ph, region:{ x:x0, y:y0, w:pw, h:fh } });
+      remainders.push({ x:x0, y:y0 + ph, w:pw, h:bottomH });
+    }else{
+      // قص أفقي على عرض الفراغ، ثم قص رأسي في الشريط اللي فيه القطعة.
+      cuts.push({ o:'h', pos:y0 + ph, region:{ x:x0, y:y0, w:fw, h:fh } });
+      remainders.push({ x:x0, y:y0 + ph, w:fw, h:bottomH });
+      cuts.push({ o:'v', pos:x0 + pw, region:{ x:x0, y:y0, w:fw, h:ph } });
+      remainders.push({ x:x0 + pw, y:y0, w:rightW, h:ph });
+    }
+    return { cuts, remainders };
   }
 
-  function placementOptions(state, width, height, allowRotation = true){
-    const orientations = [{ w:width, h:height, rotated:false }];
-    if(allowRotation && Math.abs(width - height) > EPS) orientations.push({ w:height, h:width, rotated:true });
-    const options = [];
+  function placementCandidates(state, pw, ph, allowRotation = true){
+    const out = [];
     state.free.forEach((free, freeIndex) => {
-      orientations.forEach(size => {
-        if(size.w <= free.w + EPS && size.h <= free.h + EPS){
-          const shortSide = Math.min(free.w - size.w, free.h - size.h);
-          const longSide = Math.max(free.w - size.w, free.h - size.h);
-          options.push({
-            x:free.x, y:free.y, w:size.w, h:size.h, rotated:size.rotated, freeIndex,
-            fitScore:(free.w * free.h) - (size.w * size.h), shortSide, longSide
-          });
-        }
-      });
+      const orientations = [{ w:pw, h:ph, rotated:false }];
+      if(allowRotation && Math.abs(pw - ph) > EPS) orientations.push({ w:ph, h:pw, rotated:true });
+      for(const orient of orientations){
+        if(orient.w > free.w + EPS || orient.h > free.h + EPS) continue;
+        const leftover = (free.w * free.h) - (orient.w * orient.h);
+        const rightW = free.w - orient.w, bottomH = free.h - orient.h;
+        out.push({
+          freeIndex, x:free.x, y:free.y, w:orient.w, h:orient.h, rotated:orient.rotated,
+          score:leftover, maxSide:Math.max(rightW, bottomH), minSide:Math.min(rightW, bottomH)
+        });
+      }
     });
-    return options.sort((a,b) => a.fitScore - b.fitScore || a.shortSide - b.shortSide || a.longSide - b.longSide || a.y - b.y || a.x - b.x);
+    out.sort((a, b) => a.score - b.score || a.maxSide - b.maxSide || a.minSide - b.minSide || a.y - b.y || a.x - b.x);
+    return out;
   }
 
-  function cloneState(state){
-    return { free:state.free.map(rect => ({...rect})), placements:state.placements.map(rect => ({...rect})) };
-  }
-
-  function applyPlacement(state, choice, meta){
-    const placed = { x:choice.x, y:choice.y, w:choice.w, h:choice.h, rotated:choice.rotated, ...meta };
-    state.free = splitFreeRectangles(state.free, placed);
+  function placePiece(state, candidate, meta, splitMode){
+    const free = state.free[candidate.freeIndex];
+    const split = splitFreeRect(free, candidate.w, candidate.h, splitMode);
+    state.free.splice(candidate.freeIndex, 1, ...split.remainders.map(rect => ({ ...rect })));
+    for(const cut of split.cuts) state.cuts.push({ ...cut, region:{ ...cut.region } });
+    const placed = { x:candidate.x, y:candidate.y, w:candidate.w, h:candidate.h, rotated:candidate.rotated, ...meta };
     state.placements.push(placed);
     return placed;
   }
 
-  function tryBagGroup(state, item, mode, allowRotation){
-    const cut = cutDimensions(item, mode);
-    const firstOptions = placementOptions(state, cut.w, cut.h, allowRotation).slice(0, 10);
-    let best = null;
-    for(const first of firstOptions){
-      const attempt = cloneState(state);
-      applyPlacement(attempt, first, { itemId:item.id, itemLabel:item.label, mode:cut.mode, modeLabel:cut.modeLabel, bagIndex:0, pieceIndex:1 });
-      // في حتة ف حتة يمكن قص كل وجه في فرخ مختلف؛ كل قطعة هنا تساوي نصف شنطة.
-      const bagYield = cut.mode === 'piece' ? 0.5 : 1;
-      const score = first.fitScore + attempt.free.length * 0.0001;
-      if(!best || score < best.score) best = { state:attempt, score, cut, bagYield };
+  // ترتيب القص: القص الأعلى في الشجرة أولًا (المساحة الأكبر)، لأن أي قص فرعي
+  // مساحته أصغر من مساحة القص اللي أنتج القطعة اللي هو جواها.
+  function orderCuts(cuts){
+    return cuts.map((cut, index) => ({ cut, index }))
+      .sort((a, b) => (area(b.cut.region) - area(a.cut.region)) || (a.index - b.index))
+      .map((entry, i) => ({ ...entry.cut, seq:i + 1 }));
+  }
+
+  function freeAfterPlacement(state, cand, splitMode){
+    const free = state.free.slice();
+    const used = free[cand.freeIndex];
+    if(!used) return free;
+    const split = splitFreeRect(used, cand.w, cand.h, splitMode);
+    free.splice(cand.freeIndex, 1, ...split.remainders);
+    return free;
+  }
+
+  // أفضل مساحة قطعة واحدة يمكن وضعها بعد القص ده — نظرة خطوة واحدة للأمام.
+  function bestNextArea(freeRects, items, bags, remainingMap, options){
+    let best = 0;
+    for(const item of items){
+      const remaining = Math.max(0, n(remainingMap?.[item.id], item.qty) - bags[item.id]);
+      if(remaining < 0.5 - EPS) continue;
+      for(const mode of allowedModes(item, options.globalMode)){
+        const cut = cutDimensions(item, mode);
+        const bagYield = cut.mode === 'piece' ? 0.5 : 1;
+        if(remaining + EPS < bagYield) continue;
+        const pieceArea = cut.w * cut.h;
+        if(pieceArea <= best) continue;
+        const rotate = options.allowRotation !== false;
+        for(const free of freeRects){
+          if((cut.w <= free.w + EPS && cut.h <= free.h + EPS) || (rotate && cut.h <= free.w + EPS && cut.w <= free.h + EPS)){ best = pieceArea; break; }
+        }
+      }
     }
     return best;
   }
 
   function chooseAction(actions, strategy, sheetArea){
     if(!actions.length) return null;
-    const sorted = [...actions].sort((a,b) => {
-      if(strategy === 'largest') return b.groupArea - a.groupArea || a.tryResult.score - b.tryResult.score || b.remaining - a.remaining;
-      if(strategy === 'smallest') return a.groupArea - b.groupArea || a.tryResult.score - b.tryResult.score || b.remaining - a.remaining;
-      if(strategy === 'demand') return b.remaining - a.remaining || b.groupArea - a.groupArea || a.tryResult.score - b.tryResult.score;
-      if(strategy === 'single-first') return Number(b.mode === 'single') - Number(a.mode === 'single') || b.groupArea - a.groupArea || a.tryResult.score - b.tryResult.score;
-      if(strategy === 'piece-first') return Number(b.mode === 'piece') - Number(a.mode === 'piece') || b.groupArea - a.groupArea || a.tryResult.score - b.tryResult.score;
-      const fitA = a.tryResult.score / Math.max(sheetArea, 1);
-      const fitB = b.tryResult.score / Math.max(sheetArea, 1);
-      return fitA - fitB || b.groupArea - a.groupArea || b.remaining - a.remaining;
+    const sorted = [...actions].sort((a, b) => {
+      if(strategy === 'lookahead') return (b.total / b.bagYield) - (a.total / a.bagYield) || b.bagArea - a.bagArea || a.cand.score - b.cand.score;
+      if(strategy === 'largest') return b.bagArea - a.bagArea || b.total - a.total || a.cand.score - b.cand.score || b.remaining - a.remaining;
+      if(strategy === 'smallest') return a.bagArea - b.bagArea || a.cand.score - b.cand.score || b.remaining - a.remaining;
+      if(strategy === 'demand') return b.remaining - a.remaining || b.bagArea - a.bagArea || a.cand.score - b.cand.score;
+      if(strategy === 'tallest') return b.cut.h - a.cut.h || b.bagArea - a.bagArea || a.cand.score - b.cand.score;
+      if(strategy === 'widest') return b.cut.w - a.cut.w || b.bagArea - a.bagArea || a.cand.score - b.cand.score;
+      if(strategy === 'single-first') return Number(b.mode === 'single') - Number(a.mode === 'single') || b.bagArea - a.bagArea || a.cand.score - b.cand.score;
+      if(strategy === 'piece-first') return Number(b.mode === 'piece') - Number(a.mode === 'piece') || b.bagArea - a.bagArea || a.cand.score - b.cand.score;
+      if(strategy === 'tight') return (a.cand.score / a.bagYield) - (b.cand.score / b.bagYield) || b.bagArea - a.bagArea || b.remaining - a.remaining;
+      const fitA = (a.cand.score / a.bagYield) / Math.max(sheetArea, 1);
+      const fitB = (b.cand.score / b.bagYield) / Math.max(sheetArea, 1);
+      return fitA - fitB || b.total - a.total || b.bagArea - a.bagArea || b.remaining - a.remaining;
     });
     return sorted[0];
   }
 
-  function buildPatternOnce(sheet, rawItems, remainingMap, options = {}, strategy = 'fit'){
+  function buildPatternOnce(sheet, rawItems, remainingMap, options = {}, strategy = 'fit', splitMode = 'shorterLeftover'){
     const items = normalizeItems(rawItems);
     const sheetW = Math.max(0, n(sheet.width));
     const sheetH = Math.max(0, n(sheet.length));
     if(sheetW <= 0 || sheetH <= 0) return null;
-    let state = { free:[{ x:0, y:0, w:sheetW, h:sheetH }], placements:[] };
+    const state = { free:[{ x:0, y:0, w:sheetW, h:sheetH }], placements:[], cuts:[] };
     const bags = Object.fromEntries(items.map(item => [item.id, 0]));
     const modes = {};
     const sheetArea = sheetW * sheetH;
     let guard = 0;
-    while(guard++ < 10000){
+    while(guard++ < 5000){
       const actions = [];
       for(const item of items){
         const remaining = Math.max(0, n(remainingMap?.[item.id], item.qty) - bags[item.id]);
         if(remaining < 0.5 - EPS) continue;
         for(const mode of allowedModes(item, options.globalMode)){
-          const tried = tryBagGroup(state, item, mode, options.allowRotation !== false);
-          if(!tried) continue;
-          if(remaining + EPS < tried.bagYield) continue;
-          const cut = tried.cut;
-          actions.push({ item, mode, remaining, tryResult:tried, groupArea:cut.w * cut.h });
+          const cut = cutDimensions(item, mode);
+          const bagYield = cut.mode === 'piece' ? 0.5 : 1;
+          if(remaining + EPS < bagYield) continue;
+          const candidates = placementCandidates(state, cut.w, cut.h, options.allowRotation !== false);
+          if(!candidates.length) continue;
+          const limit = Math.max(1, Math.min(3, n(options.candidateLimit, 3)));
+          for(const cand of candidates.slice(0, limit)){
+            const total = options.lookahead === false ? (cut.w * cut.h) : (cut.w * cut.h) + bestNextArea(freeAfterPlacement(state, cand, splitMode), items, bags, remainingMap, options);
+            actions.push({ item, mode, cut, bagYield, remaining, cand, groupArea:cut.w * cut.h, bagArea:(cut.w * cut.h) / bagYield, total });
+          }
         }
       }
       const action = chooseAction(actions, strategy, sheetArea);
       if(!action) break;
       const bagIndex = Math.floor(bags[action.item.id]) + 1;
-      const beforeCount = state.placements.length;
-      state = action.tryResult.state;
-      for(let i = beforeCount; i < state.placements.length; i++) state.placements[i].bagIndex = bagIndex;
-      bags[action.item.id] += action.tryResult.bagYield;
+      const pieceIndex = action.mode === 'piece' && Math.abs(bags[action.item.id] % 1) > 0.25 ? 2 : 1;
+      placePiece(state, action.cand, {
+        itemId:action.item.id, itemLabel:action.item.label, mode:action.mode, modeLabel:action.cut.modeLabel,
+        bagIndex, pieceIndex
+      }, splitMode);
+      bags[action.item.id] += action.bagYield;
       modes[action.item.id] ||= {};
-      modes[action.item.id][action.mode] = n(modes[action.item.id][action.mode]) + action.tryResult.bagYield;
+      modes[action.item.id][action.mode] = n(modes[action.item.id][action.mode]) + action.bagYield;
     }
     const usedArea = state.placements.reduce((sum, rect) => sum + area(rect), 0);
     if(usedArea <= EPS) return null;
     return {
       sheet:{ width:sheetW, length:sheetH },
       bags, modes, placements:state.placements,
+      cuts:orderCuts(state.cuts),
+      free:state.free.map(rect => ({ ...rect })),
+      usedArea:round(usedArea, 6), wasteArea:round(sheetArea - usedArea, 6), utilization:round((usedArea / sheetArea) * 100, 4)
+    };
+  }
+
+  // قص على شكل شرائح: الفرخ يتقسم شرائح بعرض ثابت (قص كامل)، وكل شريحة تتقسم قطع
+  // بقصات كاملة في الاتجاه التاني. ده أقرب شكل لطريقة الشغل على المقص، وبنختار
+  // تسلسل الشرائح اللي بياخد أكبر مساحة من الفرخ (DP على مواضع القص).
+  function buildStripPatternOnce(sheet, rawItems, remainingMap, options = {}, orientation = 'v'){
+    const items = normalizeItems(rawItems).filter(item => n(remainingMap?.[item.id], item.qty) >= 0.5);
+    const sheetW = Math.max(0, n(sheet.width)), sheetH = Math.max(0, n(sheet.length));
+    if(!items.length || sheetW <= 0 || sheetH <= 0) return null;
+    const allowRotate = options.allowRotation !== false;
+    const spanTotal = orientation === 'v' ? sheetW : sheetH;
+    const capacity = orientation === 'v' ? sheetH : sheetW;
+
+    // تعبئة شريحة بعرض tw بقطع فوق بعضها (بدون حد للكمية — الحد بيتطبق عند التنفيذ)
+    function fillStrip(tw){
+      const list = [];
+      let used = 0, guard = 0;
+      while(guard++ < 200){
+        let best = null;
+        for(const item of items){
+          for(const mode of allowedModes(item, options.globalMode)){
+            const cut = cutDimensions(item, mode);
+            const bagYield = cut.mode === 'piece' ? 0.5 : 1;
+            const orients = [{ w:cut.w, h:cut.h, rotated:false }];
+            if(allowRotate && Math.abs(cut.w - cut.h) > EPS) orients.push({ w:cut.h, h:cut.w, rotated:true });
+            for(const o of orients){
+              const along = orientation === 'v' ? o.w : o.h;
+              const across = orientation === 'v' ? o.h : o.w;
+              if(along > tw + EPS) continue;
+              if(across > capacity - used + EPS) continue;
+              const area = o.w * o.h;
+              const score = (area / bagYield) * (along / Math.max(tw, EPS));
+              if(!best || score > best.score + EPS || (Math.abs(score - best.score) < EPS && across > best.across)) best = { item, mode, cut, bagYield, o, along, across, score, area };
+            }
+          }
+        }
+        if(!best) break;
+        list.push(best);
+        used += best.across;
+      }
+      const area = list.reduce((sum, entry) => sum + entry.area, 0);
+      return { tw, list, area, used };
+    }
+
+    const seen = new Set();
+    const anchors = [];
+    for(const item of items){
+      for(const mode of allowedModes(item, options.globalMode)){
+        const cut = cutDimensions(item, mode);
+        const orients = [{ w:cut.w, h:cut.h }, { w:cut.h, h:cut.w }];
+        for(const o of orients){
+          const tw = orientation === 'v' ? o.w : o.h;
+          if(tw > spanTotal + EPS) continue;
+          const key = round(tw, 3);
+          if(seen.has(key)) continue;
+          seen.add(key);
+          const fill = fillStrip(tw);
+          if(fill.list.length) anchors.push(fill);
+        }
+      }
+    }
+    if(!anchors.length) return null;
+    anchors.sort((a, b) => b.area - a.area || b.tw - a.tw);
+    const usableAnchors = anchors.slice(0, 12);
+
+    // DP: أفضل مساحة من الموضع pos لحد آخر الفرخ
+    const memo = new Map();
+    function best(pos){
+      const key = round(pos, 3);
+      if(memo.has(key)) return memo.get(key);
+      const span = spanTotal - pos;
+      let value = 0, choice = null;
+      for(const anchor of usableAnchors){
+        if(anchor.tw > span + EPS) continue;
+        const sub = best(pos + anchor.tw);
+        const candidate = anchor.area + sub.value;
+        if(candidate > value + EPS){ value = candidate; choice = { anchor, sub }; }
+      }
+      const result = { value, choice };
+      memo.set(key, result);
+      return result;
+    }
+    const plan = best(0);
+    if(!plan.value) return null;
+
+    const placements = [], cuts = [];
+    const bags = Object.fromEntries(items.map(item => [item.id, 0]));
+    const modes = {};
+    const remainingOf = item => Math.max(0, n(remainingMap?.[item.id], item.qty) - n(bags[item.id]));
+    let pos = 0, node = plan, guard = 0;
+    while(node.choice && guard++ < 200){
+      const anchor = node.choice.anchor;
+      const span = spanTotal - pos;
+      if(anchor.tw < span - EPS){
+        cuts.push({ o: orientation === 'v' ? 'v' : 'h', pos: pos + anchor.tw, region: orientation === 'v' ? { x:pos, y:0, w:span, h:sheetH } : { x:0, y:pos, w:sheetW, h:span } });
+      }
+      let across = 0;
+      for(const entry of anchor.list){
+        if(remainingOf(entry.item) + EPS < entry.bagYield) continue;
+        const w = entry.o.w, h = entry.o.h;
+        const along = orientation === 'v' ? w : h;
+        const thick = orientation === 'v' ? h : w;
+        const x = orientation === 'v' ? pos : across;
+        const y = orientation === 'v' ? across : pos;
+        placements.push({ x, y, w, h, rotated:entry.o.rotated, itemId:entry.item.id, itemLabel:entry.item.label, mode:entry.mode, modeLabel:entry.cut.modeLabel, bagIndex:Math.floor(n(bags[entry.item.id])) + 1, pieceIndex:1 });
+        // لو القطعة أضيق من الشريحة، نقص الجنب الزايد الأول (قص كامل على الشريحة)
+        if(along < anchor.tw - EPS){
+          cuts.push(orientation === 'v'
+            ? { o:'v', pos:pos + along, region:{ x:pos, y:across, w:anchor.tw, h:capacity - across } }
+            : { o:'h', pos:pos + along, region:{ x:across, y:pos, w:capacity - across, h:anchor.tw } });
+        }
+        // ثم نقص القطعة نفسها من باقي الشريحة
+        if(across + thick < capacity - EPS){
+          cuts.push(orientation === 'v'
+            ? { o:'h', pos:across + thick, region:{ x:pos, y:across, w:along, h:capacity - across } }
+            : { o:'v', pos:across + thick, region:{ x:across, y:pos, w:capacity - across, h:along } });
+        }
+        across += thick;
+        bags[entry.item.id] = n(bags[entry.item.id]) + entry.bagYield;
+        modes[entry.item.id] ||= {};
+        modes[entry.item.id][entry.mode] = n(modes[entry.item.id][entry.mode]) + entry.bagYield;
+      }
+      pos += anchor.tw;
+      node = node.choice.sub;
+    }
+    const usedArea = placements.reduce((sum, rect) => sum + area(rect), 0);
+    if(usedArea <= EPS) return null;
+    const sheetArea = sheetW * sheetH;
+    const leftoverSpan = Math.max(0, spanTotal - pos);
+    const free = leftoverSpan > 0.5
+      ? [orientation === 'v' ? { x:pos, y:0, w:leftoverSpan, h:sheetH } : { x:0, y:pos, w:sheetW, h:leftoverSpan }]
+      : [];
+    return {
+      sheet:{ width:sheetW, length:sheetH },
+      bags, modes, placements,
+      cuts:orderCuts(cuts),
+      free,
       usedArea:round(usedArea, 6), wasteArea:round(sheetArea - usedArea, 6), utilization:round((usedArea / sheetArea) * 100, 4)
     };
   }
 
   function buildBestPattern(sheet, items, remainingMap, options = {}){
-    const strategies = options.strategies || ['fit','largest','demand','single-first','piece-first','smallest'];
-    const patterns = strategies.map(strategy => buildPatternOnce(sheet, items, remainingMap, options, strategy)).filter(Boolean);
-    patterns.sort((a,b) => b.usedArea - a.usedArea || sumValues(b.bags) - sumValues(a.bags) || a.placements.length - b.placements.length);
+    const strategies = options.strategies || ['lookahead','fit','largest','demand','tallest','widest','tight','single-first','piece-first','smallest'];
+    const splitModes = options.splitModes || ['shorterLeftover','longerLeftover'];
+    const patterns = [];
+    for(const splitMode of splitModes){
+      for(const strategy of strategies){
+        const pattern = buildPatternOnce(sheet, items, remainingMap, options, strategy, splitMode);
+        if(pattern) patterns.push(pattern);
+      }
+    }
+    if(options.strips !== false){
+      for(const orientation of ['v','h']){
+        const pattern = buildStripPatternOnce(sheet, items, remainingMap, options, orientation);
+        if(pattern) patterns.push(pattern);
+      }
+    }
+    patterns.sort((a, b) => b.usedArea - a.usedArea || sumValues(b.bags) - sumValues(a.bags) || a.placements.length - b.placements.length);
     return patterns[0] || null;
   }
 
   function sumValues(object){ return Object.values(object || {}).reduce((sum, value) => sum + n(value), 0); }
 
-  function planSheet(rawSheet, rawItems, options = {}){
+  function planSheetOnce(rawSheet, rawItems, options = {}){
     const items = normalizeItems(rawItems);
     const sheet = {
       id:rawSheet?.id ?? null,
@@ -254,6 +466,24 @@
     return result;
   }
 
+  // بنجرب الخطة بطريقتين (شرائح ومع شرائح مقفولة) وناخد الأقل أفرخ.
+  function planSheet(rawSheet, rawItems, options = {}){
+    if(options.variants === false) return planSheetOnce(rawSheet, rawItems, options);
+    const variants = [
+      { ...options, strips:options.strips !== false },
+      { ...options, strips:false }
+    ];
+    let best = null;
+    for(const variant of variants){
+      const plan = planSheetOnce(rawSheet, rawItems, variant);
+      if(!best) { best = plan; continue; }
+      if(plan.complete !== best.complete){ if(plan.complete) best = plan; continue; }
+      if(plan.totalSheets < best.totalSheets - 1e-9) best = plan;
+      else if(Math.abs(plan.totalSheets - best.totalSheets) < 1e-9 && plan.totalCost < best.totalCost) best = plan;
+    }
+    return best;
+  }
+
   function ceilStep(value, step){ return Math.ceil(n(value) / Math.max(n(step, 1), EPS)) * Math.max(n(step, 1), EPS); }
 
   function generateCandidateSheets(rawItems, settings = {}){
@@ -301,35 +531,40 @@
     const items = normalizeItems(rawItems);
     const requestedTotal = items.reduce((sum, item) => sum + item.qty, 0);
     const candidates = generateCandidateSheets(items, settings);
+    const fast = { ...settings, strategies:['fit','largest','demand'], splitModes:['shorterLeftover'] };
     const pre = candidates.map(sheet => {
-      const pattern = buildBestPattern(sheet, items, Object.fromEntries(items.map(item => [item.id, item.qty])), settings);
+      const pattern = buildBestPattern(sheet, items, Object.fromEntries(items.map(item => [item.id, item.qty])), fast);
       return { sheet, utilization:n(pattern?.utilization), bags:sumValues(pattern?.bags) };
     }).filter(row => row.bags > 0).sort((a,b) => b.utilization - a.utilization || b.bags - a.bags).slice(0, Math.max(8, n(settings.fullPlanCandidates, 28)));
     const plans = pre.map(row => planSheet({
       ...row.sheet,
       grammage:n(settings.grammage), priceKg:n(settings.priceKg),
       availableSheets:Number.MAX_SAFE_INTEGER, source:'smart'
-    }, items, settings));
+    }, items, { ...settings, variants:false, strategies:['lookahead','fit','largest','demand'], splitModes:['shorterLeftover'] }));
     plans.sort((a,b) => planScore(b, requestedTotal) - planScore(a, requestedTotal));
     return plans.slice(0, Math.max(1, n(settings.limit, 3)));
   }
 
   function stateFromPattern(pattern){
-    const state = {
-      free:[{ x:0, y:0, w:n(pattern?.sheet?.width), h:n(pattern?.sheet?.length) }],
-      placements:[]
-    };
+    const sheetW = n(pattern?.sheet?.width), sheetH = n(pattern?.sheet?.length);
+    if(Array.isArray(pattern?.free)) return { free:pattern.free.map(rect => ({ ...rect })), placements:[], cuts:[] };
+    // إعادة بناء الفراغات من القطع المرتبة: كل قطعة تُحسب بقص كامل على الفراغ اللي فيه.
+    const state = { free:[{ x:0, y:0, w:sheetW, h:sheetH }], placements:[], cuts:[] };
     for(const raw of (pattern?.placements || [])){
       const placed = { ...raw, x:n(raw.x), y:n(raw.y), w:n(raw.w), h:n(raw.h) };
-      state.free = splitFreeRectangles(state.free, placed);
+      const index = state.free.findIndex(free => Math.abs(free.x - placed.x) < 1e-4 && Math.abs(free.y - placed.y) < 1e-4 && placed.w <= free.w + EPS && placed.h <= free.h + EPS);
+      if(index >= 0){
+        const split = splitFreeRect(state.free[index], placed.w, placed.h, 'shorterLeftover');
+        state.free.splice(index, 1, ...split.remainders);
+      }
       state.placements.push(placed);
     }
     return state;
   }
 
-  function fillPatternOnce(pattern, rawFillers, options = {}, strategy = 'fit'){
+  function fillPatternOnce(pattern, rawFillers, options = {}, strategy = 'fit', splitMode = 'shorterLeftover'){
     const fillers = normalizeItems((rawFillers || []).map(item => ({ ...item, qty:Math.max(1, n(item.qty, Number.MAX_SAFE_INTEGER)) })));
-    let state = stateFromPattern(pattern);
+    const state = stateFromPattern(pattern);
     const fillerBags = Object.fromEntries(fillers.map(item => [item.id, 0]));
     const fillerModes = Object.fromEntries(fillers.map(item => [item.id, { single:0, piece:0 }]));
     const sheetArea = n(pattern?.sheet?.width) * n(pattern?.sheet?.length);
@@ -340,23 +575,24 @@
         const maximum = Math.max(1, n(item.qty, Number.MAX_SAFE_INTEGER));
         if(fillerBags[item.id] >= maximum) continue;
         for(const mode of allowedModes(item, options.globalMode)){
-          const tried = tryBagGroup(state, item, mode, options.allowRotation !== false);
-          if(!tried) continue;
-          const cut = tried.cut;
-          actions.push({ item, mode, remaining:maximum - fillerBags[item.id], tryResult:tried, groupArea:cut.w * cut.h });
+          const cut = cutDimensions(item, mode);
+          const bagYield = cut.mode === 'piece' ? 0.5 : 1;
+          const candidates = placementCandidates(state, cut.w, cut.h, options.allowRotation !== false);
+          if(!candidates.length) continue;
+          const cand = candidates[0];
+          const total = options.lookahead === false ? (cut.w * cut.h) : (cut.w * cut.h) + bestNextArea(freeAfterPlacement(state, cand, splitMode), fillers, fillerBags, null, options);
+          actions.push({ item, mode, cut, bagYield, remaining:maximum - fillerBags[item.id], cand, groupArea:cut.w * cut.h, bagArea:(cut.w * cut.h) / bagYield, total });
         }
       }
       const action = chooseAction(actions, strategy, sheetArea);
       if(!action) break;
-      const beforeCount = state.placements.length;
       const bagIndex = Math.floor(fillerBags[action.item.id]) + 1;
-      state = action.tryResult.state;
-      for(let i = beforeCount; i < state.placements.length; i++){
-        state.placements[i].bagIndex = bagIndex;
-        state.placements[i].filler = true;
-      }
-      fillerBags[action.item.id] += action.tryResult.bagYield;
-      fillerModes[action.item.id][action.mode] += action.tryResult.bagYield;
+      placePiece(state, action.cand, {
+        itemId:action.item.id, itemLabel:action.item.label, mode:action.mode, modeLabel:action.cut.modeLabel,
+        bagIndex, pieceIndex:1, filler:true
+      }, splitMode);
+      fillerBags[action.item.id] += action.bagYield;
+      fillerModes[action.item.id][action.mode] += action.bagYield;
     }
     const addedArea = state.placements.filter(rect => rect.filler).reduce((sum, rect) => sum + area(rect), 0);
     const usedArea = n(pattern?.usedArea) + addedArea;
@@ -371,6 +607,8 @@
     return {
       ...pattern,
       placements:state.placements,
+      cuts:orderCuts(state.cuts || []),
+      free:state.free.map(rect => ({ ...rect })),
       bags, modes, fillerBags, fillerModes,
       addedArea:round(addedArea, 6), usedArea:round(usedArea, 6),
       wasteArea:round(Math.max(0, sheetArea - usedArea), 6),
@@ -379,8 +617,12 @@
   }
 
   function fillPatternGaps(pattern, rawFillers, options = {}){
-    const strategies = options.strategies || ['fit','largest','demand','single-first','piece-first','smallest'];
-    const choices = strategies.map(strategy => fillPatternOnce(pattern, rawFillers, options, strategy));
+    const strategies = options.strategies || ['lookahead','fit','largest','demand','tallest','single-first','piece-first','smallest'];
+    const splitModes = options.splitModes || ['shorterLeftover','longerLeftover'];
+    const choices = [];
+    for(const splitMode of splitModes){
+      for(const strategy of strategies) choices.push(fillPatternOnce(pattern, rawFillers, options, strategy, splitMode));
+    }
     choices.sort((a,b) => b.addedArea - a.addedArea || sumValues(b.fillerBags) - sumValues(a.fillerBags));
     const best = choices[0] || { ...pattern, fillerBags:{}, fillerModes:{}, addedArea:0 };
     const repetitions = Math.max(1, n(pattern?.repetitions, 1));
@@ -483,10 +725,52 @@
     return result;
   }
 
+  // فحص مستقل: هل التوزيع ده قابل للقص بالمقص؟ (قص واحد في كل خطوة، من حرف القطعة لحرفها)
+  function isGuillotineLayout(sheet, placements){
+    const sw = n(sheet?.width), sh = n(sheet?.length);
+    const rects = (placements || []).map(rect => ({ x:n(rect.x), y:n(rect.y), w:n(rect.w), h:n(rect.h) }));
+    const xs = uniqueSorted([0, sw, ...rects.flatMap(r => [r.x, r.x + r.w])]).filter(v => v >= -1e-6 && v <= sw + 1e-6);
+    const ys = uniqueSorted([0, sh, ...rects.flatMap(r => [r.y, r.y + r.h])]).filter(v => v >= -1e-6 && v <= sh + 1e-6);
+    function check(x0, y0, x1, y1, subset){
+      if(subset.length <= 1) return true;
+      // قص رأسي على طول المنطقة كلها
+      for(const x of xs){
+        if(x <= x0 + 1e-6 || x >= x1 - 1e-6) continue;
+        const left = [], right = [];
+        let straddles = false;
+        for(const r of subset){
+          if(r.x < x - 1e-6 && r.x + r.w > x + 1e-6){ straddles = true; break; }
+          if(r.x + r.w <= x + 1e-6) left.push(r); else right.push(r);
+        }
+        if(straddles || !left.length || !right.length) continue;
+        return check(x0, y0, x, y1, left) && check(x, y0, x1, y1, right);
+      }
+      // قص أفقي على ارتفاع المنطقة كلها
+      for(const y of ys){
+        if(y <= y0 + 1e-6 || y >= y1 - 1e-6) continue;
+        const top = [], bottom = [];
+        let straddles = false;
+        for(const r of subset){
+          if(r.y < y - 1e-6 && r.y + r.h > y + 1e-6){ straddles = true; break; }
+          if(r.y + r.h <= y + 1e-6) top.push(r); else bottom.push(r);
+        }
+        if(straddles || !top.length || !bottom.length) continue;
+        return check(x0, y0, x1, y, top) && check(x0, y, x1, y1, bottom);
+      }
+      return false;
+    }
+    return check(0, 0, sw, sh, rects);
+  }
+
+  function uniqueSorted(values){
+    return [...values].sort((a,b) => a - b).filter((value, index, array) => index === 0 || Math.abs(value - array[index - 1]) > 1e-6);
+  }
+
   return {
     normalizeMode, normalizeItems, cutDimensions, allowedModes,
-    buildPatternOnce, buildBestPattern, planSheet,
+    buildPatternOnce, buildBestPattern, buildStripPatternOnce, planSheet,
     generateCandidateSheets, suggestSheets, analyzeFillers, fillPatternGaps, applyFillers,
+    isGuillotineLayout, splitFreeRect, stateFromPattern, orderCuts,
     sheetWeightKg:(length, width, grammage) => n(length) * n(width) * n(grammage) / 10000000
   };
 });

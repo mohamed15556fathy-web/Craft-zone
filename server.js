@@ -15506,7 +15506,16 @@ function normalizeCuttingBatchPlan(rawPlan={}, { paper={}, items=[], requestedSh
       waste_area: Math.max(0, num(pattern?.waste_area ?? pattern?.wasteArea)),
       bags: cleanDictionary(pattern?.bags, value => Math.max(0, num(value))),
       modes: cleanDictionary(pattern?.modes, value => ({ single:Math.max(0, num(value?.single)), piece:Math.max(0, num(value?.piece)) })),
-      placements
+      placements,
+      cuts: (Array.isArray(pattern?.cuts) ? pattern.cuts : []).slice(0, 400).map((cut, cutIndex) => ({
+        seq: Math.max(1, Math.round(num(cut?.seq ?? cutIndex + 1))),
+        o: String(cut?.o || '').trim() === 'h' ? 'h' : 'v',
+        pos: Math.max(0, num(cut?.pos)),
+        region: {
+          x: Math.max(0, num(cut?.region?.x)), y: Math.max(0, num(cut?.region?.y)),
+          w: Math.max(0, num(cut?.region?.w)), h: Math.max(0, num(cut?.region?.h))
+        }
+      })).filter(cut => cut.region.w > 0 && cut.region.h > 0)
     };
   }).filter(pattern => pattern.sheet.width > 0 && pattern.sheet.length > 0 && pattern.placements.length > 0);
   return {
