@@ -127,7 +127,7 @@
   // مساحته أصغر من مساحة القص اللي أنتج القطعة اللي هو جواها.
   function orderCuts(cuts){
     return cuts.map((cut, index) => ({ cut, index }))
-      .sort((a, b) => (area(b.cut.region) - area(a.cut.region)) || (a.index - b.index))
+      .sort((a, b) => (Number(!!a.cut.filler) - Number(!!b.cut.filler)) || (area(b.cut.region) - area(a.cut.region)) || (a.index - b.index))
       .map((entry, i) => ({ ...entry.cut, seq:i + 1 }));
   }
 
@@ -547,7 +547,11 @@
 
   function stateFromPattern(pattern){
     const sheetW = n(pattern?.sheet?.width), sheetH = n(pattern?.sheet?.length);
-    if(Array.isArray(pattern?.free)) return { free:pattern.free.map(rect => ({ ...rect })), placements:[], cuts:[] };
+    if(Array.isArray(pattern?.free)) return {
+      free:pattern.free.map(rect => ({ ...rect })),
+      placements:(pattern.placements || []).map(rect => ({ ...rect })),
+      cuts:(pattern.cuts || []).map(cut => ({ ...cut }))
+    };
     // إعادة بناء الفراغات من القطع المرتبة: كل قطعة تُحسب بقص كامل على الفراغ اللي فيه.
     const state = { free:[{ x:0, y:0, w:sheetW, h:sheetH }], placements:[], cuts:[] };
     for(const raw of (pattern?.placements || [])){
@@ -565,6 +569,7 @@
   function fillPatternOnce(pattern, rawFillers, options = {}, strategy = 'fit', splitMode = 'shorterLeftover'){
     const fillers = normalizeItems((rawFillers || []).map(item => ({ ...item, qty:Math.max(1, n(item.qty, Number.MAX_SAFE_INTEGER)) })));
     const state = stateFromPattern(pattern);
+    const baseCutCount = state.cuts.length;
     const fillerBags = Object.fromEntries(fillers.map(item => [item.id, 0]));
     const fillerModes = Object.fromEntries(fillers.map(item => [item.id, { single:0, piece:0 }]));
     const sheetArea = n(pattern?.sheet?.width) * n(pattern?.sheet?.length);
@@ -595,6 +600,7 @@
       fillerModes[action.item.id][action.mode] += action.bagYield;
     }
     const addedArea = state.placements.filter(rect => rect.filler).reduce((sum, rect) => sum + area(rect), 0);
+    for(let cutIndex = baseCutCount; cutIndex < state.cuts.length; cutIndex++) state.cuts[cutIndex].filler = true;
     const usedArea = n(pattern?.usedArea) + addedArea;
     const bags = { ...(pattern?.bags || {}) };
     const modes = JSON.parse(JSON.stringify(pattern?.modes || {}));
@@ -670,8 +676,20 @@
     }).filter(row => row.totalBags > 0).sort((a,b) => b.addedArea - a.addedArea || b.totalBags - a.totalBags);
   }
 
+  // مقاسات الطلبية نفسها كمرشحين لحشو الفراغات: نفس المقاس، بكمية مفتوحة، ومعلَّم إنه زيادة عن المطلوب.
+  function extrasFromItems(rawItems){
+    return normalizeItems(rawItems).map(item => ({
+      id:`extra-${item.id}`, label:item.label,
+      length:item.length, width:item.width, gusset:item.gusset,
+      qty:Number.MAX_SAFE_INTEGER, mode:'auto',
+      extraOf:item.id, isExtra:true
+    }));
+  }
+
   function applyFillers(plan, rawFillers, options = {}){
-    const fillers = normalizeItems((rawFillers || []).map(item => ({ ...item, qty:Number.MAX_SAFE_INTEGER })));
+    const rawById = new Map((rawFillers || []).map(item => [String(item?.id ?? ''), item]));
+    const fillers = normalizeItems((rawFillers || []).map(item => ({ ...item, qty:Number.MAX_SAFE_INTEGER })))
+      .map(item => ({ ...(rawById.get(String(item.id)) || {}), ...item }));
     if(!fillers.length) return plan;
     const patterns = (plan?.patterns || []).map(pattern => fillPatternGaps(pattern, fillers, options));
     const result = {
@@ -680,13 +698,15 @@
       patterns,
       items:[...(plan?.items || []).map(item => ({...item}))],
       completed:{ ...(plan?.completed || {}) }, remaining:{ ...(plan?.remaining || {}) }, perItem:{},
-      fillerIds:fillers.map(item => item.id), fillTotals:{}
+      fillerIds:fillers.map(item => item.id), fillTotals:{}, extras:{}
     };
     for(const filler of fillers){
       const produced = patterns.reduce((sum, pattern) => sum + n(pattern.fillerBags?.[filler.id]) * Math.max(1, n(pattern.repetitions, 1)), 0);
       if(produced <= 0) continue;
       result.fillTotals[filler.id] = produced;
-      result.items.push({ ...filler, qty:produced, isFiller:true });
+      const extraOf = filler.extraOf ? String(filler.extraOf) : null;
+      if(extraOf) result.extras[extraOf] = n(result.extras[extraOf]) + produced;
+      result.items.push({ ...filler, qty:produced, isFiller:true, isExtra:!!extraOf, extraOf });
       result.completed[filler.id] = produced;
       result.remaining[filler.id] = 0;
     }
@@ -769,7 +789,7 @@
   return {
     normalizeMode, normalizeItems, cutDimensions, allowedModes,
     buildPatternOnce, buildBestPattern, buildStripPatternOnce, planSheet,
-    generateCandidateSheets, suggestSheets, analyzeFillers, fillPatternGaps, applyFillers,
+    generateCandidateSheets, suggestSheets, analyzeFillers, fillPatternGaps, applyFillers, extrasFromItems,
     isGuillotineLayout, splitFreeRect, stateFromPattern, orderCuts,
     sheetWeightKg:(length, width, grammage) => n(length) * n(width) * n(grammage) / 10000000
   };
