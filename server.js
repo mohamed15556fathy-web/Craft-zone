@@ -10917,7 +10917,7 @@ async function findReadyBagMatch({ l=0, w=0, g=null, color='', handle='', origin
   if (g !== null && g !== undefined && String(g).trim() !== '') {
     return await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? AND ${BAG_ORIGIN_KEY_SQL}=? ORDER BY id DESC LIMIT 1`, [num(l), num(w), num(g), ...params.slice(2)]);
   }
-  const exact = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND color=? AND handle=? ORDER BY total_qty DESC, id DESC LIMIT 1`, params);
+  const exact = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND color=? AND handle=? AND ${BAG_ORIGIN_KEY_SQL}=? ORDER BY total_qty DESC, id DESC LIMIT 1`, params);
   if (exact) return exact;
   // المنفاخ خاص بالمقاس المسجل في مخزن الشنط. لو اللون/اليد المطلوبان غير موجودين
   // نأخذ منفاخ نفس الطول والعرض من كتالوج المخزن، ثم يظل فحص الكمية مسؤولاً
