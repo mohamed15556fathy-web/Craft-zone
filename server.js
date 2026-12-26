@@ -13685,7 +13685,15 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
     if (nextUseReadyStock === 1) {
       const readyBag = await findReadyBagMatch({ l:b.l || before.l, w:b.w || before.w, color:orderColor, handle:b.handle || before.handle });
       if (readyBag) b.g = readyBag.gusset;
-      else if (!String(b.g || '').trim() || num(b.g) <= 0) return res.status(400).json({ error: 'لا يوجد مقاس مطابق في مخزن الشنط الجاهزة لتحديد المنفاخ' });
+      else {
+        // مطابقة شنطة المخزن مطلوبة بس لما الأوردر بيتحوّل للمخزون أو مقاسه بيتغير فعليًا.
+        // تعديل حالة (أو أي تعديل تاني) لأوردر شغّال على المخزن أصلًا مش لازم يقف
+        // على مطابقة مش موجودة، وإلا الأوردر يبقى مش قابل للتعديل خالص.
+        const turningReadyOn = num(before.useReadyStock) !== 1;
+        const sizeChanged = num(b.l || before.l) !== num(before.l) || num(b.w || before.w) !== num(before.w);
+        const gussetGiven = String(b.g || '').trim() !== '' && num(b.g) > 0;
+        if (!gussetGiven && (turningReadyOn || sizeChanged)) return res.status(400).json({ error: 'لا يوجد مقاس مطابق في مخزن الشنط الجاهزة لتحديد المنفاخ' });
+      }
     }
     const priority = normalizePriority(b.priority || before.priority || 'عادي');
     const dueDate = String(b.due_date || before.due_date || '').trim();
