@@ -407,7 +407,7 @@ function itemCardHtml(index) {
         <div id="${itemId(index, 'handleWrap')}"><label>نوع اليد</label><select id="${itemId(index, 'handle')}" onchange="syncHandleColorUI(${index}); suggestReadyStockGusset(${index}); checkStock(${index}); suggestReadyStockSaleTotal(${index})" data-cz-list="handle_attachment_types"></select></div>
         <div id="${itemId(index, 'handleTypeWrap')}"><label>خامة اليد</label><select id="${itemId(index, 'handle_type')}" onchange="syncHandleTypeOptions(${index}); checkStock(${index}); suggestReadyStockSaleTotal(${index})" data-cz-list="handle_types"></select></div>
         <div id="${itemId(index, 'handleColorWrap')}"><label>لون اليد</label><select id="${itemId(index, 'handle_color')}" data-cz-list="handle_colors" data-cz-placeholder="تلقائي: نفس لون الشنطة" data-cz-placeholder-value="auto"></select></div>
-        <div class="full stage-toggle-card stretch" id="${itemId(index, 'stretchWrap')}"><div class="stage-toggle-icon">📐</div><div class="stage-toggle-copy"><span class="stage-toggle-title">استريشة أرضية الشنطة</span><small id="${itemId(index, 'stretchPreview')}" class="stage-toggle-preview" data-empty="تتحسب تلقائيًا من العرض والجنب والكمية"></small></div><label class="stage-toggle-switch" aria-label="إضافة الاستريشة"><input id="${itemId(index, 'has_stretch')}" type="checkbox" checked onchange="updateStagePreview(${index})"><span class="stage-toggle-slider"></span></label></div>
+        <div class="full stage-toggle-card stretch" id="${itemId(index, 'stretchWrap')}"><div class="stage-toggle-icon">📐</div><div class="stage-toggle-copy"><span class="stage-toggle-title">استريشة أرضية الشنطة</span><small id="${itemId(index, 'stretchPreview')}" class="stage-toggle-preview" data-empty="تتحسب تلقائيًا من العرض والجنب والكمية"></small></div><label class="stage-toggle-switch" aria-label="إضافة الاستريشة"><input id="${itemId(index, 'has_stretch')}" type="checkbox" onchange="updateStagePreview(${index})"><span class="stage-toggle-slider"></span></label></div>
         <div class="full stage-toggle-card breaking"><div class="stage-toggle-icon">🧱</div><div class="stage-toggle-copy"><span class="stage-toggle-title">مرحلة التكسير</span><small id="${itemId(index, 'breakingPreview')}" class="stage-toggle-preview" data-empty="حدد الفورمة ومقاس التشغيل وعدد الضربات"></small></div><label class="stage-toggle-switch" aria-label="إضافة التكسير"><input id="${itemId(index, 'has_breaking')}" type="checkbox" onchange="updateStageDetails(${index})"><span class="stage-toggle-slider"></span></label></div>
         <div class="full" id="${itemId(index, 'breakingDetails')}" style="display:none;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px"><div><label>مقاس التكسير</label><select id="${itemId(index, 'breaking_sheet_class')}" onchange="updateStagePreview(${index})"><option value="auto">تلقائي حسب المقاس</option><option value="quarter">ربع فرخ</option><option value="half">نصف فرخ</option><option value="full">فرخ كامل</option></select></div><div><label>مقاس القص الفعلي</label><input id="${itemId(index, 'cutSizePreview')}" readonly value="-"></div></div>
         <div class="full stage-toggle-card lamination" id="${itemId(index, 'laminationWrap')}"><div class="stage-toggle-icon">✨</div><div class="stage-toggle-copy"><span class="stage-toggle-title">مرحلة السلوفان</span><small id="${itemId(index, 'laminationPreview')}" class="stage-toggle-preview" data-empty="حدد النوع ومقاس التشغيل لتظهر التكلفة"></small></div><label class="stage-toggle-switch" aria-label="إضافة السلوفان"><input id="${itemId(index, 'has_lamination')}" type="checkbox" onchange="updateLaminationUI(${index})"><span class="stage-toggle-slider"></span></label></div>
@@ -894,7 +894,8 @@ async function saveOrder() {
   formData.append('items_json', JSON.stringify(items));
   formData.append('payment_actor_username', String(dom.paymentActorUsername?.value || '__cashbox__'));
   if (isSharedFinanceMode()) {
-    formData.append('group_total_price', String(dom.groupTotal.value || 0));
+    // الخانة الفاضية تتبعت فاضية مش «0»، وإلا السيرفر يفتكرها إجمالي صريح بصفر.
+    formData.append('group_total_price', String(dom.groupTotal.value ?? '').trim());
     formData.append('group_paymentType', String(dom.groupPaymentType.value || 'آجل'));
     formData.append('group_paid_amount', String(dom.groupPaid.value || 0));
   }
@@ -1094,10 +1095,11 @@ function applyItemProductTypeUI(index){
     if(p.mode==='variant'&&!form){['l','w'].forEach(k=>{if(el(index,k))el(index,k).value=''});if(el(index,'g'))el(index,'g').value='0'}
     if(el(index,'has_breaking')&&form&&!el(index,'has_breaking').checked){el(index,'has_breaking').checked=true;updateStageDetails(index)}
   }else if(card&&card.dataset.clearedBagFields==='1'){
-    // الرجوع للشنط بيرجّع اليد والاستريشة زي ما كانوا قبل تغيير النوع.
+    // الرجوع للشنط بيرجّع اليد زي ما كانت، والاستريشة بتفضل مقفولة افتراضيًا
+    // زي التكسير والسلوفان لحد ما المستخدم يفتحها بنفسه.
     delete card.dataset.clearedBagFields;
     if(el(index,'handle'))el(index,'handle').value='بيد';
-    if(el(index,'has_stretch'))el(index,'has_stretch').checked=true;
+    if(el(index,'has_stretch'))el(index,'has_stretch').checked=false;
   }
   rebuildPrintTypeOptions(index);
   syncHandleColorUI(index);

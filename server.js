@@ -13109,8 +13109,11 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
     const selectedCustomerZone = String(b.customer_zone || '').trim();
     const selectedCustomerEmail = String(b.customer_email || '').trim();
     if (items.length > 1) {
-      const hasExplicitGroupTotal = String(b.group_total_price || '').trim() !== '';
-      const hasExplicitGroupPaid = String(b.group_paid_amount || '').trim() !== '';
+      // خانة إجمالي المجموعة لو فاضية — أو جاية «0» من فورم الخانة فيه فاضية — مش معناها إن
+      // الإجمالي صفر: بنرجع لمجموع أسعار الأصناف بدل ما نرمي السعر اللي اتكتب في كل صنف.
+      const groupTotalRaw = String(b.group_total_price ?? '').trim();
+      const hasExplicitGroupTotal = groupTotalRaw !== '' && num(groupTotalRaw, 0) > 0;
+      const hasExplicitGroupPaid = String(b.group_paid_amount ?? '').trim() !== '';
       const groupTotal = hasExplicitGroupTotal ? num(b.group_total_price, 0) : items.reduce((sum, item) => sum + Math.max(0, num(item.total_price)), 0);
       const groupPaid = hasExplicitGroupPaid ? num(b.group_paid_amount, 0) : items.reduce((sum, item) => sum + Math.max(0, num(item.paid_amount)), 0);
       const groupPaymentType = String(b.group_paymentType || '').trim() || String(items[0]?.paymentType || '').trim() || 'لم يتم الدفع';
@@ -13636,9 +13639,15 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
     if (normalizeOrderStatus(before.status) === 'مرتجع' && ['جاهز للشحن','تم الشحن','تم التسليم'].includes(nextStatus)) {
       return res.status(400).json({ error: 'استخدم زر إعادة الشحن من قائمة الأوردر علشان تكلفة الشحنة القديمة والجديدة يتحسبوا صح' });
     }
-    const total = roundMoney(Math.max(0, preserveGroupFinancials ? num(storedGroupFinance?.total) : num(b.total_price)));
-    let paid = roundMoney(Math.max(0, preserveGroupFinancials ? num(storedGroupFinance?.paid) : num(b.paid_amount)));
-    const requestedPaymentType = preserveGroupFinancials ? String(storedGroupFinance?.paymentType || '') : String(b.paymentType || '');
+    // لو إجمالي المجموعة المخزّن صفر والطلب جاي بسعر حقيقي، منمسكش الصفر: ده كان بيضيّع
+    // سعر الأوردر لما حد يعدّل صنف في مجموعة لسه من غير سعر مسجّل.
+    const requestedTotal = roundMoney(Math.max(0, num(b.total_price)));
+    const requestedPaid = roundMoney(Math.max(0, num(b.paid_amount)));
+    const storedGroupTotal = roundMoney(Math.max(0, num(storedGroupFinance?.total)));
+    const keepStoredGroupFinancials = preserveGroupFinancials && !(storedGroupTotal <= 0 && requestedTotal > 0);
+    const total = roundMoney(Math.max(0, keepStoredGroupFinancials ? storedGroupTotal : requestedTotal));
+    let paid = roundMoney(Math.max(0, keepStoredGroupFinancials ? num(storedGroupFinance?.paid) : requestedPaid));
+    const requestedPaymentType = keepStoredGroupFinancials ? String(storedGroupFinance?.paymentType || '') : String(b.paymentType || '');
     if (requestedPaymentType === 'لم يتم الدفع') paid = 0;
     if (requestedPaymentType === 'مدفوع كامل') paid = total;
     const financeState = ACCOUNTING_RULES.paymentSummary(total, paid, nextStatus);
@@ -21048,6 +21057,24 @@ function statusRank(status = '') {
 }
 
 // ---------------------- إرسال أوردر واتساب للموقع علشان العميل يدفع ----------------------
+// وقت الإنشاء اللي بيتبعت للموقع: created_at الحقيقي بتاع الأوردر (UTC)، ولو مش موجود
+// نرجع لتاريخ الأوردر، وآخر حل الوقت الحالي. منستخدمش وقت مصنّع زي 09:00.
+function storePushCreatedAt(order = {}) {
+  const raw = String(order.created_at || '').trim();
+  if (raw) {
+    const base = raw.includes('T') ? raw : raw.replace(' ', 'T');
+    const iso = /(Z|[+-]\d\d:?\d\d)$/.test(base) ? base : `${base}Z`;
+    const d = new Date(iso);
+    if (!Number.isNaN(d.getTime())) return d.toISOString();
+  }
+  const day = String(order.orderDate || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    const d = new Date(`${day}T00:00:00Z`);
+    if (!Number.isNaN(d.getTime())) return d.toISOString();
+  }
+  return new Date().toISOString();
+}
+
 async function pushOrderToStoreUnlocked(orderId, { requestOnlinePayment = true, actor = 'system', forceUpsert = false } = {}) {
   const cfg = storeConfig();
   const order = await getAsync(`SELECT * FROM orders WHERE id=?`, [num(orderId)]);
@@ -21100,7 +21127,9 @@ async function pushOrderToStoreUnlocked(orderId, { requestOnlinePayment = true, 
         systemOrderCode: ref,
         systemOrderId: num(order.id),
         systemOrderDisplayNo,
-        createdAt: order.orderDate ? new Date(`${order.orderDate}T09:00:00`).toISOString() : new Date().toISOString(),
+        // وقت إنشاء الأوردر الحقيقي من قاعدة البيانات. قبل كده كنا بنصنّع وقت 09:00 على
+        // تاريخ الأوردر، فصفحة تتبع العميل كانت بتعرض وقت في المستقبل (11:00 بتوقيت القاهرة).
+        createdAt: storePushCreatedAt(order),
         customer: {
           name: String(order.custName || '').trim(),
           phone: String(order.custPhone || '').trim(),

@@ -165,7 +165,7 @@ textarea{resize:vertical;min-height:82px}
     </div>
     <div class="stage-toggle-grid">
       <div class="stage-toggle-card stretch" id="stretchStageCard">
-        <div class="stage-toggle-head"><div class="stage-toggle-icon">📐</div><div class="stage-toggle-copy"><span class="stage-toggle-title">استريشة أرضية الشنطة</span><small class="stage-toggle-preview" id="stretchHint" data-empty="المقاس والوزن والتكلفة يظهروا تلقائيًا"></small></div><label class="stage-toggle-switch" aria-label="إضافة الاستريشة"><input id="has_stretch" type="checkbox" checked><span class="stage-toggle-slider"></span></label></div>
+        <div class="stage-toggle-head"><div class="stage-toggle-icon">📐</div><div class="stage-toggle-copy"><span class="stage-toggle-title">استريشة أرضية الشنطة</span><small class="stage-toggle-preview" id="stretchHint" data-empty="المقاس والوزن والتكلفة يظهروا تلقائيًا"></small></div><label class="stage-toggle-switch" aria-label="إضافة الاستريشة"><input id="has_stretch" type="checkbox"><span class="stage-toggle-slider"></span></label></div>
         <div class="stage-toggle-details"><div class="field"><label>التكلفة المحسوبة</label><input class="stage-cost-input" id="cost_stretch" type="number" value="0" readonly></div></div>
       </div>
       <div class="stage-toggle-card breaking">
@@ -506,7 +506,7 @@ function applyProductTypeUI(){
       calcClearedBagFields = false;
       const handleEl = document.getElementById('handle');
       if(handleEl) handleEl.value = 'بيد';
-      if(window.has_stretch) has_stretch.checked = true;
+      if(window.has_stretch) has_stretch.checked = false;
     }
   }else{
     // بنعلّم إننا احنا اللي ألغينا حقول الشنط عشان نرجّعها بس لو رجعنا لنوع «شنط».
