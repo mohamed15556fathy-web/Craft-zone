@@ -3353,8 +3353,11 @@ function buildBostaPayload(order, extra={}, req=null) {
   const districtId = String(extra.district_id || extra.districtId || zone || '').trim();
   const cityCode = String(extra.city_code || order?.bosta_city_code || '').trim();
   const cityLabel = String(extra.city_label || extra.cityLabel || order?.bosta_city_label || '').trim();
-  const codValue = bostaAmount(extra.cod, order?.bosta_cod || order?.remaining_amount || 0);
-  const productValue = bostaAmount(extra.product_value, order?.bosta_product_value || order?.total_price || codValue || order?.remaining_amount || 0);
+  // لو مفيش قيمة متحصلات صريحة: التحصيل = الإجمالي ناقص المدفوع.
+  const liveCodFallback = Math.max(0, roundMoney(num(order?.total_price) - num(order?.paid_amount))) || Math.max(0, num(order?.remaining_amount));
+  const codValue = bostaAmount(extra.cod, liveCodFallback);
+  // قيمة المنتج = إجمالي الأوردر، ومش بتتأثر بمبلغ التحصيل أبدًا.
+  const productValue = bostaAmount(extra.product_value, num(order?.total_price) || num(order?.bosta_product_value) || 0);
   const allowOpen = !!num(extra.allow_open, order?.bosta_allow_open || 0);
   const firstLine = [buildingNumber, district || zone, addressFull].filter(Boolean).join(' - ') || addressFull || district || zone || `ORDER-${orderId}`;
   const payload = compactObject({
@@ -14244,8 +14247,11 @@ app.post('/send-to-bosta/:id', authRequired, requirePerm('perm_order_shipping'),
     const secondLine = String(body.second_line || order.bosta_second_line || order.custAddress || '').trim();
     const receiverPhone = normalizePhone(body.receiver_phone || order.bosta_receiver_phone || order.custPhone || '');
     const receiverName = String(body.receiver_name || order.bosta_receiver_name || order.custName || '').trim();
-    const codAmountInput = Math.max(0, num(body.cod, order.bosta_cod || order.remaining_amount || 0));
-    const productValue = Math.max(0, num(body.product_value, order.bosta_product_value || orderSaleValue || order.total_price || codAmountInput || 0));
+    // مبلغ التحصيل = الإجمالي ناقص المدفوع (مش الإجمالي)، وقيمة المنتج مستقلة تمامًا عنه.
+    const orderSaleForCod = Math.max(0, num(orderSaleValue, order.total_price));
+    const liveRemainingForCod = Math.max(0, roundMoney(orderSaleForCod - Math.max(0, num(order.paid_amount))));
+    const codAmountInput = Math.max(0, num(body.cod, liveRemainingForCod));
+    const productValue = Math.max(0, num(body.product_value, 0)) || orderSaleForCod || Math.max(0, num(order.total_price)) || 0;
     const allowOpen = !!num(body.allow_open, order.bosta_allow_open || 0);
     const location = await resolveBostaShipmentLocation({
       address: secondLine || order.custAddress || '',
@@ -14323,7 +14329,7 @@ app.post('/send-to-bosta/:id', authRequired, requirePerm('perm_order_shipping'),
     const packageDescription = String(resolvedBody.package_description || order.bosta_package_description || `أوردر رقم ${id}`).trim();
     const codAmount = Math.max(0, num(resolvedBody.cod, order.remaining_amount || 0));
     const orderNote = String(resolvedBody.notes || order.bosta_notes || '').trim();
-    const productValueSaved = Math.max(0, num(resolvedBody.product_value, codAmount || order.bosta_product_value || orderSaleValue || 0));
+    const productValueSaved = Math.max(0, num(resolvedBody.product_value, 0)) || Math.max(0, num(orderSaleValue)) || Math.max(0, num(order.bosta_product_value)) || 0;
     const allowOpenSaved = !!num(resolvedBody.allow_open, order.bosta_allow_open || 0);
 
     const finalShippingFee = roundMoney(estimateInfo.shippingFee || info.shippingFee || 0);
@@ -14465,8 +14471,9 @@ app.post('/send-to-bosta-group/:groupCode', authRequired, requirePerm('perm_orde
     const secondLine = String(body.second_line || baseOrder.bosta_second_line || baseOrder.custAddress || '').trim();
     const receiverPhone = normalizePhone(body.receiver_phone || baseOrder.bosta_receiver_phone || baseOrder.custPhone || '');
     const receiverName = String(body.receiver_name || baseOrder.bosta_receiver_name || baseOrder.custName || '').trim();
-    const codAmountInput = Math.max(0, num(body.cod, baseOrder.bosta_cod || groupRemainingValue || 0));
-    const productValue = Math.max(0, num(body.product_value, baseOrder.bosta_product_value || groupSaleValue || baseOrder.total_price || codAmountInput || 0));
+    // نفس القاعدة للمجموعة: التحصيل = الإجمالي ناقص المدفوع، وقيمة المنتج مستقلة.
+    const codAmountInput = Math.max(0, num(body.cod, Math.max(0, num(groupRemainingValue))));
+    const productValue = Math.max(0, num(body.product_value, 0)) || Math.max(0, num(groupSaleValue)) || Math.max(0, num(baseOrder.total_price)) || 0;
     const allowOpen = !!num(body.allow_open, baseOrder.bosta_allow_open || 0);
     const location = await resolveBostaShipmentLocation({
       address: secondLine || baseOrder.custAddress || '',
@@ -14554,7 +14561,7 @@ app.post('/send-to-bosta-group/:groupCode', authRequired, requirePerm('perm_orde
     const packageDescription = String(resolvedBody.package_description || baseOrder.bosta_package_description || `أوردر مجمع ${groupCode}`).trim();
     const codAmount = Math.max(0, num(resolvedBody.cod, groupRemainingValue || 0));
     const orderNote = String(resolvedBody.notes || baseOrder.bosta_notes || '').trim();
-    const productValueSaved = Math.max(0, num(resolvedBody.product_value, codAmount || baseOrder.bosta_product_value || groupSaleValue || 0));
+    const productValueSaved = Math.max(0, num(resolvedBody.product_value, 0)) || Math.max(0, num(groupSaleValue)) || Math.max(0, num(baseOrder.bosta_product_value)) || 0;
     const allowOpenSaved = !!num(resolvedBody.allow_open, baseOrder.bosta_allow_open || 0);
 
     const finalShippingFee = roundMoney(estimateInfo.shippingFee || info.shippingFee || 0);

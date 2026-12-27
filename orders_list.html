@@ -591,8 +591,7 @@ function getBostaProductValueDefault(order){
   if(readySale > 0) return readySale;
   const total = Number(order?.total_price || 0);
   if(total > 0) return total;
-  const savedCod = Number(order?.bosta_cod || 0);
-  if(savedCod > 0) return savedCod;
+  // قيمة المنتج مالهاش علاقة بمبلغ التحصيل: بترجع لإجمالي الأوردر أو للمتبقي بس.
   return Math.max(0, Number(order?.remaining_amount || 0));
 }
 function syncBostaProductValue(force=false){
@@ -654,8 +653,8 @@ function currentBostaEstimateInputs(){
     zone_label: bostaSelectedZoneLabel(),
     package_type: String(document.getElementById('b_package_type')?.value || 'Parcel').trim() || 'Parcel',
     items_count: Math.max(1, numVal(document.getElementById('b_items_count')?.value, Number(order.qty||1))),
-    cod: Math.max(0, numVal(document.getElementById('b_cod')?.value, Number(order.bosta_cod||order.remaining_amount||0))),
-    product_value: Math.max(0, numVal(document.getElementById('b_product_value')?.value, getBostaProductValueDefault(order))),
+    cod: Math.max(0, numVal(document.getElementById('b_cod')?.value, Math.max(0, Number(order.total_price||0)-Number(order.paid_amount||0)) || Number(order.remaining_amount||0))),
+    product_value: Math.max(0, numVal(document.getElementById('b_product_value')?.value, getBostaProductValueDefault(order))) || Math.max(0, Number(order.total_price||0)),
     allow_open: window.currentBostaAllowOpen ? 1 : 0,
     second_line: String(document.getElementById('b_second_line')?.value || order.custAddress || '').trim(),
     package_description: String(document.getElementById('b_package_description')?.value || '').trim() || bostaPackageDescriptionFromOrder(order)
@@ -3890,8 +3889,12 @@ async function openBostaModalByContext(order,opts={}){
   b_second_line.value=order.bosta_second_line||order.custAddress||'';
   b_package_type.value=order.bosta_package_type||'Parcel';
   b_items_count.value=Number(order.qty||1);
-  const defaultCod = Number(order.bosta_cod||order.remaining_amount||getBostaProductValueDefault(order)||0);
-  const defaultProductValue = Number(order.bosta_product_value||getBostaProductValueDefault(order)||defaultCod||0);
+  // مبلغ التحصيل = الإجمالي ناقص المدفوع. لو مدفوع بالكامل يبقى صفر (مش الإجمالي).
+  const liveTotal = Math.max(0, Number(order.total_price||0));
+  const livePaid = Math.max(0, Number(order.paid_amount||0));
+  const defaultCod = liveTotal>0 ? Math.max(0, liveTotal-livePaid) : Math.max(0, Number(order.remaining_amount||0));
+  // قيمة المنتج = إجمالي الأوردر الحقيقي، ومربوطة بمبلغ التحصيل.
+  const defaultProductValue = Number(getBostaProductValueDefault(order)||0) || liveTotal || defaultCod || 0;
   b_cod.value=defaultCod;
   b_product_value.value=defaultProductValue;
   window.currentBostaProductManual = false;
@@ -3972,7 +3975,7 @@ async function sendToBosta(){
     package_type:b_package_type.value,
     items_count:Math.max(1, Math.trunc(Number(b_items_count.value)||1)),
     cod:Math.max(0, Number(b_cod.value)||0),
-    product_value:Math.max(0, Number(b_product_value.value)||0),
+    product_value:Math.max(0, Number(b_product_value.value)||0) || Math.max(0, getBostaProductValueDefault(currentBostaOrder()||{})),
     allow_open: window.currentBostaAllowOpen ? 1 : 0,
     business_reference:b_business_reference.value,
     package_description:b_package_description.value,
