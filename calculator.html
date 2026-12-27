@@ -810,8 +810,8 @@ function getPlateTier(option){
   if(mxW <= setting('sheet_quarter_max_long',50) && mxH <= setting('sheet_quarter_max_short',35)) return { size:'ربع', zincCost:setting('zinc_price_quarter',60), printCost:setting('print_price_quarter',150), rank:1 };
   if(mxW <= setting('sheet_half_max_long',70) && mxH <= setting('sheet_half_max_short',50)) return { size:'نص', zincCost:setting('zinc_price_half',150), printCost:setting('print_price_half',200), rank:2 };
   if(mxW <= setting('sheet_full_max_long',100) && mxH <= setting('sheet_full_max_short',70)) return { size:'فرخ', zincCost:setting('zinc_price_full',250), printCost:setting('print_price_full',300), rank:3 };
-  // «أكبر من فرخ» بيتحسب بسعر الفرخ الكامل بالظبط — مش صفر.
-  return { size:'أكبر من فرخ', zincCost:setting('zinc_price_full',250), printCost:setting('print_price_full',300), rank:999 };
+  // أكبر من 70×100: القطعة بتتقسم نصين → زنكتين بسعر الفرخ الكامل ×2.
+  return { size:'زنكتين (أكبر من 70×100)', zincCost:setting('zinc_price_full',250)*2, printCost:setting('print_price_full',300)*2, rank:999 };
 }
 // تسعير الخامة بسعرها الواحد: سعر الورق للي بيدخله في المخزن، وسعر اليد.
 // مفيش سعر بيع للخامة ولا هامش عليها — الهامش الوحيد هو هامش الأوردر.

@@ -7037,8 +7037,23 @@ function getPlateTierFromDims(cutWidth, cutLength) {
   if (mxW <= limits.quarter.long && mxH <= limits.quarter.short) return { zincCost: getCachedNumberSetting('zinc_price_quarter', 60, 0), printCost: getCachedNumberSetting('print_price_quarter', 150, 0) };
   if (mxW <= limits.half.long && mxH <= limits.half.short) return { zincCost: getCachedNumberSetting('zinc_price_half', 150, 0), printCost: getCachedNumberSetting('print_price_half', 200, 0) };
   if (mxW <= limits.full.long && mxH <= limits.full.short) return { zincCost: getCachedNumberSetting('zinc_price_full', 250, 0), printCost: getCachedNumberSetting('print_price_full', 300, 0) };
-  // «أكبر من فرخ» بيتحسب بسعر الفرخ الكامل بالظبط — مش صفر.
-  return { zincCost: getCachedNumberSetting('zinc_price_full', 250, 0), printCost: getCachedNumberSetting('print_price_full', 300, 0) };
+  // أكبر من 70×100: القطعة بتتقسم نصين → زنكتين بسعر الفرخ الكامل ×2 (زنكة وطباعة).
+  return { zincCost: getCachedNumberSetting('zinc_price_full', 250, 0) * 2, printCost: getCachedNumberSetting('print_price_full', 300, 0) * 2 };
+}
+// مقاس القطعة اللي بيتصنّف عليه الزنكة (فورمة أو قص عادي) — بنفس منطق sheetClassForOrder.
+function plateCutDimsForOrder(order = {}) {
+  if (num(order?.has_breaking) === 1 && num(order?.form_length) > 0 && num(order?.form_width) > 0) {
+    const a = withFormCutAllowance(order.form_length), b = withFormCutAllowance(order.form_width);
+    return { long: Math.max(a, b), short: Math.min(a, b) };
+  }
+  const { cutWidth, cutLength } = getOrderCutDimensions(order);
+  return { long: Math.max(num(cutWidth), num(cutLength)), short: Math.min(num(cutWidth), num(cutLength)) };
+}
+function plateExceedsFullSheet(order = {}) {
+  const dims = plateCutDimsForOrder(order);
+  const limits = sheetSizeLimits();
+  if (!(dims.long > 0)) return false;
+  return dims.long > limits.full.long || dims.short > limits.full.short;
 }
 
 const SHEET_CLASS_LABELS = { quarter:'ربع فرخ', half:'نصف فرخ', full:'فرخ كامل' };
@@ -7113,6 +7128,15 @@ function estimateOrderPlateCost(order) {
   return roundMoney(tier.zincCost * colorsCount);
 }
 function getPlateTierForOrder(order = {}) {
+  // الزنكة صندوق مقاسات: 35×50 / 50×70 / 70×100، واللي أكبر من 70×100 بيتقسم نصين → زنكتين.
+  const requestedClass = normalizeSheetClass(order?.breaking_sheet_class);
+  if (requestedClass === 'auto' && plateExceedsFullSheet(order)) {
+    return {
+      sheetClass: 'oversize',
+      zincCost: getCachedNumberSetting('zinc_price_full', 250, 0) * 2,
+      printCost: getCachedNumberSetting('print_price_full', 300, 0) * 2
+    };
+  }
   const sheetClass = sheetClassForStage(order, 'breaking');
   return {
     sheetClass,
