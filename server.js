@@ -7037,7 +7037,8 @@ function getPlateTierFromDims(cutWidth, cutLength) {
   if (mxW <= limits.quarter.long && mxH <= limits.quarter.short) return { zincCost: getCachedNumberSetting('zinc_price_quarter', 60, 0), printCost: getCachedNumberSetting('print_price_quarter', 150, 0) };
   if (mxW <= limits.half.long && mxH <= limits.half.short) return { zincCost: getCachedNumberSetting('zinc_price_half', 150, 0), printCost: getCachedNumberSetting('print_price_half', 200, 0) };
   if (mxW <= limits.full.long && mxH <= limits.full.short) return { zincCost: getCachedNumberSetting('zinc_price_full', 250, 0), printCost: getCachedNumberSetting('print_price_full', 300, 0) };
-  return { zincCost: 0, printCost: 0 };
+  // «أكبر من فرخ» بيتحسب بسعر الفرخ الكامل بالظبط — مش صفر.
+  return { zincCost: getCachedNumberSetting('zinc_price_full', 250, 0), printCost: getCachedNumberSetting('print_price_full', 300, 0) };
 }
 
 const SHEET_CLASS_LABELS = { quarter:'ربع فرخ', half:'نصف فرخ', full:'فرخ كامل' };
