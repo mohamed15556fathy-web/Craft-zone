@@ -1602,29 +1602,74 @@ function openGroupActionPicker(groupCode,actionKey){
 function groupEditAllCardHtml(groupCode, count){
   const n=Number(count||0);
   return `<div style="margin:0 0 10px;padding:12px;border:1px solid rgba(52,211,153,.45);background:rgba(52,211,153,.10);border-radius:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
-      <div style="flex:1;min-width:220px"><b style="color:#d1fae5">✏️ تعديل كل الأصناف مرة واحدة</b><br><small style="color:#a7f3d0;line-height:1.8">بيانات الأوردر المشتركة (العميل، التليفون، العنوان، التاريخ، ميعاد التسليم، الأولوية، الملاحظات) تتطبق على ${n} صنف في مرة واحدة.</small></div>
+      <div style="flex:1;min-width:220px"><b style="color:#d1fae5">✏️ تعديل كل الأصناف مرة واحدة</b><br><small style="color:#a7f3d0;line-height:1.8">كل الخانات مفتوحة. أي خانة تغيّرها هتتطبق على ${n} صنف مرة واحدة، واللي تسيبه زي ما هو مش هيتغير.</small></div>
       <button class="btn green" type="button" onclick="openGroupEditAll(${jsAttrString(groupCode)})">✏️ تعديل كل الأصناف (${n})</button>
     </div>
-    <div style="margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:700">أو عدّل صنف واحد (المقاس والكمية والورق والطباعة لكل صنف لوحده)</div>`;
+    <div style="margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:700">أو عدّل صنف واحد لوحده</div>`;
+}
+// كل الحقول اللي بتتعدل من فورم التعديل، بالاسم اللي السيرفر فاهمه.
+const EDIT_ALL_FIELDS={
+  custName:'اسم العميل', custPhone:'التليفون', custAddress:'العنوان', order_page_name:'اسم البيدج',
+  orderDate:'تاريخ الأوردر', due_date:'ميعاد التسليم', priority:'الأولوية', product_type:'نوع المنتج',
+  l:'الطول', w:'العرض', g:'الجنب', qty:'الكمية', paper_type:'نوع الورق', color:'اللون',
+  handle:'اليد', handle_type:'خامة اليد', handle_color:'لون اليد',
+  has_lamination:'سلوفان', lamination_type:'تفاصيل السلوفان', lamination_sheet_class:'مقاس السلوفان',
+  has_breaking:'تكسير', breaking_sheet_class:'مقاس التكسير', form_id:'الفورمة', has_stretch:'استريشة',
+  printType:'نوع الطباعة', colorSpecs:'تفاصيل الطباعة', paperGrammage:'جرام الورق',
+  useReadyStock:'المصدر', bag_origin:'المخزن', total_price:'إجمالي السعر', shipping_cost:'سعر الشحن',
+  paymentType:'حالة الدفع', paid_amount:'المدفوع', status:'الحالة', notes:'الملاحظات'
+};
+const EDIT_ALL_FINANCE_FIELDS=['total_price','shipping_cost','paymentType','paid_amount'];
+function readEditAllFormValues(){
+  const el=id=>document.getElementById(id);
+  const paperType=normalizePaperType(el('e_paper_type')?el('e_paper_type').value:'');
+  return {
+    custName:el('e_name')?el('e_name').value:'',
+    custPhone:el('e_phone')?enforceEnglishPhoneInput(el('e_phone')):'',
+    custAddress:el('e_address')?el('e_address').value:'',
+    order_page_name:el('e_order_page_name')?el('e_order_page_name').value:'',
+    orderDate:el('e_orderDate')?el('e_orderDate').value:'',
+    due_date:el('e_due_date')?el('e_due_date').value:'',
+    priority:el('e_priority')?el('e_priority').value:'',
+    product_type:(typeof editProductType==='function'?editProductType():''),
+    l:el('e_l')?el('e_l').value:'', w:el('e_w')?el('e_w').value:'', g:el('e_g')?el('e_g').value:'',
+    qty:el('e_qty')?el('e_qty').value:'',
+    paper_type:paperType,
+    color:el('e_color')?el('e_color').value:'',
+    handle:el('e_handle')?el('e_handle').value:'',
+    handle_type:normalizeHandleType(el('e_handle_type')?el('e_handle_type').value:'',paperType),
+    handle_color:(typeof resolvedEditHandleColor==='function'?resolvedEditHandleColor():''),
+    has_lamination:(el('e_has_lamination')&&el('e_has_lamination').checked)?'1':'0',
+    lamination_type:el('e_lamination_type')?el('e_lamination_type').value:'',
+    lamination_sheet_class:el('e_lamination_sheet_class')?el('e_lamination_sheet_class').value:'auto',
+    has_breaking:(el('e_has_breaking')&&el('e_has_breaking').checked)?'1':'0',
+    breaking_sheet_class:el('e_breaking_sheet_class')?el('e_breaking_sheet_class').value:'auto',
+    form_id:el('e_form_id')?el('e_form_id').value:'0',
+    has_stretch:(el('e_has_stretch')&&el('e_has_stretch').checked)?'1':'0',
+    printType:(el('e_printType')&&isCoatedPaperType(paperType)&&el('e_printType').value==='سلك سكرين'?'أوفست':(el('e_printType')?el('e_printType').value:'')),
+    colorSpecs:(typeof composeEditColorSpecs==='function'?composeEditColorSpecs():''),
+    paperGrammage:el('e_paperGrammage')?el('e_paperGrammage').value:'',
+    useReadyStock:el('e_useReadyStock')?el('e_useReadyStock').value:'0',
+    bag_origin:el('e_bag_origin')?String(el('e_bag_origin').value||''):'',
+    total_price:el('e_total_price')?el('e_total_price').value:'',
+    shipping_cost:el('e_shipping_cost')?el('e_shipping_cost').value:'',
+    paymentType:el('e_paymentType')?el('e_paymentType').value:'',
+    paid_amount:el('e_paid_amount')?el('e_paid_amount').value:'',
+    status:el('e_status')?el('e_status').value:'',
+    notes:el('e_notes')?el('e_notes').value:''
+  };
 }
 function setGroupAllEditModeUI(on, count){
   const n=Number(count||0);
   const modal=document.getElementById('editModal');
   const content=modal?modal.querySelector('.modal-content'):null;
-  const locked=['e_l','e_w','e_g','e_qty','e_paper_type','e_color','e_handle','e_handle_type','e_has_lamination','e_lamination_type','e_lamination_sheet_class','e_has_breaking','e_breaking_sheet_class','e_form_id','e_has_stretch','e_printType','e_colorSpecs','e_silkColor','e_offsetCount','e_paperGrammage','e_useReadyStock','e_bag_origin','e_total_price','e_shipping_cost','e_paymentType','e_paid_amount','e_status','e_designFiles'];
-  locked.forEach(id=>{
-    const el=document.getElementById(id);
-    if(!el) return;
-    el.disabled=!!on;
-    el.style.opacity=on?'.45':'';
-  });
   const old=document.getElementById('editAllBanner');
   if(old) old.remove();
   if(on && content){
-    content.insertAdjacentHTML('afterbegin', `<div id="editAllBanner" style="margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid rgba(52,211,153,.45);background:rgba(52,211,153,.10);color:#d1fae5;line-height:1.8"><b>✏️ بتعدّل ${n} صنف مرة واحدة</b><br><small>اللي هتحفظه هنا بيتطبق على كل أصناف الأوردر: اسم العميل، التليفون، العنوان، التاريخ، ميعاد التسليم، الأولوية، الملاحظات. المقاس والكمية والورق والطباعة والفلوس بتتعدل لكل صنف لوحده من «تعديل» جوه الصنف.</small></div>`);
+    content.insertAdjacentHTML('afterbegin', `<div id="editAllBanner" style="margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid rgba(52,211,153,.45);background:rgba(52,211,153,.10);color:#d1fae5;line-height:1.8"><b>✏️ بتعدّل ${n} صنف مرة واحدة</b><br><small>كل الخانات مفتوحة. اللي هتغيّره هنا بيتطبق على كل أصناف الأوردر، واللي تسيبه زي ما هو مش هيتلمس. قبل الحفظ هيظهرلك ملخص بالتغييرات وعدد الأصناف.</small></div>`);
   }
   const saveBtn=document.getElementById('editSaveBtn');
-  if(saveBtn) saveBtn.textContent=on?`✅ حفظ على كل الأصناف (${n})`:'حفظ التعديل';
+  if(saveBtn){ saveBtn.textContent=on?`✅ حفظ على كل الأصناف (${n})`:'حفظ التعديل'; saveBtn.disabled=false; }
   const addBtn=document.getElementById('editAddItemBtn');
   if(addBtn) addBtn.style.display=on?'none':'';
 }
@@ -1636,28 +1681,63 @@ function openGroupEditAll(groupCode){
   closeAllActionMenus();
   openEdit(Number(items[0].id));
   window.editGroupAllMode={code, count:items.length};
+  window.editGroupAllBase=readEditAllFormValues();
   setGroupAllEditModeUI(true, items.length);
+}
+function groupAllChangedFields(){
+  const base=window.editGroupAllBase||{};
+  const now=readEditAllFormValues();
+  const changed={};
+  Object.keys(EDIT_ALL_FIELDS).forEach(key=>{
+    const a=String(base[key]==null?'':base[key]).trim();
+    const b=String(now[key]==null?'':now[key]).trim();
+    if(a!==b) changed[key]=now[key];
+  });
+  return changed;
 }
 async function saveEditGroupAll(){
   const mode=window.editGroupAllMode||{};
-  const body={
-    group_code:mode.code,
-    custName:e_name.value,
-    custPhone:enforceEnglishPhoneInput(e_phone),
-    custAddress:e_address.value,
-    order_page_name:window.e_order_page_name?e_order_page_name.value:'',
-    orderDate:e_orderDate.value,
-    due_date:e_due_date.value,
-    priority:e_priority.value,
-    notes:window.e_notes?e_notes.value:''
-  };
-  try{
-    const res=await authFetch('/update-order-group-shared',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    closeModal('editModal');
-    window.editGroupAllMode=null;
-    await load();
-    alert(`تم حفظ بيانات الأوردر على ${Number(res&&res.updated||0)} صنف`);
-  }catch(e){ alert(e.message); }
+  const code=String(mode.code||'').trim();
+  const items=getGroupItemsByCode(code);
+  if(!items.length){ alert('الأوردر غير موجود'); return; }
+  const changed=groupAllChangedFields();
+  const keys=Object.keys(changed);
+  if(!keys.length){ alert('مفيش أي تغيير في الخانات. عدّل اللي محتاجه الأول.'); return; }
+  const labels=keys.map(k=>EDIT_ALL_FIELDS[k]).join('، ');
+  if(!confirm(`هيتم تطبيق التغييرات دي على ${items.length} صنف:\n${labels}\n\nمتأكد؟`)) return;
+  const financeTouched=keys.some(k=>EDIT_ALL_FINANCE_FIELDS.includes(k));
+  const saveBtn=document.getElementById('editSaveBtn');
+  if(saveBtn){ saveBtn.disabled=true; saveBtn.textContent=`⏳ جاري الحفظ 0/${items.length}`; }
+  let ok=0; const failures=[];
+  for(let idx=0; idx<items.length; idx++){
+    const item=items[idx]||{};
+    const body={ id:Number(item.id) };
+    Object.keys(EDIT_ALL_FIELDS).forEach(key=>{
+      body[key]=Object.prototype.hasOwnProperty.call(changed,key) ? changed[key] : (item[key]==null?'':item[key]);
+    });
+    body.group_financial_whole='1';
+    body.financials_touched=financeTouched?'1':'0';
+    body.preserve_group_financials=financeTouched?'0':'1';
+    const formData=new FormData();
+    Object.entries(body).forEach(([k,v])=>formData.append(k, v==null?'':String(v)));
+    try{
+      await authFetch('/update-order',{method:'POST',body:formData});
+      ok+=1;
+    }catch(e){
+      failures.push({id:Number(item.id), item:Number(item.item_no||idx+1), error:String(e&&e.message||e)});
+    }
+    if(saveBtn) saveBtn.textContent=`⏳ جاري الحفظ ${idx+1}/${items.length}`;
+  }
+  if(saveBtn){ saveBtn.disabled=false; saveBtn.textContent=`✅ حفظ على كل الأصناف (${items.length})`; }
+  window.editGroupAllMode=null;
+  window.editGroupAllBase=null;
+  closeModal('editModal');
+  await load();
+  if(failures.length){
+    alert(`تم تحديث ${ok} صنف، وفشل ${failures.length}.\nأول خطأ: صنف ${failures[0].item} — ${failures[0].error}`);
+  }else{
+    alert(`تم حفظ التغييرات على ${ok} صنف`);
+  }
 }
 async function deleteGroupItem(itemId, groupCode=''){
   const id=Number(itemId||0);
@@ -2625,6 +2705,7 @@ async function loadOrderStageOptions(){
 }
 function openEdit(id){
   window.editGroupAllMode=null;
+  window.editGroupAllBase=null;
   setGroupAllEditModeUI(false,0);
   enhanceEditHandleColorField();
   window.editAddOnlyMode=false;
