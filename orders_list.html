@@ -1586,7 +1586,7 @@ function openGroupActionPicker(groupCode,actionKey){
   const hint=document.getElementById('groupActionHint');
   const box=document.getElementById('groupActionBox');
   if(title) title.textContent=`${action.title} - اختر الصنف`;
-  if(hint) hint.textContent= actionKey==='edit' ? 'اختَر تعديل لتعديل صنف معين، أو حذف لحذف الصنف فقط، أو إضافة صنف لإدخال صنف جديد لنفس الأوردر.' : 'الأوردر ظاهر كأوردر واحد، ولما الإجراء يخص صنف بعينه اختَر الصنف المطلوب من هنا فقط.';
+  if(hint) hint.textContent= actionKey==='edit' ? 'عدّل بيانات الأوردر المشتركة لكل الأصناف مرة واحدة، أو اختَر صنف واحد لتعديل مقاسه وكميته وطباعته لوحده.' : 'الأوردر ظاهر كأوردر واحد، ولما الإجراء يخص صنف بعينه اختَر الصنف المطلوب من هنا فقط.';
   if(box){
     const canDeleteItem=window.czPerm('perm_delete_order');
     box.innerHTML=items.map(item=>{
@@ -1594,9 +1594,70 @@ function openGroupActionPicker(groupCode,actionKey){
       const deleteBtn=(actionKey==='edit'&&canDeleteItem)?`<button class="btn red" onclick="deleteGroupItem(${Number(item.id)}, ${jsAttrString(groupCode)})">حذف الصنف</button>`:'';
       return `<div style="padding:12px;border-bottom:1px solid #334155;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between"><div><b>${esc(groupItemLabel(item))}</b><br><small style="color:var(--muted)">${esc(normalizedStatusText(item.status))}</small></div><div style="display:flex;gap:8px;flex-wrap:wrap">${mainBtn}${deleteBtn}</div></div>`;
     }).join('');
+    if(actionKey==='edit') box.innerHTML=groupEditAllCardHtml(groupCode, items.length)+box.innerHTML;
   }
   closeAllActionMenus();
   document.getElementById('groupActionModal').style.display='block';
+}
+function groupEditAllCardHtml(groupCode, count){
+  const n=Number(count||0);
+  return `<div style="margin:0 0 10px;padding:12px;border:1px solid rgba(52,211,153,.45);background:rgba(52,211,153,.10);border-radius:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+      <div style="flex:1;min-width:220px"><b style="color:#d1fae5">✏️ تعديل كل الأصناف مرة واحدة</b><br><small style="color:#a7f3d0;line-height:1.8">بيانات الأوردر المشتركة (العميل، التليفون، العنوان، التاريخ، ميعاد التسليم، الأولوية، الملاحظات) تتطبق على ${n} صنف في مرة واحدة.</small></div>
+      <button class="btn green" type="button" onclick="openGroupEditAll(${jsAttrString(groupCode)})">✏️ تعديل كل الأصناف (${n})</button>
+    </div>
+    <div style="margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:700">أو عدّل صنف واحد (المقاس والكمية والورق والطباعة لكل صنف لوحده)</div>`;
+}
+function setGroupAllEditModeUI(on, count){
+  const n=Number(count||0);
+  const modal=document.getElementById('editModal');
+  const content=modal?modal.querySelector('.modal-content'):null;
+  const locked=['e_l','e_w','e_g','e_qty','e_paper_type','e_color','e_handle','e_handle_type','e_has_lamination','e_lamination_type','e_lamination_sheet_class','e_has_breaking','e_breaking_sheet_class','e_form_id','e_has_stretch','e_printType','e_colorSpecs','e_silkColor','e_offsetCount','e_paperGrammage','e_useReadyStock','e_bag_origin','e_total_price','e_shipping_cost','e_paymentType','e_paid_amount','e_status','e_designFiles'];
+  locked.forEach(id=>{
+    const el=document.getElementById(id);
+    if(!el) return;
+    el.disabled=!!on;
+    el.style.opacity=on?'.45':'';
+  });
+  const old=document.getElementById('editAllBanner');
+  if(old) old.remove();
+  if(on && content){
+    content.insertAdjacentHTML('afterbegin', `<div id="editAllBanner" style="margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid rgba(52,211,153,.45);background:rgba(52,211,153,.10);color:#d1fae5;line-height:1.8"><b>✏️ بتعدّل ${n} صنف مرة واحدة</b><br><small>اللي هتحفظه هنا بيتطبق على كل أصناف الأوردر: اسم العميل، التليفون، العنوان، التاريخ، ميعاد التسليم، الأولوية، الملاحظات. المقاس والكمية والورق والطباعة والفلوس بتتعدل لكل صنف لوحده من «تعديل» جوه الصنف.</small></div>`);
+  }
+  const saveBtn=document.getElementById('editSaveBtn');
+  if(saveBtn) saveBtn.textContent=on?`✅ حفظ على كل الأصناف (${n})`:'حفظ التعديل';
+  const addBtn=document.getElementById('editAddItemBtn');
+  if(addBtn) addBtn.style.display=on?'none':'';
+}
+function openGroupEditAll(groupCode){
+  const code=String(groupCode||'').trim();
+  const items=getGroupItemsByCode(code);
+  if(!items.length){ alert('الأوردر غير موجود'); return; }
+  closeModal('groupActionModal');
+  closeAllActionMenus();
+  openEdit(Number(items[0].id));
+  window.editGroupAllMode={code, count:items.length};
+  setGroupAllEditModeUI(true, items.length);
+}
+async function saveEditGroupAll(){
+  const mode=window.editGroupAllMode||{};
+  const body={
+    group_code:mode.code,
+    custName:e_name.value,
+    custPhone:enforceEnglishPhoneInput(e_phone),
+    custAddress:e_address.value,
+    order_page_name:window.e_order_page_name?e_order_page_name.value:'',
+    orderDate:e_orderDate.value,
+    due_date:e_due_date.value,
+    priority:e_priority.value,
+    notes:window.e_notes?e_notes.value:''
+  };
+  try{
+    const res=await authFetch('/update-order-group-shared',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    closeModal('editModal');
+    window.editGroupAllMode=null;
+    await load();
+    alert(`تم حفظ بيانات الأوردر على ${Number(res&&res.updated||0)} صنف`);
+  }catch(e){ alert(e.message); }
 }
 async function deleteGroupItem(itemId, groupCode=''){
   const id=Number(itemId||0);
@@ -2563,6 +2624,8 @@ async function loadOrderStageOptions(){
   try{orderStageOptions=await authFetch('/order-stage-options');if(Number(orderStageOptions?.settings?.cut_allowance_cm)>=0)FORM_CUT_ALLOWANCE_CM=Number(orderStageOptions.settings.cut_allowance_cm)||0;renderEditProductTypeOptions(editProductType());renderEditFormOptions(0);if(window.e_qty&&!e_qty.dataset.formPreviewBound){e_qty.dataset.formPreviewBound='1';e_qty.addEventListener('input',syncEditFormSelection)}}catch(_){orderStageOptions={forms:[],settings:{}}}
 }
 function openEdit(id){
+  window.editGroupAllMode=null;
+  setGroupAllEditModeUI(false,0);
   enhanceEditHandleColorField();
   window.editAddOnlyMode=false;
   window.editFinancialsTouched=false;
@@ -2588,7 +2651,7 @@ function markEditFinancialsTouched(){
   input.addEventListener('input',markEditFinancialsTouched);
   input.addEventListener('change',markEditFinancialsTouched);
 });
-async function saveEdit(){ if(window.editAddOnlyMode){ return addEditAsNewItem(); } const current=ordersData.find(x=>x.id==currentOrderId) || {}; const useReady=String(e_useReadyStock.value||'0')==='1'; if(!useReady&&isBackwardFromCut(current.status,e_status.value)){ alert('لا يمكن الرجوع لحالة سابقة بعد القص'); return; } if(!useReady&&shouldOpenCutPlan(current,e_status.value)){ alert('غير الحالة من القائمة الرئيسية علشان تختار الفرخ وطريقة القص الأول.'); return; } if(useReady) await syncEditReadyStockGusset(); const formData=new FormData(); const body={id:currentOrderId,custName:e_name.value,custPhone:enforceEnglishPhoneInput(e_phone),custAddress:e_address.value,order_page_name:window.e_order_page_name?e_order_page_name.value:'',orderDate:e_orderDate.value,due_date:e_due_date.value,priority:e_priority.value,l:e_l.value,w:e_w.value,g:e_g.value,qty:e_qty.value,paper_type:normalizePaperType(e_paper_type.value),color:isFixedWhitePaperType(e_paper_type.value)?'أبيض':e_color.value,handle:e_handle.value,handle_color:resolvedEditHandleColor(),handle_type:normalizeHandleType(e_handle_type.value,e_paper_type.value),product_type:editProductType(),has_lamination:e_has_lamination.checked?'1':'0',lamination_type:e_lamination_type.value,lamination_sheet_class:(window.e_lamination_sheet_class?e_lamination_sheet_class.value:'auto'),has_breaking:(window.e_has_breaking&&e_has_breaking.checked?'1':'0'),breaking_sheet_class:(window.e_breaking_sheet_class?e_breaking_sheet_class.value:'auto'),form_id:(window.e_form_id?e_form_id.value:'0'),has_stretch:(window.e_has_stretch&&e_has_stretch.checked?'1':'0'),printType:(isCoatedPaperType(e_paper_type.value)&&e_printType.value==='سلك سكرين'?'أوفست':e_printType.value),colorSpecs:composeEditColorSpecs(),total_price:e_total_price.value,shipping_cost:e_shipping_cost.value,paperGrammage:e_paperGrammage.value,paymentType:e_paymentType.value,paid_amount:e_paid_amount.value,status:e_status.value,useReadyStock:e_useReadyStock.value,bag_origin:(String(e_useReadyStock.value||'0')==='1'?String((document.getElementById('e_bag_origin')||{}).value||''):''),notes:window.e_notes?e_notes.value:'',group_financial_whole:window.editGroupFinancialMode?'1':'0',financials_touched:window.editFinancialsTouched?'1':'0',preserve_group_financials:(window.editGroupFinancialMode&&!window.editFinancialsTouched)?'1':'0'}; Object.entries(body).forEach(([key,value])=>formData.append(key, value == null ? '' : String(value))); Array.from(e_designFiles?.files || []).forEach(file=>formData.append('designFiles', file)); try{ await authFetch('/update-order',{method:'POST',body:formData}); closeModal('editModal'); load(); }catch(e){ alert(e.message); } }
+async function saveEdit(){ if(window.editGroupAllMode){ return saveEditGroupAll(); } if(window.editAddOnlyMode){ return addEditAsNewItem(); } const current=ordersData.find(x=>x.id==currentOrderId) || {}; const useReady=String(e_useReadyStock.value||'0')==='1'; if(!useReady&&isBackwardFromCut(current.status,e_status.value)){ alert('لا يمكن الرجوع لحالة سابقة بعد القص'); return; } if(!useReady&&shouldOpenCutPlan(current,e_status.value)){ alert('غير الحالة من القائمة الرئيسية علشان تختار الفرخ وطريقة القص الأول.'); return; } if(useReady) await syncEditReadyStockGusset(); const formData=new FormData(); const body={id:currentOrderId,custName:e_name.value,custPhone:enforceEnglishPhoneInput(e_phone),custAddress:e_address.value,order_page_name:window.e_order_page_name?e_order_page_name.value:'',orderDate:e_orderDate.value,due_date:e_due_date.value,priority:e_priority.value,l:e_l.value,w:e_w.value,g:e_g.value,qty:e_qty.value,paper_type:normalizePaperType(e_paper_type.value),color:isFixedWhitePaperType(e_paper_type.value)?'أبيض':e_color.value,handle:e_handle.value,handle_color:resolvedEditHandleColor(),handle_type:normalizeHandleType(e_handle_type.value,e_paper_type.value),product_type:editProductType(),has_lamination:e_has_lamination.checked?'1':'0',lamination_type:e_lamination_type.value,lamination_sheet_class:(window.e_lamination_sheet_class?e_lamination_sheet_class.value:'auto'),has_breaking:(window.e_has_breaking&&e_has_breaking.checked?'1':'0'),breaking_sheet_class:(window.e_breaking_sheet_class?e_breaking_sheet_class.value:'auto'),form_id:(window.e_form_id?e_form_id.value:'0'),has_stretch:(window.e_has_stretch&&e_has_stretch.checked?'1':'0'),printType:(isCoatedPaperType(e_paper_type.value)&&e_printType.value==='سلك سكرين'?'أوفست':e_printType.value),colorSpecs:composeEditColorSpecs(),total_price:e_total_price.value,shipping_cost:e_shipping_cost.value,paperGrammage:e_paperGrammage.value,paymentType:e_paymentType.value,paid_amount:e_paid_amount.value,status:e_status.value,useReadyStock:e_useReadyStock.value,bag_origin:(String(e_useReadyStock.value||'0')==='1'?String((document.getElementById('e_bag_origin')||{}).value||''):''),notes:window.e_notes?e_notes.value:'',group_financial_whole:window.editGroupFinancialMode?'1':'0',financials_touched:window.editFinancialsTouched?'1':'0',preserve_group_financials:(window.editGroupFinancialMode&&!window.editFinancialsTouched)?'1':'0'}; Object.entries(body).forEach(([key,value])=>formData.append(key, value == null ? '' : String(value))); Array.from(e_designFiles?.files || []).forEach(file=>formData.append('designFiles', file)); try{ await authFetch('/update-order',{method:'POST',body:formData}); closeModal('editModal'); load(); }catch(e){ alert(e.message); } }
 
 async function addEditAsNewItem(){
   const current=ordersData.find(x=>Number(x.id)===Number(currentOrderId)) || {};

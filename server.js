@@ -6714,9 +6714,15 @@ async function enrichOrders(rows = [], opts = {}) {
   try { bags = await allAsync(`SELECT * FROM bags`); } catch (_) { bags = []; }
   const bagKeyOf = (length, width, gusset, color, handle) => [num(length), num(width), num(gusset), String(color || '').trim(), String(handle || '').trim()].join('|');
   const bagMap = new Map();
+  // خريطة تانية واعية بالمخزن (محلي/مستورد): السحب بقى بيفرّق بين المخزنين،
+  // فلازم الإتاحة في القايمة تتحسب من نفس المخزن اللي الأوردر بيسحب منه.
+  const bagOriginMap = new Map();
+  const bagOriginMapKey = (length, width, gusset, color, handle, origin) => bagKeyOf(length, width, gusset, color, handle) + '|' + bagOriginKey(origin);
   for (const bag of bags) {
     const key = bagKeyOf(bag.length, bag.width, bag.gusset, bag.color, bag.handle);
     if (!bagMap.has(key)) bagMap.set(key, bag);
+    const originKey = bagOriginMapKey(bag.length, bag.width, bag.gusset, bag.color, bag.handle, bag.origin);
+    if (!bagOriginMap.has(originKey)) bagOriginMap.set(originKey, bag);
   }
   const fileRows = ids.length
     ? await allAsync(`SELECT * FROM order_files WHERE order_id IN (${ids.map(() => '?').join(',')}) ORDER BY id ASC`, ids)
@@ -6769,15 +6775,18 @@ async function enrichOrders(rows = [], opts = {}) {
     if (num(row.useReadyStock) === 1) {
       const required = Math.max(0, Math.trunc(num(row.qty)));
       const deducted = num(row.ready_stock_deducted) === 1;
-      const available = Math.max(0, Math.trunc(num(bag?.total_qty)));
+      const rowOrigin = bagOriginKey(row.bag_origin ?? row.origin);
+      const stockBag = bagOriginMap.get(bagOriginMapKey(row.l, row.w, row.g, row.color, row.handle, rowOrigin)) || null;
+      const available = Math.max(0, Math.trunc(num(stockBag?.total_qty)));
       const missing = deducted ? 0 : Math.max(0, required - available);
       row.ready_stock_deducted = num(row.ready_stock_deducted);
       row.ready_stock_available_qty = available;
       row.ready_stock_required_qty = required;
       row.ready_stock_missing_qty = missing;
-      row.ready_stock_has_match = bag ? 1 : 0;
+      row.ready_stock_has_match = stockBag ? 1 : 0;
+      row.ready_stock_origin = rowOrigin;
       row.ready_stock_stock_status = deducted ? 'deducted' : (missing > 0 ? 'missing' : 'available');
-      row.ready_stock_stock_message = deducted ? 'تم سحب الكمية من المخزن' : (missing > 0 ? `ناقص بالمخزن: المطلوب ${required} والمتاح ${available}` : `متاح بالمخزن: ${available}`);
+      row.ready_stock_stock_message = deducted ? 'تم سحب الكمية من المخزن' : (!stockBag ? `مفيش رصيد بمخزن ${rowOrigin} للمقاس ده` : (missing > 0 ? `ناقص بمخزن ${rowOrigin}: المطلوب ${required} والمتاح ${available}` : `متاح بمخزن ${rowOrigin}: ${available}`));
     } else {
       row.ready_stock_deducted = 0;
       row.ready_stock_available_qty = 0;
@@ -13597,6 +13606,52 @@ async function applyOrderInventoryDelta({ before = {}, after = {}, actor = 'syst
   }
   return { nextHandleStockDeducted };
 }
+
+// تعديل بيانات الأوردر المشتركة لكل أصناف الأوردر المجمع مرة واحدة.
+// بيحدّث بس الحقول اللي بتتشارك بين الأصناف (العميل/التواريخ/الأولوية/الملاحظات)،
+// وسايب المقاس والكمية والفلوس والطباعة لكل صنف لوحده لأنها بتختلف من صنف لصنف.
+app.post('/update-order-group-shared', authRequired, requirePerm('perm_edit_order'), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const groupCode = String(b.group_code || '').trim();
+    if (!groupCode) return res.status(400).json({ error: 'الأوردر المجمع غير محدد' });
+    const rows = await allAsync(`SELECT * FROM orders WHERE TRIM(COALESCE(group_code,''))=? ORDER BY item_no ASC, id ASC`, [groupCode]);
+    if (!rows.length) return res.status(404).json({ error: 'الأوردر غير موجود' });
+    const first = rows[0];
+    const has = (key) => Object.prototype.hasOwnProperty.call(b, key);
+    const nextCustPhone = normalizePhone(has('custPhone') ? b.custPhone : first.custPhone);
+    const custName = has('custName') ? String(b.custName || '').trim() : String(first.custName || '').trim();
+    const custAddress = has('custAddress') ? String(b.custAddress || '').trim() : String(first.custAddress || '').trim();
+    const orderPageName = has('order_page_name') ? normalizeOrderPageName(b.order_page_name) : String(first.order_page_name || '').trim();
+    const orderDate = has('orderDate') && String(b.orderDate || '').trim() ? String(b.orderDate).trim() : first.orderDate;
+    const dueDate = has('due_date') ? (String(b.due_date || '').trim() || null) : (first.due_date || null);
+    const priority = has('priority') ? normalizePriority(b.priority) : normalizePriority(first.priority);
+    const notes = has('notes') ? String(b.notes || '') : String(first.notes || '');
+    if (!custName) return res.status(400).json({ error: 'اسم العميل مطلوب' });
+    if (!nextCustPhone) return res.status(400).json({ error: 'رقم تليفون العميل مطلوب' });
+    await runAsync('BEGIN TRANSACTION');
+    try {
+      for (const row of rows) {
+        await runAsync(`UPDATE orders SET custName=?, custPhone=?, custAddress=?, order_page_name=?, orderDate=?, due_date=?, priority=?, notes=? WHERE id=?`, [custName, nextCustPhone, custAddress, orderPageName, orderDate, dueDate, priority, notes, num(row.id)]);
+      }
+      await runAsync('COMMIT');
+    } catch (err) {
+      await runAsync('ROLLBACK').catch(() => {});
+      throw err;
+    }
+    await recordAudit({
+      req,
+      action: 'update-order-group-shared',
+      entity_type: 'order',
+      entity_id: num(first.id),
+      details: `تعديل بيانات الأوردر المشتركة (${rows.length} صنف) - المجموعة ${groupCode}`,
+      touch_refs: orderTouchRefs(rows.map(row => num(row.id)))
+    });
+    res.json({ success: true, updated: rows.length, group_code: groupCode });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
 
 app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.array('designFiles'), async (req, res) => {
   try {
