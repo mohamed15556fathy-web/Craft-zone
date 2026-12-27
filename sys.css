@@ -101,6 +101,8 @@ b,strong{font-weight:800}
 .cols{display:grid;grid-template-columns:1.5fr 1fr;gap:14px;align-items:start}
 .cols3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;align-items:start}
 .panel{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden}
+/* panels that hold a custom dropdown (status/type multi-select) must not clip its menu */
+.panel:has(.status-multiselect),.panel:has(.type-multiselect){overflow:visible}
 .ph{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line2)}
 .ph h3{margin:0;font-size:14px;font-weight:900}
 .ph .hint{font-size:11px;color:var(--muted);font-weight:700}
