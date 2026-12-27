@@ -14250,7 +14250,10 @@ app.post('/send-to-bosta/:id', authRequired, requirePerm('perm_order_shipping'),
     // مبلغ التحصيل = الإجمالي ناقص المدفوع (مش الإجمالي)، وقيمة المنتج مستقلة تمامًا عنه.
     const orderSaleForCod = Math.max(0, num(orderSaleValue, order.total_price));
     const liveRemainingForCod = Math.max(0, roundMoney(orderSaleForCod - Math.max(0, num(order.paid_amount))));
-    const codAmountInput = Math.max(0, num(body.cod, liveRemainingForCod));
+    let codAmountInput = Math.max(0, num(body.cod, liveRemainingForCod));
+    // حماية نهائية: مبلغ التحصيل ما ينفعش يبقى الإجمالي الكامل والعميل دافع جزء.
+    // (تطبيق الموبايل بيحسب التحصيل بنفسه، فالقاعدة دي بتمنع أي نسخة قديمة من إرسال رقم غلط.)
+    if (Math.max(0, num(order.paid_amount)) > 0 && codAmountInput >= orderSaleForCod) codAmountInput = liveRemainingForCod;
     const productValue = Math.max(0, num(body.product_value, 0)) || orderSaleForCod || Math.max(0, num(order.total_price)) || 0;
     const allowOpen = !!num(body.allow_open, order.bosta_allow_open || 0);
     const location = await resolveBostaShipmentLocation({
@@ -14472,7 +14475,10 @@ app.post('/send-to-bosta-group/:groupCode', authRequired, requirePerm('perm_orde
     const receiverPhone = normalizePhone(body.receiver_phone || baseOrder.bosta_receiver_phone || baseOrder.custPhone || '');
     const receiverName = String(body.receiver_name || baseOrder.bosta_receiver_name || baseOrder.custName || '').trim();
     // نفس القاعدة للمجموعة: التحصيل = الإجمالي ناقص المدفوع، وقيمة المنتج مستقلة.
-    const codAmountInput = Math.max(0, num(body.cod, Math.max(0, num(groupRemainingValue))));
+    let codAmountInput = Math.max(0, num(body.cod, Math.max(0, num(groupRemainingValue))));
+    // نفس الحماية للمجموعة: التحصيل ما يبقاش الإجمالي الكامل والعميل دافع جزء.
+    const groupPaidForCod = Math.max(0, roundMoney(Math.max(0, num(groupSaleValue)) - Math.max(0, num(groupRemainingValue))));
+    if (groupPaidForCod > 0 && codAmountInput >= Math.max(0, num(groupSaleValue))) codAmountInput = Math.max(0, num(groupRemainingValue));
     const productValue = Math.max(0, num(body.product_value, 0)) || Math.max(0, num(groupSaleValue)) || Math.max(0, num(baseOrder.total_price)) || 0;
     const allowOpen = !!num(body.allow_open, baseOrder.bosta_allow_open || 0);
     const location = await resolveBostaShipmentLocation({
