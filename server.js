@@ -6996,8 +6996,11 @@ function getOrderCutDimensions(order, mode = null) {
   const ruleValues = bagCutRuleValues(rule);
   // قطعة واحدة (الافتراضي في الكتالوج): العرض = 2×العرض + 2×الجوانب، والطول = الارتفاع + حرفة القاعدة.
   if (layoutMode !== 'pieceByPiece') {
-    const cutWidth = +((width * 2) + (gusset * 2) + ruleValues.allowanceWidth).toFixed(2);
-    const cutLength = +(length + ruleValues.allowanceLength).toFixed(2);
+    // الصيغة الموحدة (زي cutting_optimizer.js و readyBagCutDimensions):
+    // العرض = 2×عرض الشنطة + 2×الجنب + 2 | الطول = طول الشنطة + نصف الجنب + 2.
+    // مفيش سماحية من bag_cut_rules هنا عشان مفيش حساب مزدوج للزيادة.
+    const cutWidth = +(((width * 2) + (gusset * 2) + 2)).toFixed(2);
+    const cutLength = +((length + (gusset / 2) + 2)).toFixed(2);
     return {
       mode: layoutMode,
       cutWidth,
@@ -9955,12 +9958,18 @@ function computeOffcutLayout(order, offcut, mode) {
    بنجرب الاتجاهين ونختار اللي بيركب أحسن. */
 function orderCutDimensionCandidates(order, mode = null) {
   const base = getOrderCutDimensions(order, mode);
-  const w = num(order?.w), l = num(order?.l);
-  const normal = { ...base, bagOrientation: 'normal', orientationLabel: `عرض ${w} × طول ${l}` };
-  if (!(w > 0 && l > 0) || Math.abs(w - l) < 0.001) return [normal];
-  const swappedBase = getOrderCutDimensions({ ...order, w: l, l: w }, mode);
-  const swapped = { ...swappedBase, bagOrientation: 'swapped', orientationLabel: `عرض ${l} × طول ${w} (معكوس)` };
-  return [normal, swapped];
+  const normal = { ...base, bagOrientation: 'normal', orientationLabel: `عرض ${base.cutWidth} × طول ${base.cutLength}` };
+  // الشنطة مقاسها ثابت. اللي بيتعكس هو اتجاه القطعة على الفرخ بس (نفس الأبعاد مدوّرة)،
+  // مش أبعاد الشنطة نفسها.
+  if (!(base.cutWidth > 0 && base.cutLength > 0) || Math.abs(base.cutWidth - base.cutLength) < 0.001) return [normal];
+  const rotated = {
+    ...base,
+    cutWidth: base.cutLength,
+    cutLength: base.cutWidth,
+    bagOrientation: 'rotated',
+    orientationLabel: `عرض ${base.cutLength} × طول ${base.cutWidth} (مدوّرة على الفرخ)`
+  };
+  return [normal, rotated];
 }
 function computeLayout(order, paper, mode) {
   const qty = Math.max(1, num(order.qty));
