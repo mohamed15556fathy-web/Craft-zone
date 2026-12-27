@@ -13634,6 +13634,13 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
     const undoPayload = await buildUndoPayloadFromDefs(orderSnapshotDefs(undoOrderIds));
     const nextUseReadyStock = num(b.useReadyStock, before.useReadyStock) === 1 ? 1 : 0;
     b.useReadyStock = nextUseReadyStock;
+    // المخزن اللي الأوردر بيسحب منه (محلي/مستورد). التغيير مسموح قبل السحب بس،
+    // لأن بعد السحب الرصيد اتخصم من مخزن معيّن ومينفعش يتنقل بالسكوت.
+    const beforeBagOrigin = bagOriginKey(before.bag_origin ?? before.origin);
+    const nextBagOrigin = nextUseReadyStock === 1 ? bagOriginKey(b.bag_origin || beforeBagOrigin) : beforeBagOrigin;
+    if (nextUseReadyStock === 1 && num(before.ready_stock_deducted) === 1 && nextBagOrigin !== beforeBagOrigin) {
+      return res.status(400).json({ error: `الأوردر اتسحب من مخزن ${beforeBagOrigin} بالفعل. ارجّع الكمية للمخزن الأول قبل ما تغيّر المصدر.` });
+    }
     const nextStatus = ensureAllowedOrderStatus({ ...before, useReadyStock: nextUseReadyStock }, b.status || before.status || 'أوردر جديد');
     if (nextUseReadyStock !== 1 && isBackwardFromCut(normalizeOrderStatus(before.status), nextStatus)) return res.status(400).json({ error: 'لا يمكن الرجوع لحالة سابقة بعد القص' });
     if (normalizeOrderStatus(before.status) === 'مرتجع' && ['جاهز للشحن','تم الشحن','تم التسليم'].includes(nextStatus)) {
@@ -13683,7 +13690,7 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
     const handFixCost = calcHandFixCost(b.handle || before.handle || '', num(b.qty), num(b.useReadyStock));
     if (num(b.useReadyStock) === 1 && String(b.printType || '').trim() === 'أوفست') return res.status(400).json({ error: 'السحب من المخزن الجاهز يدعم سادة أو سلك سكرين فقط' });
     if (nextUseReadyStock === 1) {
-      const readyBag = await findReadyBagMatch({ l:b.l || before.l, w:b.w || before.w, color:orderColor, handle:b.handle || before.handle });
+      const readyBag = await findReadyBagMatch({ l:b.l || before.l, w:b.w || before.w, color:orderColor, handle:b.handle || before.handle, origin:nextBagOrigin });
       if (readyBag) b.g = readyBag.gusset;
       else {
         // مطابقة شنطة المخزن مطلوبة بس لما الأوردر بيتحوّل للمخزون أو مقاسه بيتغير فعليًا.
@@ -13713,7 +13720,7 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
       has_breaking: hasBreaking, breaking_sheet_class: breakingSheetClass, form_id: selectedForm ? formId : 0,
       form_name_snapshot:selectedForm?.form_name||'',form_code_snapshot:selectedForm?.form_code||'',form_product_type:selectedForm?.product_type||'',form_family_snapshot:selectedForm?(normalizeFormFamily(selectedForm.form_family)||formFamilyForProductType(selectedForm.product_type)):'',form_construction_mode:normalizeFormConstructionMode(selectedForm?.construction_mode),form_product_length:selectedForm?num(selectedForm.product_length):0,form_product_width:selectedForm?num(selectedForm.product_width):0,form_product_depth:selectedForm?num(selectedForm.product_depth):0,form_piece_count:selectedForm?Math.max(1,Math.round(num(selectedForm.piece_count,1))):1,form_length:selectedForm?num(selectedForm.length):0,form_width:selectedForm?num(selectedForm.width):0,
       has_stretch: hasStretch,
-      priority, due_date: dueDate || null, shipping_cost: shippingCost, notes: nextNotes, order_page_name: nextOrderPageName, ready_stock_deducted: num(before.ready_stock_deducted), bag_returned_to_stock: num(before.bag_returned_to_stock)
+      priority, due_date: dueDate || null, shipping_cost: shippingCost, notes: nextNotes, order_page_name: nextOrderPageName, bag_origin: nextBagOrigin, ready_stock_deducted: num(before.ready_stock_deducted), bag_returned_to_stock: num(before.bag_returned_to_stock)
     };
     await runAsync('BEGIN TRANSACTION');
     try {
@@ -13732,7 +13739,7 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
       const nextBagReturned = num(afterPreview.useReadyStock) === 1 ? (nextReadyStockDeducted ? 0 : num(before.bag_returned_to_stock)) : 0;
       const stretchInfo = stretchMetricsForOrder(afterPreview);
       // لو القاعدة القديمة لسه من غير العمود، تعديل الأوردر ميقفش لأجله.
-      await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [bagOriginKey(b.bag_origin || before.bag_origin || 'محلي'), num(b.id)]).catch((e) => console.error('bag_origin update skipped:', e?.message || e));
+      await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [nextBagOrigin, num(b.id)]).catch((e) => console.error('bag_origin update skipped:', e?.message || e));
       await runAsync(`UPDATE orders SET custName=?,custPhone=?,custAddress=?,orderDate=?,l=?,w=?,g=?,qty=?,color=?,handle=?,handle_color=?,printType=?,colorSpecs=?,total_price=?,paid_amount=?,remaining_amount=?,paymentType=?,status=?,paperGrammage=?,useReadyStock=?,handle_stock_deducted=?,bag_returned_to_stock=?,ready_stock_deducted=?,cost_hand_fix=?,priority=?,due_date=?,shipping_cost=?,product_type=?,paper_type=?,handle_type=?,has_lamination=?,lamination_type=?,lamination_sheet_class=?,has_breaking=?,breaking_sheet_class=?,form_id=?,has_stretch=?,stretch_stock_deducted=?,stretch_length=?,stretch_width=?,stretch_kg=?,notes=?,order_page_name=?,background_ink=? WHERE id=?`, [b.custName || '', nextCustPhone, b.custAddress || '', b.orderDate || today(), num(b.l), num(b.w), num(b.g), num(b.qty), orderColor, b.handle || '', handleColor, nextPrintType, b.colorSpecs || '', total, paid, remaining, paymentType, nextStatus, num(b.paperGrammage), num(b.useReadyStock), nextHandleStockDeducted, nextBagReturned, nextReadyStockDeducted, handFixCost, priority, dueDate || null, shippingCost, orderProductType, paperType, handleType, hasLamination, laminationType, laminationSheetClass, hasBreaking, breakingSheetClass, formId, hasStretch, nextStretchStockDeducted, stretchInfo.length, stretchInfo.width, stretchInfo.kg, nextNotes, nextOrderPageName, num(b.background_ink), num(b.id)]);
       if (isAfterManufacturing(nextStatus) && num(afterPreview.useReadyStock) !== 1 && String(afterPreview.handle || '').trim() === 'بيد' && !num(nextHandleStockDeducted)) {
         await deductHandles({ ...afterPreview, id:num(b.id), handle_stock_deducted:0 }, 'خصم اليد بعد الوصول لمرحلة التصنيع من تعديل الأوردر', { actor:req.user.full_name || req.user.username });
