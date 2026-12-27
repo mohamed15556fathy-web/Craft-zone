@@ -803,15 +803,18 @@ function computeCut(mode, d){
     piecesNeededPerBag: mode === 'pieceByPiece' ? 2 : 1
   };
 }
-function getPlateTier(option){
+function getPlateTier(option, d){
   if(!option) return { size:'-', zincCost:0, printCost:0, rank:999 };
-  const mxW = Math.max(num(option.cutWidth), num(option.cutLength));
-  const mxH = Math.min(num(option.cutWidth), num(option.cutLength));
+  let mxW = Math.max(num(option.cutWidth), num(option.cutLength));
+  let mxH = Math.min(num(option.cutWidth), num(option.cutLength));
+  // مفيش زنكة أكبر من 70×100: التصنيف على مقاس «حته ف حته» (زنكة واحدة).
+  if((mxW > setting('sheet_full_max_long',100) || mxH > setting('sheet_full_max_short',70)) && d && !option.usesFormCut){
+    const pw = num(d.w) + num(d.g) + 2, pl = num(d.l) + (num(d.g)/2) + 2;
+    mxW = Math.max(pw, pl); mxH = Math.min(pw, pl);
+  }
   if(mxW <= setting('sheet_quarter_max_long',50) && mxH <= setting('sheet_quarter_max_short',35)) return { size:'ربع', zincCost:setting('zinc_price_quarter',60), printCost:setting('print_price_quarter',150), rank:1 };
   if(mxW <= setting('sheet_half_max_long',70) && mxH <= setting('sheet_half_max_short',50)) return { size:'نص', zincCost:setting('zinc_price_half',150), printCost:setting('print_price_half',200), rank:2 };
-  if(mxW <= setting('sheet_full_max_long',100) && mxH <= setting('sheet_full_max_short',70)) return { size:'فرخ', zincCost:setting('zinc_price_full',250), printCost:setting('print_price_full',300), rank:3 };
-  // أكبر من 70×100: القطعة بتتقسم نصين → زنكتين بسعر الفرخ الكامل ×2.
-  return { size:'زنكتين (أكبر من 70×100)', zincCost:setting('zinc_price_full',250)*2, printCost:setting('print_price_full',300)*2, rank:999 };
+  return { size:'فرخ', zincCost:setting('zinc_price_full',250), printCost:setting('print_price_full',300), rank:3 };
 }
 // تسعير الخامة بسعرها الواحد: سعر الورق للي بيدخله في المخزن، وسعر اليد.
 // مفيش سعر بيع للخامة ولا هامش عليها — الهامش الوحيد هو هامش الأوردر.
@@ -1056,7 +1059,7 @@ function getPrintingCosts(d, option){
   result.design = setting('design_price', 100);
   if(!butter && d.printType === 'سلك سكرين'){ result.print = Math.max(0, d.qty) * setting('silk_print_price_unit', 2) * (d.backgroundInk ? 2 : 1); return result; }
   if(butter || d.printType === 'أوفست'){
-    const tier = getPlateTier(option);
+    const tier = getPlateTier(option, d);
     const piecesNeededPerBag = Math.max(0.000001, num(option?.piecesNeededPerBag, option?.layoutKey === 'pieceByPiece' ? 2 : 1));
     const unitsForPrint = Math.max(0, d.qty) * piecesNeededPerBag;
     const printSheets = unitsForPrint;

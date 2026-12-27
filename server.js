@@ -7031,14 +7031,18 @@ function sheetSizeLimits() {
     full: { long: getCachedNumberSetting('sheet_full_max_long', 100, 0), short: getCachedNumberSetting('sheet_full_max_short', 70, 0) }
   };
 }
-function getPlateTierFromDims(cutWidth, cutLength) {
-  const mxW = Math.max(num(cutWidth), num(cutLength)), mxH = Math.min(num(cutWidth), num(cutLength));
+function getPlateTierFromDims(cutWidth, cutLength, order = null) {
   const limits = sheetSizeLimits();
+  let mxW = Math.max(num(cutWidth), num(cutLength)), mxH = Math.min(num(cutWidth), num(cutLength));
+  // مفيش زنكة أكبر من 70×100: القص يبقى حته ف حته إجباري، والتصنيف على مقاس القطعة الصغيرة (زنكة واحدة).
+  if ((mxW > limits.full.long || mxH > limits.full.short) && order) {
+    const piece = getOrderCutDimensions(order, 'pieceByPiece');
+    mxW = Math.max(num(piece.cutWidth), num(piece.cutLength));
+    mxH = Math.min(num(piece.cutWidth), num(piece.cutLength));
+  }
   if (mxW <= limits.quarter.long && mxH <= limits.quarter.short) return { zincCost: getCachedNumberSetting('zinc_price_quarter', 60, 0), printCost: getCachedNumberSetting('print_price_quarter', 150, 0) };
   if (mxW <= limits.half.long && mxH <= limits.half.short) return { zincCost: getCachedNumberSetting('zinc_price_half', 150, 0), printCost: getCachedNumberSetting('print_price_half', 200, 0) };
-  if (mxW <= limits.full.long && mxH <= limits.full.short) return { zincCost: getCachedNumberSetting('zinc_price_full', 250, 0), printCost: getCachedNumberSetting('print_price_full', 300, 0) };
-  // أكبر من 70×100: القطعة بتتقسم نصين → زنكتين بسعر الفرخ الكامل ×2 (زنكة وطباعة).
-  return { zincCost: getCachedNumberSetting('zinc_price_full', 250, 0) * 2, printCost: getCachedNumberSetting('print_price_full', 300, 0) * 2 };
+  return { zincCost: getCachedNumberSetting('zinc_price_full', 250, 0), printCost: getCachedNumberSetting('print_price_full', 300, 0) };
 }
 // مقاس القطعة اللي بيتصنّف عليه الزنكة (فورمة أو قص عادي) — بنفس منطق sheetClassForOrder.
 function plateCutDimsForOrder(order = {}) {
@@ -7128,14 +7132,12 @@ function estimateOrderPlateCost(order) {
   return roundMoney(tier.zincCost * colorsCount);
 }
 function getPlateTierForOrder(order = {}) {
-  // الزنكة صندوق مقاسات: 35×50 / 50×70 / 70×100، واللي أكبر من 70×100 بيتقسم نصين → زنكتين.
+  // الزنكة صندوق مقاسات: 35×50 / 50×70 / 70×100. اللي أكبر من 70×100 يتحسب على مقاس «حته ف حته» (زنكة واحدة).
   const requestedClass = normalizeSheetClass(order?.breaking_sheet_class);
   if (requestedClass === 'auto' && plateExceedsFullSheet(order)) {
-    return {
-      sheetClass: 'oversize',
-      zincCost: getCachedNumberSetting('zinc_price_full', 250, 0) * 2,
-      printCost: getCachedNumberSetting('print_price_full', 300, 0) * 2
-    };
+    const piece = getOrderCutDimensions(order, 'pieceByPiece');
+    const tier = getPlateTierFromDims(piece.cutWidth, piece.cutLength);
+    return { sheetClass: 'pieceByPiece', zincCost: tier.zincCost, printCost: tier.printCost };
   }
   const sheetClass = sheetClassForStage(order, 'breaking');
   return {
@@ -7199,7 +7201,7 @@ function calcAutoOrderCosts(order) {
   }
   if (butterPaper || printType === 'أوفست') {
     const { cutWidth, cutLength, piecesNeededPerBag } = getOrderCutDimensions(order);
-    const tier = num(order?.has_breaking) === 1 ? getPlateTierForOrder(order) : getPlateTierFromDims(cutWidth, cutLength);
+    const tier = num(order?.has_breaking) === 1 ? getPlateTierForOrder(order) : getPlateTierFromDims(cutWidth, cutLength, order);
     const colorsCount = inferOffsetColorsCount(order);
     const unitsForPrint = Math.max(0, qty) * piecesNeededPerBag;
     const perRun = Math.max(1, getCachedNumberSetting('offset_print_units_per_run', 1000, 1));
