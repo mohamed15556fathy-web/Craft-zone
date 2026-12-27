@@ -6278,13 +6278,29 @@ async function subtractBagStock(order, note, opts = {}) {
   return { deducted: true, bag_id: bag.id, history_id: hist.lastID };
 }
 
+// المخزن بيتحدد تلقائيًا حسب اللي موجود جاهز فعلاً: بنفضّل المخزن المسجل على الأوردر،
+// ولو مفيش فيه رصيد يغطي الكمية بنروح للمخزن التاني اللي فيه نفس الشنطة.
+async function resolveReadyBagOrigin(order = {}) {
+  const preferred = bagOriginKey(order.bag_origin ?? order.origin);
+  const other = preferred === 'محلي' ? 'مستورد' : 'محلي';
+  const need = Math.max(0, Math.trunc(num(order.qty)));
+  const keys = { l: order.l, w: order.w, g: order.g, color: order.color, handle: order.handle };
+  const prefBag = await findBagRowByKeys({ ...keys, bag_origin: preferred });
+  const otherBag = await findBagRowByKeys({ ...keys, bag_origin: other });
+  if (prefBag && num(prefBag.total_qty) >= need) return { origin: preferred, bag: prefBag, switched: false };
+  if (otherBag && num(otherBag.total_qty) >= need) return { origin: other, bag: otherBag, switched: true };
+  if (prefBag) return { origin: preferred, bag: prefBag, switched: false };
+  if (otherBag) return { origin: other, bag: otherBag, switched: true };
+  return { origin: preferred, bag: null, switched: false };
+}
 async function getReadyStockAvailability(order = {}) {
   const qty = Math.max(0, Math.trunc(num(order.qty)));
   const deducted = num(order.ready_stock_deducted) === 1;
-  const bag = await findBagRowByKeys(order);
+  const resolved = await resolveReadyBagOrigin(order);
+  const bag = resolved.bag;
   const available = Math.max(0, Math.trunc(num(bag?.total_qty)));
   const missing = deducted ? 0 : Math.max(0, qty - available);
-  return { bag, available, required: qty, missing, deducted, has_match: !!bag };
+  return { bag, available, required: qty, missing, deducted, has_match: !!bag, origin: resolved.origin, origin_switched: resolved.switched };
 }
 function isReadyStockShippingStatus(status = '') {
   return ['جاهز للشحن','تم الشحن','تم التسليم'].includes(normalizeOrderStatus(status));
@@ -6300,8 +6316,9 @@ async function deductReadyBagStockIfNeeded(order = {}, note = '', opts = {}) {
     return { skipped: true, reason: 'existing-source', history_id: existingMovement.id, bag_id: existingMovement.bag_id };
   }
   const info = await getReadyStockAvailability(order);
-  if (!info.bag) throw new Error(`لا يمكن جعل الأوردر جاهز للشحن: مفيش رصيد بالمصدر ده (${bagOriginKey(order.bag_origin ?? order.origin)}) في مخزن الشنط الجاهزة`);
-  if (info.available < info.required) throw new Error(`لا يمكن جعل الأوردر جاهز للشحن: الكمية ناقصة في مخزن الشنط الجاهزة. المطلوب ${info.required} والمتاح ${info.available}`);
+  if (!info.bag) throw new Error(`لا يمكن جعل الأوردر جاهز للشحن: مفيش رصيد للمقاس ده في مخزن الشنط الجاهزة (لا محلي ولا مستورد)`);
+  if (info.available < info.required) throw new Error(`لا يمكن جعل الأوردر جاهز للشحن: الكمية ناقصة في مخزن ${info.origin}. المطلوب ${info.required} والمتاح ${info.available}`);
+  if (info.origin_switched) await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [info.origin, num(order.id)]).catch(() => {});
   const eventDate = normalizeDateOnly(opts?.date || opts?.eventDate || '', today());
   await runAsync(`UPDATE bags SET total_qty=COALESCE(total_qty,0)-? WHERE id=?`, [info.required, info.bag.id]);
   await runAsync(`INSERT INTO bags_history (bag_id,order_id,type,qty,date,color,handle,length,width,gusset,note,source_type,source_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, [info.bag.id, num(order.id), 'sub', info.required, eventDate, info.bag.color, info.bag.handle, info.bag.length, info.bag.width, info.bag.gusset, note || `خصم من مخزن الشنط عند تجهيز الأوردر #${num(order.id)} للشحن`, sourceType, sourceRef]);
@@ -6776,7 +6793,17 @@ async function enrichOrders(rows = [], opts = {}) {
       const required = Math.max(0, Math.trunc(num(row.qty)));
       const deducted = num(row.ready_stock_deducted) === 1;
       const rowOrigin = bagOriginKey(row.bag_origin ?? row.origin);
-      const stockBag = bagOriginMap.get(bagOriginMapKey(row.l, row.w, row.g, row.color, row.handle, rowOrigin)) || null;
+      const altOrigin = rowOrigin === 'محلي' ? 'مستورد' : 'محلي';
+      const preferredBag = bagOriginMap.get(bagOriginMapKey(row.l, row.w, row.g, row.color, row.handle, rowOrigin)) || null;
+      const altBag = bagOriginMap.get(bagOriginMapKey(row.l, row.w, row.g, row.color, row.handle, altOrigin)) || null;
+      // نفس منطق السحب: المخزن المسجل لو فيه رصيد يغطي، وإلا المخزن التاني اللي فيه رصيد.
+      let stockBag = null;
+      let stockOrigin = rowOrigin;
+      let stockOriginAuto = 0;
+      if (preferredBag && num(preferredBag.total_qty) >= required) { stockBag = preferredBag; }
+      else if (altBag && num(altBag.total_qty) >= required) { stockBag = altBag; stockOrigin = altOrigin; stockOriginAuto = 1; }
+      else if (preferredBag) { stockBag = preferredBag; }
+      else if (altBag) { stockBag = altBag; stockOrigin = altOrigin; stockOriginAuto = 1; }
       const available = Math.max(0, Math.trunc(num(stockBag?.total_qty)));
       const missing = deducted ? 0 : Math.max(0, required - available);
       row.ready_stock_deducted = num(row.ready_stock_deducted);
@@ -6784,9 +6811,10 @@ async function enrichOrders(rows = [], opts = {}) {
       row.ready_stock_required_qty = required;
       row.ready_stock_missing_qty = missing;
       row.ready_stock_has_match = stockBag ? 1 : 0;
-      row.ready_stock_origin = rowOrigin;
+      row.ready_stock_origin = stockOrigin;
+      row.ready_stock_origin_auto = stockOriginAuto;
       row.ready_stock_stock_status = deducted ? 'deducted' : (missing > 0 ? 'missing' : 'available');
-      row.ready_stock_stock_message = deducted ? 'تم سحب الكمية من المخزن' : (!stockBag ? `مفيش رصيد بمخزن ${rowOrigin} للمقاس ده` : (missing > 0 ? `ناقص بمخزن ${rowOrigin}: المطلوب ${required} والمتاح ${available}` : `متاح بمخزن ${rowOrigin}: ${available}`));
+      row.ready_stock_stock_message = deducted ? 'تم سحب الكمية من المخزن' : (!stockBag ? `مفيش رصيد للمقاس ده في مخزن الشنط الجاهزة` : (missing > 0 ? `ناقص بمخزن ${stockOrigin}: المطلوب ${required} والمتاح ${available}` : `متاح بمخزن ${stockOrigin}: ${available}`));
     } else {
       row.ready_stock_deducted = 0;
       row.ready_stock_available_qty = 0;
@@ -13326,13 +13354,20 @@ app.post('/update-status', authRequired, requirePerm('perm_change_status'), asyn
       if (!req.body.confirmHandleInstall) return res.status(400).json({ error: 'لازم تأكيد تركيب اليد أولاً' });
     }
     const needsReadyStockDeduction = num(before.useReadyStock) === 1 && isReadyStockShippingStatus(status) && !num(before.ready_stock_deducted);
+    let autoOriginNote = '';
     if (needsReadyStockDeduction) {
       const info = await getReadyStockAvailability(before);
-      if (!info.bag) return res.status(400).json({ error: `لا يمكن تغيير الحالة إلى جاهز للشحن: مفيش رصيد بالمصدر ده (${bagOriginKey(before.bag_origin ?? before.origin)}) في مخزن الشنط الجاهزة` });
-      if (info.available < info.required) return res.status(400).json({ error: `لا يمكن تغيير الحالة إلى جاهز للشحن: الكمية ناقصة في مخزن الشنط الجاهزة. المطلوب ${info.required} والمتاح ${info.available}` });
+      if (!info.bag) return res.status(400).json({ error: 'لا يمكن تغيير الحالة إلى جاهز للشحن: مفيش رصيد للمقاس ده في مخزن الشنط الجاهزة (لا محلي ولا مستورد)' });
+      if (info.available < info.required) return res.status(400).json({ error: `لا يمكن تغيير الحالة إلى جاهز للشحن: الكمية ناقصة في مخزن ${info.origin}. المطلوب ${info.required} والمتاح ${info.available}` });
+      // المخزن بيتحدد تلقائيًا حسب الرصيد المتاح، والاختيار اليدوي بيفضل لو فيه رصيد يغطي.
+      if (info.origin_switched) {
+        before.bag_origin = info.origin;
+        await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [info.origin, id]).catch(() => {});
+        autoOriginNote = ` | سحب من مخزن ${info.origin} تلقائيًا حسب الرصيد`;
+      }
     }
     let paid = num(before.paid_amount), remaining = num(before.remaining_amount), paymentType = before.paymentType || 'لم يتم الدفع';
-    let note = 'تغيير حالة';
+    let note = 'تغيير حالة' + autoOriginNote;
     let deliveryPaymentAmount = 0;
     const autoSettleDeliveryPayment = status === 'تم التسليم' && (req.body.settlePayment || isBostaOrderRecord(before));
     if (status === 'تم التسليم' && num(before.total_price) > 0) {
@@ -13692,7 +13727,7 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
     // المخزن اللي الأوردر بيسحب منه (محلي/مستورد). التغيير مسموح قبل السحب بس،
     // لأن بعد السحب الرصيد اتخصم من مخزن معيّن ومينفعش يتنقل بالسكوت.
     const beforeBagOrigin = bagOriginKey(before.bag_origin ?? before.origin);
-    const nextBagOrigin = nextUseReadyStock === 1 ? bagOriginKey(b.bag_origin || beforeBagOrigin) : beforeBagOrigin;
+    let nextBagOrigin = nextUseReadyStock === 1 ? bagOriginKey(b.bag_origin || beforeBagOrigin) : beforeBagOrigin;
     if (nextUseReadyStock === 1 && num(before.ready_stock_deducted) === 1 && nextBagOrigin !== beforeBagOrigin) {
       return res.status(400).json({ error: `الأوردر اتسحب من مخزن ${beforeBagOrigin} بالفعل. ارجّع الكمية للمخزن الأول قبل ما تغيّر المصدر.` });
     }
@@ -13745,7 +13780,10 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
     const handFixCost = calcHandFixCost(b.handle || before.handle || '', num(b.qty), num(b.useReadyStock));
     if (num(b.useReadyStock) === 1 && String(b.printType || '').trim() === 'أوفست') return res.status(400).json({ error: 'السحب من المخزن الجاهز يدعم سادة أو سلك سكرين فقط' });
     if (nextUseReadyStock === 1) {
-      const readyBag = await findReadyBagMatch({ l:b.l || before.l, w:b.w || before.w, color:orderColor, handle:b.handle || before.handle, origin:nextBagOrigin });
+      // المخزن بيتحدد تلقائيًا حسب الرصيد: المخزن المسجل لو فيه رصيد يغطي، وإلا التاني اللي فيه نفس الشنطة.
+      const resolvedBag = await resolveReadyBagOrigin({ ...before, l:b.l || before.l, w:b.w || before.w, g:b.g || before.g, color:orderColor, handle:b.handle || before.handle, qty:b.qty || before.qty, bag_origin:nextBagOrigin });
+      if (resolvedBag.bag && resolvedBag.origin !== nextBagOrigin && num(before.ready_stock_deducted) !== 1) nextBagOrigin = resolvedBag.origin;
+      const readyBag = resolvedBag.bag || await findReadyBagMatch({ l:b.l || before.l, w:b.w || before.w, color:orderColor, handle:b.handle || before.handle, origin:nextBagOrigin });
       if (readyBag) b.g = readyBag.gusset;
       else {
         // مطابقة شنطة المخزن مطلوبة بس لما الأوردر بيتحوّل للمخزون أو مقاسه بيتغير فعليًا.

@@ -1334,8 +1334,9 @@ function readyStockLabel(o){
     tags.push(`<div class="ready-stock-tag" style="margin-top:6px;background:rgba(74,222,128,.12);border-color:rgba(74,222,128,.45);color:#86efac">🧩 ${o.group_code}</div>`);
     return tags.join('');
   }
-  const readyOrigin=String(o.bag_origin||o.origin||'').trim();
-  const base = Number(o.useReadyStock||0)===1 ? `<div class="ready-stock-tag">📦 مخزن الشنط الجاهزة${readyOrigin?' · '+esc(readyOrigin):''}</div>` : '<div class="order-source-empty">تصنيع جديد</div>';
+  const readyOrigin=String(o.ready_stock_origin||o.bag_origin||o.origin||'').trim();
+  const autoOrigin=Number(o.ready_stock_origin_auto||0)===1;
+  const base = Number(o.useReadyStock||0)===1 ? `<div class="ready-stock-tag">📦 مخزن الشنط الجاهزة${readyOrigin?' · '+esc(readyOrigin):''}${autoOrigin?' <small>(تلقائي)</small>':''}</div>` : '<div class="order-source-empty">تصنيع جديد</div>';
   return base + readyStockShortageHtml(o) + groupBadge(o);
 }
 function groupStatusHtml(o){
