@@ -6775,6 +6775,8 @@ async function enrichOrders(rows = [], opts = {}) {
     row.bag_sell_price = num(bag?.sell_price);
     row.ready_stock_purchase_total = +(num(bag?.buy_price) * num(row.qty)).toFixed(2);
     row.ready_stock_sale_total = +(num(bag?.sell_price) * num(row.qty)).toFixed(2);
+    // التصنيع الجديد مالوش مخزن: بنشيل قيمة المخزن من الرد خالص عشان متظهرش في أي شاشة.
+    if (num(row.useReadyStock) !== 1) row.bag_origin = '';
     if (num(row.useReadyStock) === 1) {
       const required = Math.max(0, Math.trunc(num(row.qty)));
       const deducted = num(row.ready_stock_deducted) === 1;
@@ -13275,7 +13277,7 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
     });
     // مصدر الشنط الجاهزة اللي الأوردر هيتخصم منه (محلي/مستورد) — افتراضي محلي.
     if (num(b.useReadyStock) === 1 || String(b.useReadyStock || '').trim() === '1') {
-      const bagOriginForOrder = bagOriginKey(b.bag_origin);
+      const bagOriginForOrder = num(b.useReadyStock) === 1 ? bagOriginKey(b.bag_origin) : '';
       for (const cid of createdIds) await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [bagOriginForOrder, num(cid)]).catch((e) => console.error('bag_origin update skipped:', e?.message || e));
     }
     res.json({ success: true, id: createdIds[0], ids: createdIds, group_code: bundleCode, items_count: items.length });
@@ -13695,7 +13697,7 @@ app.post('/update-order', authRequired, requirePerm('perm_edit_order'), upload.a
     // المخزن اللي الأوردر بيسحب منه (محلي/مستورد). التغيير مسموح قبل السحب بس،
     // لأن بعد السحب الرصيد اتخصم من مخزن معيّن ومينفعش يتنقل بالسكوت.
     const beforeBagOrigin = bagOriginKey(before.bag_origin ?? before.origin);
-    const nextBagOrigin = nextUseReadyStock === 1 ? bagOriginKey(b.bag_origin || beforeBagOrigin) : beforeBagOrigin;
+    const nextBagOrigin = nextUseReadyStock === 1 ? bagOriginKey(b.bag_origin || beforeBagOrigin) : '';
     if (nextUseReadyStock === 1 && num(before.ready_stock_deducted) === 1 && nextBagOrigin !== beforeBagOrigin) {
       return res.status(400).json({ error: `الأوردر اتسحب من مخزن ${beforeBagOrigin} بالفعل. ارجّع الكمية للمخزن الأول قبل ما تغيّر المصدر.` });
     }
