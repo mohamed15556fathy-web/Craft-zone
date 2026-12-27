@@ -579,18 +579,19 @@ function currentBostaOrder(){
   return ordersData.find(x=>Number(x.id)===Number(window.currentBostaOrderId||0)) || null;
 }
 function getBostaProductValueDefault(order){
-  const saved = Number(order?.bosta_product_value || 0);
-  if(saved > 0) return saved;
+  // قيمة المنتج = إجمالي الأوردر الحقيقي دايمًا، ومش بتتأثر بمبلغ التحصيل ولا بقيمة قديمة متحفوظة.
+  const total = Number(order?.total_price || 0);
+  if(total > 0) return total;
   if(order?.is_group){
-    const grouped = Number(order?.total_price_display || order?.total_price || 0);
+    const grouped = Number(order?.total_price_display || 0);
     if(grouped > 0) return grouped;
   }
   const displayed = Number(getDisplayedOrderTotal(order) || 0);
   if(displayed > 0) return displayed;
   const readySale = Number(order?.ready_stock_sale_total || 0);
   if(readySale > 0) return readySale;
-  const total = Number(order?.total_price || 0);
-  if(total > 0) return total;
+  const saved = Number(order?.bosta_product_value || 0);
+  if(saved > 0) return saved;
   // قيمة المنتج مالهاش علاقة بمبلغ التحصيل: بترجع لإجمالي الأوردر أو للمتبقي بس.
   return Math.max(0, Number(order?.remaining_amount || 0));
 }
@@ -3894,7 +3895,7 @@ async function openBostaModalByContext(order,opts={}){
   const livePaid = Math.max(0, Number(order.paid_amount||0));
   const defaultCod = liveTotal>0 ? Math.max(0, liveTotal-livePaid) : Math.max(0, Number(order.remaining_amount||0));
   // قيمة المنتج = إجمالي الأوردر الحقيقي، ومربوطة بمبلغ التحصيل.
-  const defaultProductValue = Number(getBostaProductValueDefault(order)||0) || liveTotal || defaultCod || 0;
+  const defaultProductValue = liveTotal || Number(getBostaProductValueDefault(order)||0) || defaultCod || 0;
   b_cod.value=defaultCod;
   b_product_value.value=defaultProductValue;
   window.currentBostaProductManual = false;
