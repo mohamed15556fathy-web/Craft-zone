@@ -13319,7 +13319,7 @@ app.post('/update-status', authRequired, requirePerm('perm_change_status'), asyn
     const needsReadyStockDeduction = num(before.useReadyStock) === 1 && isReadyStockShippingStatus(status) && !num(before.ready_stock_deducted);
     if (needsReadyStockDeduction) {
       const info = await getReadyStockAvailability(before);
-      if (!info.bag) return res.status(400).json({ error: `لا يمكن تغيير الحالة إلى جاهز للشحن: مفيش رصيد بالمصدر ده (${bagOriginKey(order.bag_origin)}) في مخزن الشنط الجاهزة` });
+      if (!info.bag) return res.status(400).json({ error: `لا يمكن تغيير الحالة إلى جاهز للشحن: مفيش رصيد بالمصدر ده (${bagOriginKey(before.bag_origin ?? before.origin)}) في مخزن الشنط الجاهزة` });
       if (info.available < info.required) return res.status(400).json({ error: `لا يمكن تغيير الحالة إلى جاهز للشحن: الكمية ناقصة في مخزن الشنط الجاهزة. المطلوب ${info.required} والمتاح ${info.available}` });
     }
     let paid = num(before.paid_amount), remaining = num(before.remaining_amount), paymentType = before.paymentType || 'لم يتم الدفع';
