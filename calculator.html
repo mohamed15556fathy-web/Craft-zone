@@ -1074,10 +1074,30 @@ function getPrintingCosts(d, option){
   }
   return result;
 }
+// مقاسات الأفرخ الافتراضية من الإعدادات: بتفضّل الفرخ اللي مقاسه في القائمة،
+// وبعدها الأقل هدر. لو مفيش أي فرخ من القائمة بيشتغل الترتيب القديم زي ما هو.
+function defaultSheetSizes(){
+  const raw = String((stageSettings && stageSettings.cut_sheet_sizes) || '');
+  return raw.split(',').map(part=>{
+    const m = part.trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)$/);
+    return m ? { a: Number(m[1]), b: Number(m[2]) } : null;
+  }).filter(Boolean);
+}
+function isDefaultSheet(option){
+  const sizes = defaultSheetSizes();
+  if(!sizes.length) return false;
+  const w = num(option.sheetWidth), h = num(option.sheetHeight);
+  return sizes.some(s => (Math.abs(s.a - w) < 0.5 && Math.abs(s.b - h) < 0.5) || (Math.abs(s.a - h) < 0.5 && Math.abs(s.b - w) < 0.5));
+}
 function chooseBestOption(options){
+  const anyDefault = options.some(isDefaultSheet);
   return options.sort((x,y)=>{
     const xa = x.availableSheets >= x.neededSheets, ya = y.availableSheets >= y.neededSheets;
     if(xa !== ya) return xa ? -1 : 1;
+    if(anyDefault){
+      const xd = isDefaultSheet(x), yd = isDefaultSheet(y);
+      if(xd !== yd) return xd ? -1 : 1;
+    }
     if(x.wastePercent !== y.wastePercent) return x.wastePercent - y.wastePercent;
     if(x.paperCost !== y.paperCost) return x.paperCost - y.paperCost;
     return x.piecesPerSheet - y.piecesPerSheet;

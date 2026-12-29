@@ -18331,7 +18331,10 @@ const STAGE_SETTING_DEFAULTS = {
   default_price_butter_paper:0, default_price_couche:0, default_price_bristol_couche:0
 };
 function stageSettingsPayload() {
-  return Object.fromEntries(Object.entries(STAGE_SETTING_DEFAULTS).map(([key, def]) => [key, getCachedNumberSetting(key, def, 0)]));
+  const payload = Object.fromEntries(Object.entries(STAGE_SETTING_DEFAULTS).map(([key, def]) => [key, getCachedNumberSetting(key, def, 0)]));
+  // مقاسات الأفرخ الافتراضية (نص: 50x100,70x100,...) — الحاسبة بتقراها وتفضّل الأقل هدر منها.
+  payload.cut_sheet_sizes = String(getCachedSetting('cut_sheet_sizes', '') || '');
+  return payload;
 }
 
 const FORM_PRODUCT_TYPES = ['شنط','أكياس سندوتش','علب بطاطس','باكيتات بطاطس','كريب','علب برجر','أخرى'];
