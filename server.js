@@ -11256,14 +11256,33 @@ async function traderPaperPlan(order = {}) {
     .filter(p => paperMatchesOrderTypeAndColor(order, p))
     .filter(p => wantedGram <= 0 || Math.abs(traderPortalNumber(p.grammage) - wantedGram) < 0.001)
     .filter(p => traderPortalNumber(p.buy_price_kg) > 0);
+  // نفس منطق حاسبة الويب: الفرخ اللي مقاسه في «مقاسات الأفرخ الافتراضية» الأول،
+  // وبعدها الأقل هدر، وبعدها الأقل تكلفة. لو مفيش أي مقاس من القائمة يبقى الأقل تكلفة زي الأول.
+  const defaultSizes = String(getCachedSetting('cut_sheet_sizes', '') || '')
+    .split(',').map(part => {
+      const m = String(part).trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)$/);
+      return m ? [Number(m[1]), Number(m[2])] : null;
+    }).filter(Boolean);
+  const matchesDefaultSize = (layout) => defaultSizes.some(([a, b]) =>
+    (Math.abs(a - traderPortalNumber(layout.sheetWidth)) < 0.5 && Math.abs(b - traderPortalNumber(layout.sheetHeight)) < 0.5) ||
+    (Math.abs(a - traderPortalNumber(layout.sheetHeight)) < 0.5 && Math.abs(b - traderPortalNumber(layout.sheetWidth)) < 0.5));
   let best = null;
   for (const paper of rows) {
+    let paperBest = null;
     for (const mode of ['pieceByPiece', 'singlePiece']) {
       const layout = computeLayout(order, paper, mode);
       if (!layout) continue;
       const cost = roundMoney(traderPortalNumber(layout.neededKg) * traderPortalNumber(paper.buy_price_kg));
-      if (!best || cost < best.cost) best = { cost, paperLabel: paperLabelBase(paper), paperId: num(paper.id), layout };
+      const candidate = { cost, paperLabel: paperLabelBase(paper), paperId: num(paper.id), layout };
+      if (!paperBest || traderPortalNumber(layout.wastePercent) < traderPortalNumber(paperBest.layout.wastePercent)) paperBest = candidate;
     }
+    if (!paperBest) continue;
+    const cand = { ...paperBest, onDefaultSheet: matchesDefaultSize(paperBest.layout) ? 1 : 0 };
+    if (!best) { best = cand; continue; }
+    if (cand.onDefaultSheet !== best.onDefaultSheet) { if (cand.onDefaultSheet) best = cand; continue; }
+    const cw = traderPortalNumber(cand.layout.wastePercent), bw = traderPortalNumber(best.layout.wastePercent);
+    if (cw < bw - 0.0001) { best = cand; continue; }
+    if (Math.abs(cw - bw) <= 0.0001 && cand.cost < best.cost) best = cand;
   }
   if (best) return best;
   const kgPrice = String(order.color || '').trim() === 'أبيض'
