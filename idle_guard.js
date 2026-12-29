@@ -83,8 +83,8 @@
       showLocationGate(msg);
     }, {enableHighAccuracy:true, timeout:20000, maximumAge:0});
   }
-  // الموقع بيتحدث كل 5 دقايق طول ما الصفحة مفتوحة (مش مرة واحدة).
-  loadSettings().then(()=>{ sendLocationOnce(); setInterval(function(){ sendLocationOnce(); }, 300000); ping(); });
+  // الويب بيسجل مكان الفتح مرة واحدة بس (مفيش تتبع مستمر على الويب).
+  loadSettings().then(()=>{ sendLocationOnce(); ping(); });
   setInterval(ping, 30000);
 })();
 

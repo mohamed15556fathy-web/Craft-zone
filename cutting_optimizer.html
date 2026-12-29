@@ -457,7 +457,7 @@ async function refreshCuttingOptimizerLists(){
 
 window.addEventListener('DOMContentLoaded',async()=>{try{const fresh=await authFetch('/current-user');user=fresh.user||user;localStorage.setItem('user',JSON.stringify(user));if(!hasPerm('perm_cutting_optimizer')){location.replace('index.html');return;}applyQueryPrefill();const [data,templatesResult]=await Promise.all([authFetch('/cutting-optimizer-stock-data'),authFetch('/cutting-optimizer-templates').catch(error=>({__error:error.message||String(error)})),loadOptimizerWorkCustodyUsers()]);paperRows=Array.isArray(data.paper)?data.paper:[];readyBagRows=Array.isArray(data.bags)?data.bags:[];handleRows=Array.isArray(data.handles)?data.handles:[];if(Array.isArray(templatesResult)){savedTemplates=templatesResult;renderTemplateOptions();}else if(templatesResult?.__error){templateStatus.innerHTML=`<span class="bad">تعذر تحميل الشغل المحفوظ: ${esc(templatesResult.__error)}</span>`;}refreshStockInfo();updateSourceUI();document.getElementById('productionModal').addEventListener('click',event=>{if(event.target.id==='productionModal')closeOptimizerProductionModal();});}catch(error){statusBox.innerHTML=`<span class="bad">${esc(error.message||'تعذر فتح مخطط القص')}</span>`;}});
 </script>
-<script src="idle_guard.js?v=10.21.20"></script>
+<script src="idle_guard.js?v=10.21.24"></script>
 <script id="auth-flicker-release">(function(){function done(){document.documentElement.classList.remove('auth-loading');document.documentElement.classList.add('auth-ready');}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',done,{once:true});else done();setTimeout(done,1200);})();</script>
 </body>
 </html>
