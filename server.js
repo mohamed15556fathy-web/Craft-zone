@@ -12087,6 +12087,22 @@ app.get('/live-locations', authRequired, requireAnyPerm('perm_view_users', 'perm
       FROM user_sessions_history
       WHERE COALESCE(is_active,1)=1 AND logout_at IS NULL AND COALESCE(login_at,'') >= ?
       ORDER BY COALESCE(location_at, login_at) DESC LIMIT 200`, [since]);
+    // آخر موقع لكل مستخدم في الفترة — ممكن يكون اتسجل على صف جلسة تاني لنفس المستخدم.
+    const latestByUser = {};
+    for (const loc of await allAsync(`SELECT username, location_at, latitude, longitude, location_accuracy, maps_url
+      FROM user_sessions_history
+      WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND COALESCE(location_at,'') >= ?
+      ORDER BY location_at DESC LIMIT 500`, [since])) {
+      const key = String(loc.username || '');
+      if (!latestByUser[key]) latestByUser[key] = loc;
+    }
+    rows.forEach(r => {
+      const key = String(r.username || '');
+      const latest = latestByUser[key];
+      const rowAt = String(r.location_at || '');
+      const latestAt = latest ? String(latest.location_at || '') : '';
+      if (latest && latestAt > rowAt) { r.location_at = latest.location_at; r.latitude = latest.latitude; r.longitude = latest.longitude; r.location_accuracy = latest.location_accuracy; r.maps_url = latest.maps_url; }
+    });
     const traders = new Set((await allAsync(`SELECT u.username FROM users u WHERE u.role='trader' AND COALESCE(u.trader_id,0) > 0`)).map(r => String(r.username || '').trim()));
     res.json({
       generated_at: new Date().toISOString(),
