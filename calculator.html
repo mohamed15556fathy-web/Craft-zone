@@ -666,6 +666,8 @@ function hasBagSize(d){
 function toggleVirtualSheetBox(){
   const nowHidden = virtualSheetCard.classList.toggle('hidden');
   toggleVirtualSheetBtn.textContent = nowHidden ? 'إعدادات الفرخ اليدوية' : 'إخفاء الإعدادات اليدوية';
+  // زراير الجرام بتختفي أول ما يفتح الإعدادات اليدوية.
+  renderGramFilters();
 }
 function useDefaultSheetMode(){
   virtualSheetEnabled = true;
@@ -1233,7 +1235,7 @@ function selectCutMode(mode){
 }
 function renderGramFilters(){
   // زراير الجرام تظهر في وضع الأفرخ التلقائي بس — تختفي في «المخزن» وفي الفرخ اليدوي.
-  const automaticMode = virtualSheetEnabled && !virtualDimsEdited;
+  const automaticMode = virtualSheetEnabled && !virtualDimsEdited && virtualSheetCard.classList.contains('hidden');
   if(!automaticMode){
     gramFilterWrap.innerHTML = '';
     gramFilterWrap.classList.add('hidden');
