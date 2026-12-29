@@ -1207,8 +1207,8 @@ function renderCutModeControls(){
   cutModeWrap.innerHTML = `
     <span class="label">طريقة القص في الرسمة:</span>
     <button type="button" class="cut-mode-btn ${autoActive?'active':''}" onclick="selectCutMode('auto')" ${baseOptions.length?'':'disabled'}>تلقائي</button>
-    <button type="button" class="cut-mode-btn ${singleActive?'active':''}" onclick="selectCutMode('singlePiece')" ${singleCount?'':'disabled'}>حتة واحدة ${singleCount?`(${singleCount} خيار)`:''}</button>
-    <button type="button" class="cut-mode-btn ${pieceActive?'active':''}" onclick="selectCutMode('pieceByPiece')" ${pieceCount?'':'disabled'}>حتة ف حتة ${pieceCount?`(${pieceCount} خيار)`:''}</button>
+    <button type="button" class="cut-mode-btn ${singleActive?'active':''}" onclick="selectCutMode('singlePiece')" ${singleCount?'':'disabled'}>حتة واحدة</button>
+    <button type="button" class="cut-mode-btn ${pieceActive?'active':''}" onclick="selectCutMode('pieceByPiece')" ${pieceCount?'':'disabled'}>حتة ف حتة</button>
     <div class="cut-mode-note">في الوضع التلقائي لو مقاس حتة واحدة مناسب هيفتحه الأول، ولو مش مناسب وحتة ف حتة مناسبة هيفتحها. تقدر تختار الطريقة بنفسك من الأزرار.</div>
     <div class="cut-mode-note">${esc(activeText)}</div>`;
 }
