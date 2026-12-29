@@ -6,6 +6,7 @@
 <meta charset="UTF-8">
 <title>احسب أوردر</title>
 <style>
+.draw-caption{margin-top:8px;text-align:center;font-size:13px;color:#475569;font-weight:700}
 .qty-warn{display:inline-block;margin-inline-start:6px;padding:2px 8px;border-radius:999px;background:rgba(248,113,113,.18);color:#fca5a5;font-size:12px;font-weight:700}
 :root{--bg:#0f172a;--panel:#1e293b;--panel2:#0b1220;--text:#f8fafc;--muted:#94a3b8;--cyan:#22d3ee;--green:#4ade80;--border:#334155;--yellow:#facc15}
 *{box-sizing:border-box}
@@ -1206,8 +1207,8 @@ function renderCutModeControls(){
   cutModeWrap.innerHTML = `
     <span class="label">طريقة القص في الرسمة:</span>
     <button type="button" class="cut-mode-btn ${autoActive?'active':''}" onclick="selectCutMode('auto')" ${baseOptions.length?'':'disabled'}>تلقائي</button>
-    <button type="button" class="cut-mode-btn ${singleActive?'active':''}" onclick="selectCutMode('singlePiece')" ${singleCount?'':'disabled'}>حتة واحدة ${singleCount?`(${singleCount})`:''}</button>
-    <button type="button" class="cut-mode-btn ${pieceActive?'active':''}" onclick="selectCutMode('pieceByPiece')" ${pieceCount?'':'disabled'}>حتة ف حتة ${pieceCount?`(${pieceCount})`:''}</button>
+    <button type="button" class="cut-mode-btn ${singleActive?'active':''}" onclick="selectCutMode('singlePiece')" ${singleCount?'':'disabled'}>حتة واحدة ${singleCount?`(${singleCount} خيار)`:''}</button>
+    <button type="button" class="cut-mode-btn ${pieceActive?'active':''}" onclick="selectCutMode('pieceByPiece')" ${pieceCount?'':'disabled'}>حتة ف حتة ${pieceCount?`(${pieceCount} خيار)`:''}</button>
     <div class="cut-mode-note">في الوضع التلقائي لو مقاس حتة واحدة مناسب هيفتحه الأول، ولو مش مناسب وحتة ف حتة مناسبة هيفتحها. تقدر تختار الطريقة بنفسك من الأزرار.</div>
     <div class="cut-mode-note">${esc(activeText)}</div>`;
 }
@@ -1374,7 +1375,9 @@ function renderBest(d){
       مقاس الطباعة: <b>${printing.tier && printing.tier !== '-' ? printing.tier : '—'}</b> | طباعة: <b>${money(printing.print)}</b> | زنكات: <b>${money(printing.zinc)}</b> | تصميم: <b>${money(printing.design)}</b>
     </div>`;
   const shouldShowDrawing = !!selectedOption;
-  sheetDrawing.innerHTML = shouldShowDrawing ? drawSheetSvg(o, d) : '';
+  // كابشن الرسمة من نفس بيانات الاختيار علشان الرسمة والكلام يطابقوا دايمًا.
+  const drawCaption = `<div class="draw-caption">الرسمة فيها <b>${o.cols} × ${o.rows} = ${o.piecesPerSheet}</b> قطعة على الفرخ (${esc(o.layoutLabel)}) — نفس إنتاج الفرخ المكتوب فوق.</div>`;
+  sheetDrawing.innerHTML = shouldShowDrawing ? (drawSheetSvg(o, d) + drawCaption) : '';
   sheetDrawing.style.display = shouldShowDrawing ? 'block' : 'none';
 }
 function renderChoices(){
