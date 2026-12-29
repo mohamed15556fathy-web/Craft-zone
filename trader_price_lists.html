@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="theme-color" content="#071a30">
+<title>جداول أسعار التاجر | Craft Zone</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script>
+<style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
+<link rel="stylesheet" href="sys.css?v=10.19.3">
+<script src="assets/theme-boot.js?v=10.19.3"></script>
+<link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3">
+<style>
+.tin{width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-weight:800}
+.tin.num{direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
+.err{background:#fee2e2;border:1px solid #fca5a5;color:#991b1b;border-radius:11px;padding:9px 12px;font-size:12px;font-weight:800;display:none}
+.err.on{display:block}
+.okmsg{background:#dcfce7;border:1px solid #86efac;color:#166534;border-radius:11px;padding:9px 12px;font-size:12px;font-weight:800;display:none}
+.okmsg.on{display:block}
+.muted{color:var(--muted);font-size:11.5px;font-weight:700}
+.list-card{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:14px}
+.list-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+html[data-theme="dark"] body{background:#0b1220;color:#e2e8f0}
+html[data-theme="dark"] .panel,html[data-theme="dark"] .tin,html[data-theme="dark"] .list-card{background:#12233a;border-color:#1f3350;color:#e2e8f0}
+html[data-theme="dark"] th{background:#0e1c2e;color:#9fb3c8}
+html[data-theme="dark"] th,html[data-theme="dark"] td{border-color:#1f3350}
+</style>
+<script defer src="/assets/live-data.js?v=3"></script></head>
+<body>
+<main class="tmain">
+  <div class="head">
+    <div><h1>جداول أسعار الشنط السادة</h1><div class="muted">كل جدول باسمه (مصري / محلي / ...) وصفوفه: المقاس والسعر. التاجر بيشوف الجداول المفعّلة بس في بوابة التاجر.</div></div>
+    <div class="tools"><a class="btn" href="trader_accounts.html">حسابات التجار</a><a class="btn" href="traders.html">صفحة التجار</a><a class="btn" href="index.html">الرئيسية</a></div>
+  </div>
+
+  <div id="msg" class="err"></div>
+  <div id="ok" class="okmsg"></div>
+
+  <section class="panel">
+    <div class="ph"><h2>إضافة جدول جديد</h2></div>
+    <div class="pb">
+      <div class="list-head">
+        <input class="tin" id="newListName" placeholder="اسم الجدول — مثال: مصري" style="max-width:260px">
+        <button class="btn btn-gold" type="button" onclick="czPriceLists.addList()">أضف جدول</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="ph"><h2>الجداول</h2><div class="hint">الحذف بيشيل الجدول وكل صفوفه. التعديل بيتحفظ على طول.</div></div>
+    <div class="pb" id="listsBox"><div class="muted">جاري التحميل…</div></div>
+  </section>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  var token=localStorage.getItem('token')||'';
+  var user=null; try{ user=JSON.parse(localStorage.getItem('user')||'null'); }catch(e){}
+  if(!token||!user){ location.href='login.html'; return; }
+  function el(id){ return document.getElementById(id); }
+  function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];}); }
+  function show(id,msg){ var e=el(id); e.textContent=msg||''; e.classList.toggle('on',!!msg); }
+  function api(path,opts){
+    opts=opts||{};
+    opts.headers=Object.assign({'Content-Type':'application/json',Authorization:'Bearer '+token},opts.headers||{});
+    return fetch(path,opts).then(function(r){
+      return r.json().catch(function(){return {};}).then(function(d){
+        if(r.status===401){ localStorage.clear(); location.href='login.html'; throw new Error('unauth'); }
+        if(!r.ok) throw new Error(d && d.error ? d.error : 'حصل خطأ');
+        return d;
+      });
+    });
+  }
+  var lists=[];
+  function load(){
+    show('msg','');
+    return api('/trader-price-lists').then(function(d){
+      lists=d.lists||[];
+      render();
+    }).catch(function(e){ show('msg', e.message||'مش قادر أحمّل الجداول'); });
+  }
+  function render(){
+    var box=el('listsBox');
+    if(!lists.length){ box.innerHTML='<div class="muted">مفيش جداول لسه. أضف جدول من فوق (مثال: مصري).</div>'; return; }
+    box.innerHTML=lists.map(function(l){
+      var rows=(l.rows||[]).map(function(r){
+        return '<tr>'
+          +'<td><input class="tin" id="size-'+r.id+'" value="'+esc(r.size)+'" style="max-width:160px"></td>'
+          +'<td><input class="tin num" id="price-'+r.id+'" type="number" min="0" step="0.25" value="'+Number(r.price||0)+'" style="max-width:130px"></td>'
+          +'<td style="white-space:nowrap"><button class="btn" type="button" onclick="czPriceLists.saveRow('+r.id+','+l.id+')">حفظ</button> <button class="btn btn-red" type="button" onclick="czPriceLists.deleteRow('+r.id+')">حذف</button></td>'
+          +'</tr>';
+      }).join('')||'<tr><td colspan="3"><div class="muted">مفيش صفوف — أضف مقاس وسعر.</div></td></tr>';
+      return '<div class="list-card">'
+        +'<div class="list-head">'
+          +'<input class="tin" id="name-'+l.id+'" value="'+esc(l.name)+'" style="max-width:220px">'
+          +'<label class="muted" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="active-'+l.id+'" '+(Number(l.is_active||0)?'checked':'')+'> مفعّل للتاجر</label>'
+          +'<button class="btn" type="button" onclick="czPriceLists.saveList('+l.id+')">حفظ الاسم</button>'
+          +'<button class="btn btn-red" type="button" onclick="czPriceLists.deleteList('+l.id+')">حذف الجدول</button>'
+        +'</div>'
+        +'<div class="tblwrap"><table><thead><tr><th>المقاس</th><th>السعر (ج)</th><th>إجراءات</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+        +'<div class="list-head" style="margin-top:10px">'
+          +'<input class="tin" id="newsize-'+l.id+'" placeholder="مقاس جديد — مثال: 25×35" style="max-width:200px">'
+          +'<input class="tin num" id="newprice-'+l.id+'" type="number" min="0" step="0.25" placeholder="السعر" style="max-width:130px">'
+          +'<button class="btn btn-gold" type="button" onclick="czPriceLists.addRow('+l.id+')">أضف صف</button>'
+        +'</div>'
+      +'</div>';
+    }).join('');
+  }
+  function addList(){
+    var name=String(el('newListName').value||'').trim();
+    if(!name) return show('msg','اكتب اسم الجدول');
+    api('/save-trader-price-list',{method:'POST',body:JSON.stringify({name:name,is_active:1})}).then(function(){
+      el('newListName').value=''; show('ok','اتضاف الجدول: '+name); load();
+    }).catch(function(e){ show('msg', e.message||'مش قادر أضيف'); });
+  }
+  function saveList(id){
+    var name=String(el('name-'+id).value||'').trim();
+    var active=el('active-'+id).checked?1:0;
+    if(!name) return show('msg','اكتب اسم الجدول');
+    api('/save-trader-price-list',{method:'POST',body:JSON.stringify({id:id,name:name,is_active:active})}).then(function(){
+      show('ok','اتحفظ اسم الجدول'); load();
+    }).catch(function(e){ show('msg', e.message||'مش قادر أحفظ'); });
+  }
+  function deleteList(id){
+    if(!confirm('حذف الجدول وكل صفوفه؟')) return;
+    api('/delete-trader-price-list/'+id,{method:'DELETE'}).then(function(){ show('ok','اتحذف الجدول'); load(); })
+      .catch(function(e){ show('msg', e.message||'مش قادر أحذف'); });
+  }
+  function addRow(listId){
+    var size=String(el('newsize-'+listId).value||'').trim();
+    var price=Number(el('newprice-'+listId).value||0);
+    if(!size) return show('msg','اكتب المقاس');
+    if(!(price>0)) return show('msg','اكتب سعر صحيح');
+    api('/save-trader-price-list-row',{method:'POST',body:JSON.stringify({list_id:listId,size:size,price:price})}).then(function(){
+      show('ok','اتضاف الصف'); load();
+    }).catch(function(e){ show('msg', e.message||'مش قادر أضيف الصف'); });
+  }
+  function saveRow(id,listId){
+    var size=String(el('size-'+id).value||'').trim();
+    var price=Number(el('price-'+id).value||0);
+    if(!size) return show('msg','اكتب المقاس');
+    if(!(price>0)) return show('msg','اكتب سعر صحيح');
+    api('/save-trader-price-list-row',{method:'POST',body:JSON.stringify({id:id,list_id:listId,size:size,price:price})}).then(function(){
+      show('ok','اتحفظ الصف'); load();
+    }).catch(function(e){ show('msg', e.message||'مش قادر أحفظ الصف'); });
+  }
+  function deleteRow(id){
+    if(!confirm('حذف الصف؟')) return;
+    api('/delete-trader-price-list-row/'+id,{method:'DELETE'}).then(function(){ show('ok','اتحذف الصف'); load(); })
+      .catch(function(e){ show('msg', e.message||'مش قادر أحذف الصف'); });
+  }
+  window.czPriceLists={addList:addList,saveList:saveList,deleteList:deleteList,addRow:addRow,saveRow:saveRow,deleteRow:deleteRow};
+  load();
+})();
+</script>
+</body>
+</html>

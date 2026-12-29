@@ -4470,7 +4470,7 @@ function safeDownloadFilename(name='') {
    أي مسار تاني بيترفض من السيرفر نفسه، مش من الواجهة. */
 const TRADER_ALLOWED_PATHS = new Set(['/auth/me', '/current-user', '/logout', '/set-theme', '/session-refresh', '/health', '/change-my-password',
   '/trader/me', '/trader/bags', '/trader/price', '/trader/options', '/trader/summary', '/trader/orders', '/trader/payments',
-  '/trader/quote', '/trader/order-request', '/trader.html']);
+  '/trader/quote', '/trader/order-request', '/trader/price-list', '/trader.html']);
 app.use((req, res, next) => {
   const token = String(req.headers.authorization || req.headers['x-access-token'] || (req.query && req.query.token) || '').replace('Bearer ', '').trim();
   const sessionRow = token ? sessions.get(token) : null;
@@ -11197,6 +11197,23 @@ async function ensureTraderPortalSchema() {
     approved_by TEXT DEFAULT ''
   )`);
   await runAsync(`CREATE INDEX IF NOT EXISTS idx_trader_requests_trader ON trader_order_requests(trader_id, status)`);
+  // جداول أسعار الشنط السادة للتاجر: جداول مسمّاة وكل جدول له صفوف (مقاس + سعر).
+  await runAsync(`CREATE TABLE IF NOT EXISTS trader_price_lists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT DEFAULT '',
+    sort_order INTEGER DEFAULT 0,
+    is_active INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )`);
+  await runAsync(`CREATE TABLE IF NOT EXISTS trader_price_list_rows (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    list_id INTEGER DEFAULT 0,
+    size TEXT DEFAULT '',
+    price REAL DEFAULT 0,
+    sort_order INTEGER DEFAULT 0
+  )`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_trader_price_rows_list ON trader_price_list_rows(list_id)`);
   await addColumnIfMissing('users', 'trader_id', 'INTEGER DEFAULT 0');
 }
 function traderPortalNumber(value) {
@@ -11384,6 +11401,21 @@ app.get('/trader/options', authRequired, async (req, res) => {
       print_types: cfg.printTypes,
       max_colors: cfg.maxColors,
       min_qty: cfg.minQty
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// جداول أسعار الشنط السادة للتاجر: الجداول المفعّلة بس، بصفوفها.
+app.get('/trader/price-list', authRequired, async (req, res) => {
+  try {
+    const row = await currentTraderRow(req);
+    if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    const lists = await allAsync(`SELECT id,name,sort_order FROM trader_price_lists WHERE COALESCE(is_active,1)=1 ORDER BY COALESCE(sort_order,0) ASC, id ASC`);
+    const rows = await allAsync(`SELECT id,list_id,size,price,sort_order FROM trader_price_list_rows ORDER BY COALESCE(sort_order,0) ASC, id ASC`);
+    res.json({
+      lists: lists.map(l => ({
+        name: l.name,
+        rows: rows.filter(r => num(r.list_id) === num(l.id)).map(r => ({ size: r.size, price: num(r.price) }))
+      }))
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -11643,6 +11675,73 @@ app.get('/trader-accounts', authRequired, requireAnyPerm('perm_view_traders', 'p
         };
       })
     });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+/* ===== جداول أسعار الشنط السادة (v10.21) — أسماء وصفوف تتدار من صفحة التجار ===== */
+app.get('/trader-price-lists', authRequired, requireAnyPerm('perm_view_traders','perm_customers'), async (req, res) => {
+  try {
+    const lists = await allAsync(`SELECT * FROM trader_price_lists ORDER BY COALESCE(sort_order,0) ASC, id ASC`);
+    const rows = await allAsync(`SELECT * FROM trader_price_list_rows ORDER BY COALESCE(sort_order,0) ASC, id ASC`);
+    res.json({ lists: lists.map(l => ({ ...l, rows: rows.filter(r => num(r.list_id) === num(l.id)) })) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/save-trader-price-list', authRequired, requireAnyPerm('perm_manage_traders','perm_customers'), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const id = num(b.id);
+    const name = cleanText(b.name);
+    if (!name) return res.status(400).json({ error: 'اكتب اسم الجدول' });
+    const sortOrder = num(b.sort_order);
+    const isActive = b.is_active === undefined ? 1 : (num(b.is_active) ? 1 : 0);
+    if (id) {
+      const row = await getAsync(`SELECT id FROM trader_price_lists WHERE id=?`, [id]);
+      if (!row) return res.status(404).json({ error: 'الجدول مش موجود' });
+      await runAsync(`UPDATE trader_price_lists SET name=?,sort_order=?,is_active=?,updated_at=? WHERE id=?`, [name, sortOrder, isActive, new Date().toISOString(), id]);
+      await recordAudit({ req, action: 'update-trader-price-list', entity_type: 'trader_price_list', entity_id: id, details: `تعديل جدول أسعار: ${name}` });
+      return res.json({ success: true, id });
+    }
+    const ins = await runAsync(`INSERT INTO trader_price_lists (name,sort_order,is_active,created_at,updated_at) VALUES (?,?,?,?,?)`, [name, sortOrder, isActive, new Date().toISOString(), new Date().toISOString()]);
+    await recordAudit({ req, action: 'save-trader-price-list', entity_type: 'trader_price_list', entity_id: ins.lastID, details: `إضافة جدول أسعار: ${name}` });
+    res.json({ success: true, id: ins.lastID });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.delete('/delete-trader-price-list/:id', authRequired, requireAnyPerm('perm_manage_traders','perm_customers'), async (req, res) => {
+  try {
+    const id = num(req.params.id);
+    if (!id) return res.status(400).json({ error: 'رقم الجدول مطلوب' });
+    await runAsync(`DELETE FROM trader_price_list_rows WHERE list_id=?`, [id]);
+    await runAsync(`DELETE FROM trader_price_lists WHERE id=?`, [id]);
+    await recordAudit({ req, action: 'delete-trader-price-list', entity_type: 'trader_price_list', entity_id: id, details: `حذف جدول أسعار #${id}` });
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/save-trader-price-list-row', authRequired, requireAnyPerm('perm_manage_traders','perm_customers'), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const id = num(b.id);
+    const listId = num(b.list_id);
+    const size = cleanText(b.size);
+    const price = roundMoney(num(b.price));
+    if (!listId) return res.status(400).json({ error: 'اختار الجدول' });
+    const list = await getAsync(`SELECT id FROM trader_price_lists WHERE id=?`, [listId]);
+    if (!list) return res.status(404).json({ error: 'الجدول مش موجود' });
+    if (!size) return res.status(400).json({ error: 'اكتب المقاس' });
+    if (!(price > 0)) return res.status(400).json({ error: 'اكتب سعر صحيح' });
+    const sortOrder = num(b.sort_order);
+    if (id) {
+      await runAsync(`UPDATE trader_price_list_rows SET list_id=?,size=?,price=?,sort_order=? WHERE id=?`, [listId, size, price, sortOrder, id]);
+      return res.json({ success: true, id });
+    }
+    const ins = await runAsync(`INSERT INTO trader_price_list_rows (list_id,size,price,sort_order) VALUES (?,?,?,?)`, [listId, size, price, sortOrder]);
+    res.json({ success: true, id: ins.lastID });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.delete('/delete-trader-price-list-row/:id', authRequired, requireAnyPerm('perm_manage_traders','perm_customers'), async (req, res) => {
+  try {
+    const id = num(req.params.id);
+    if (!id) return res.status(400).json({ error: 'رقم الصف مطلوب' });
+    await runAsync(`DELETE FROM trader_price_list_rows WHERE id=?`, [id]);
+    res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/save-trader-account', authRequired, requireAnyPerm('perm_manage_traders', 'perm_customers'), async (req, res) => {
