@@ -18480,6 +18480,8 @@ function stageSettingsPayload() {
   const payload = Object.fromEntries(Object.entries(STAGE_SETTING_DEFAULTS).map(([key, def]) => [key, getCachedNumberSetting(key, def, 0)]));
   // مقاسات الأفرخ الافتراضية (نص: 50x100,70x100,...) — الحاسبة بتقراها وتفضّل الأقل هدر منها.
   payload.cut_sheet_sizes = String(getCachedSetting('cut_sheet_sizes', '') || '');
+  // زراير الجرام في وضع الأفرخ التلقائي — نفس قائمة الجرامات اللي في الإعدادات.
+  payload.trader_grammages = String(getCachedSetting('trader_grammages', '') || '');
   return payload;
 }
 

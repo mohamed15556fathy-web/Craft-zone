@@ -1118,6 +1118,11 @@ function isDefaultSheet(option){
 }
 // المقاسات اللي في الإعدادات (cut_sheet_sizes) هي المقاسات القياسية لأي نوع ورق:
 // بنبني منها الأفرخ المرشّحة لكل نوع/جرام، وبناخد المخزون الحقيقي لو الصنف موجود بنفس المقاس.
+// الجرامات اللي في الإعدادات (نفس قائمة جرامات التجار) — زراير وضع الأفرخ التلقائي.
+function settingsGrammages(){
+  const raw = String((stageSettings && stageSettings.trader_grammages) || '');
+  return [...new Set(raw.split(/[,،]/).map(v => Number(String(v).trim())).filter(g => g > 0))].sort((a,b) => a - b);
+}
 function standardSheetPapers(d){
   const sizes = defaultSheetSizes();
   if(!sizes.length) return [];
@@ -1125,7 +1130,7 @@ function standardSheetPapers(d){
   const wantWhite = isWhiteFixedPaperType(d.paperType);
   const colorOk = p => wantWhite ? true : String(p.color || '').trim() === String(d.color || '').trim();
   const donors = typeItems.filter(colorOk);
-  const grams = [...new Set(donors.map(p => num(p.grammage)).filter(g => g > 0))];
+  const grams = [...new Set([...donors.map(p => num(p.grammage)).filter(g => g > 0), ...settingsGrammages()])].sort((a,b) => a - b);
   // نوع ورق لسه مفيش منه صنف في المخزن: بنستخدم الجرام الافتراضي علشان السعر يتحسب صح.
   if(!grams.length) grams.push(num(virtual_grammage?.value) || 100);
   const out = [];
@@ -1227,14 +1232,17 @@ function selectCutMode(mode){
   renderSummary();
 }
 function renderGramFilters(){
-  if(virtualSheetEnabled){
+  // زراير الجرام تظهر في وضع الأفرخ التلقائي بس — تختفي في «المخزن» وفي الفرخ اليدوي.
+  const automaticMode = virtualSheetEnabled && !virtualDimsEdited;
+  if(!automaticMode){
     gramFilterWrap.innerHTML = '';
     gramFilterWrap.classList.add('hidden');
     return;
   }
   gramFilterWrap.classList.remove('hidden');
   const modeBase = getOptionsByCutMode(selectedCutMode, { includeGram:false });
-  const grams=[...new Set(modeBase.map(o=>Number(o.gram)).filter(g=>g>0))].sort((a,b)=>a-b);
+  const fromSettings = settingsGrammages();
+  const grams = fromSettings.length ? fromSettings : [...new Set(modeBase.map(o=>Number(o.gram)).filter(g=>g>0))].sort((a,b)=>a-b);
   gramFilterWrap.innerHTML = `<button type="button" class="gram-btn ${selectedGram==null?'active':''}" onclick="selectGramFilter('all')">كل الجرامات</button>`
     + grams.map(g=>`<button type="button" class="gram-btn ${Number(selectedGram)===Number(g)?'active':''}" onclick="selectGramFilter(${g})">${g} جم</button>`).join('');
 }
@@ -1328,7 +1336,7 @@ function calculateAll(){
   }
 
   const availableGrams=[...new Set(getOptionsByCutMode(selectedCutMode, { includeGram:false }).map(o=>Number(o.gram)).filter(g=>g>0))];
-  if(virtualSheetEnabled) selectedGram = null;
+  if(virtualSheetEnabled && virtualDimsEdited) selectedGram = null;
   if(selectedCutMode !== 'auto' && !getOptionsByCutMode(selectedCutMode, { includeGram:false }).length) selectedCutMode = 'auto';
   if(selectedGram!=null && !availableGrams.some(g=>Number(g)===Number(selectedGram))) selectedGram=null;
   const prevSig = optionSignature(selectedOption);
