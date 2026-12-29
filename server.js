@@ -4254,6 +4254,9 @@ async function recordAudit({ req=null, user=null, action='', entity_type='', ent
     const actor = user || req?.user || {};
     const ua = req ? getUserAgent(req) : '';
     const device = detectDeviceInfo(ua);
+    // نعرف إن العملية جاية من التطبيق ولا من الويب.
+    const clientTag = String(req?.headers?.['x-client'] || '').toLowerCase();
+    if (clientTag.includes('craftzone-app')) device.label = 'تطبيق أندرويد | ' + (device.os || 'Android');
     const refs = normalizeTouchRefs(touch_refs, entity_type, entity_id);
     const payloadText = typeof undo_payload === 'string' ? undo_payload : safeJsonStringify(undo_payload, '[]');
     await runAsync(`INSERT INTO audit_logs (username,full_name,action,entity_type,entity_id,details,ip_address,user_agent,device_type,device_label,can_undo,undo_type,undo_payload,touch_refs) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
@@ -12165,7 +12168,8 @@ app.post('/session-location', authRequired, async (req, res) => {
       sessionId = num(inserted?.lastID || inserted);
     }
     if (sessionId) await runAsync(`UPDATE user_sessions_history SET latitude=?, longitude=?, location_accuracy=?, location_at=?, maps_url=? WHERE id=?`, [latitude, longitude, Number.isFinite(accuracy) ? accuracy : 0, locationAt, mapsUrl, sessionId]);
-    await recordAudit({ req, action: 'session-location', entity_type: 'session', entity_id: num(req.user?.session_login_id), details: `تحديث موقع الجهاز | دقة تقريبية ${Number.isFinite(accuracy) ? Math.round(accuracy) : 0} متر | ${mapsUrl}` });
+    // مفيش سطر سجل لكل تحديث موقع — التطبيق بيبعت كل 8 ثواني فالسجل كان بيغرق.
+    // الموقع نفسه بيتسجل على صف الجلسة، وسجل الدخول/الخروج هو اللي بيفضل في السجل.
     res.json({ success: true, maps_url: mapsUrl, location_at: locationAt });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
