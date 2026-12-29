@@ -167,7 +167,7 @@ const TRADER_GROUPS = [
   {title:'الحاسبة والأفرخ', keys:['cut_sheet_sizes']}
 ];
 function traderValue(key){ return String(settingByKey(key).setting_value==null?'':settingByKey(key).setting_value); }
-function traderList(key){ return traderValue(key).split(',').map(function(v){return v.trim();}).filter(Boolean); }
+function traderList(key){ return traderValue(key).split(/[,،]/).map(function(v){return v.trim();}).filter(Boolean); }
 function handleHex(name){
   const map={'بني':'#b07a45','أبيض':'#ffffff','أسود':'#111827','ذهبي':'#c9a227','ابيض':'#ffffff','اسود':'#111827'};
   return map[String(name||'').trim()]||'#d1d5db';

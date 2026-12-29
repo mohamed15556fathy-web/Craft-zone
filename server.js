@@ -11133,12 +11133,13 @@ const traderNumberList = (value, fallback) => {
   return list.length ? list : fallback;
 };
 const traderTextList = (key, fallback = []) => {
-  const list = String(getCachedSetting(key, '') || '').split(',').map(v => v.trim()).filter(Boolean);
+  // الفاصلة العربية «،» مقبولة زي الإنجليزية عشان القيم اللي اتكتبت بإيد المستخدم.
+  const list = String(getCachedSetting(key, '') || '').split(/[,،]/).map(v => v.trim()).filter(Boolean);
   return list.length ? list : fallback;
 };
 const traderConfig = () => ({
   printTypes: (() => {
-    const list = String(getCachedSetting('trader_print_types', '') || '').split(',').map(v => v.trim()).filter(Boolean);
+    const list = String(getCachedSetting('trader_print_types', '') || '').split(/[,،]/).map(v => v.trim()).filter(Boolean);
     return list.length ? list : TRADER_PORTAL_DEFAULTS.print_types;
   })(),
   // ألوان الكرافت وألوان اليد من الإعدادات (مش من الكود) — والإعداد بيمشي على الويب والمتجر والتطبيق.
