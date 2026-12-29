@@ -648,6 +648,8 @@ async function seedDefaultAppSettings() {
     ['trader_max_colors', getCachedSetting('trader_max_colors', '6'), 'أقصى عدد ألوان في طلب التاجر', 'التجار'],
     ['trader_grammages', getCachedSetting('trader_grammages', '100,120'), 'الجرامات المتاحة لطلب التاجر (مفصولة بفاصلة)', 'التجار'],
     ['cut_sheet_sizes', getCachedSetting('cut_sheet_sizes', '50x100,70x100,62x115'), 'مقاسات الأفرخ الافتراضية للحاسبة (طول×عرض مفصولة بفاصلة)', 'التجار'],
+    ['trader_bag_colors', getCachedSetting('trader_bag_colors', 'بني,أبيض'), 'ألوان الكرافت المتاحة لطلب التاجر (أسماء مفصولة بفاصلة)', 'التجار'],
+    ['trader_handle_colors', getCachedSetting('trader_handle_colors', ''), 'ألوان اليد المتاحة لطلب التاجر (مفصولة بفاصلة — فاضية يعني تيجي من أصناف اليد في المخزن)', 'التجار'],
     ['trader_print_types', getCachedSetting('trader_print_types', 'أوفست,سلك سكرين,سادة'), 'أنواع الطباعة المتاحة لطلب التاجر (مفصولة بفاصلة)', 'التجار'],
     ['trader_default_margin_pct', getCachedSetting('trader_default_margin_pct', '25'), 'نسبة ربح التاجر الافتراضية %', 'التجار'],
     ['bosta_open_package_fee', getCachedSetting('bosta_open_package_fee', '7'), 'رسوم فتح الشحنة في بوسطة (جنيه)', 'بوسطة'],
@@ -11124,9 +11126,13 @@ app.get('/trader/bags', authRequired, async (req, res) => {
    الطلب بيوصل للمصنع بحالة «بانتظار الموافقة» لحد ما محمد يوافق أو يعدّل السعر. */
 /* إعدادات بوابة التاجر بقت في قاعدة البيانات. الأرقام اللي تحت دي بتتزرع
    أول تشغيل بس وبعد كده التعديل من صفحة الإعدادات. */
-const TRADER_PORTAL_DEFAULTS = { print_types: ['أوفست', 'سلك سكرين', 'سادة'], grammages: [100, 120], min_qty: 100, margin_pct: 25, max_colors: 6 };
+const TRADER_PORTAL_DEFAULTS = { print_types: ['أوفست', 'سلك سكرين', 'سادة'], grammages: [100, 120], min_qty: 100, margin_pct: 25, max_colors: 6, bag_colors: ['بني', 'أبيض'] };
 const traderNumberList = (value, fallback) => {
   const list = String(value || '').split(',').map(v => Number(String(v).trim())).filter(v => Number.isFinite(v) && v > 0);
+  return list.length ? list : fallback;
+};
+const traderTextList = (key, fallback = []) => {
+  const list = String(getCachedSetting(key, '') || '').split(',').map(v => v.trim()).filter(Boolean);
   return list.length ? list : fallback;
 };
 const traderConfig = () => ({
@@ -11134,7 +11140,10 @@ const traderConfig = () => ({
     const list = String(getCachedSetting('trader_print_types', '') || '').split(',').map(v => v.trim()).filter(Boolean);
     return list.length ? list : TRADER_PORTAL_DEFAULTS.print_types;
   })(),
-  grammages: traderNumberList(getCachedSetting('trader_grammages', ''), TRADER_PORTAL_DEFAULTS.grammages),
+  // ألوان الكرافت وألوان اليد من الإعدادات (مش من الكود) — والإعداد بيمشي على الويب والمتجر والتطبيق.
+  bagColorKeys: traderTextList('trader_bag_colors', TRADER_PORTAL_DEFAULTS.bag_colors),
+  handleColorKeys: traderTextList('trader_handle_colors', []),
+  grammages: traderNumberList(getCachedSetting('trader_grammages', ''), TRADER_PORTAL_DEFAULTS.grammages).slice().sort((a, b) => a - b),
   minQty: Number(getCachedSetting('trader_min_qty', TRADER_PORTAL_DEFAULTS.min_qty)) || TRADER_PORTAL_DEFAULTS.min_qty,
   marginPct: Number(getCachedSetting('trader_default_margin_pct', TRADER_PORTAL_DEFAULTS.margin_pct)) || 0,
   maxColors: Number(getCachedSetting('trader_max_colors', TRADER_PORTAL_DEFAULTS.max_colors)) || TRADER_PORTAL_DEFAULTS.max_colors,
@@ -11211,8 +11220,9 @@ function traderPortalInput(body = {}) {
   const traderCfg = traderConfig();
   if (qty < traderCfg.minQty) throw new Error(`أقل كمية للطلب ${traderCfg.minQty} قطعة`);
   if (!traderCfg.printTypes.includes(printType)) throw new Error('اختار نوع الطباعة');
-  if (!TRADER_BAG_COLORS.some(c => c.key === bagColor)) throw new Error('اختار لون الكرافت (بني أو أبيض)');
+  if (!traderCfg.bagColorKeys.includes(bagColor)) throw new Error('اختار لون الكرافت من المتاح في الإعدادات');
   if (!handleColor) throw new Error('اختار لون اليد');
+  if (traderCfg.handleColorKeys.length && !traderCfg.handleColorKeys.includes(handleColor)) throw new Error('اختار لون اليد من المتاح في الإعدادات');
   if (!traderCfg.grammages.includes(grammage)) throw new Error('اختار الجرام من المتاح');
   let colors = 0;
   if (printType === 'أوفست') {
@@ -11337,14 +11347,24 @@ app.get('/trader/options', authRequired, async (req, res) => {
     for (const fallback of ['بني', 'أبيض', 'أسود', 'ذهبي']) {
       if (!seen.has(fallback)) { seen.add(fallback); handleColors.push({ key: fallback, hex: traderColorHex(fallback) }); }
     }
+    const cfg = traderConfig();
+    // ألوان الكرافت: من الإعدادات (trader_bag_colors) وبناخد الاسم واللون من الخريطة المعروفة.
+    const bagColors = cfg.bagColorKeys.map((key) => {
+      const known = TRADER_BAG_COLORS.find(c => c.key === key);
+      return { key, label: known ? known.label : key, hex: known ? known.hex : traderColorHex(key) };
+    });
+    // ألوان اليد: لو الإعداد فيه ألوان بنستخدمها، غير كده زي الأول من أصناف اليد في المخزن.
+    const handleColorsOut = cfg.handleColorKeys.length
+      ? cfg.handleColorKeys.map((key) => ({ key, hex: traderColorHex(key) }))
+      : handleColors;
     res.json({
       trader: traderPublicRow(row),
-      bag_colors: TRADER_BAG_COLORS,
-      handle_colors: handleColors,
-      grammages: traderConfig().grammages,
-      print_types: traderConfig().printTypes,
-      max_colors: traderConfig().maxColors,
-      min_qty: traderConfig().minQty
+      bag_colors: bagColors,
+      handle_colors: handleColorsOut,
+      grammages: cfg.grammages,
+      print_types: cfg.printTypes,
+      max_colors: cfg.maxColors,
+      min_qty: cfg.minQty
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

@@ -134,7 +134,20 @@ function settingControl(s){
   const field=key==='location_tracking_enabled'
     ? `<select id="setting_${esc(key)}"><option value="1" ${val==='1'?'selected':''}>مفعل — اطلب اللوكيشن</option><option value="0" ${val==='0'?'selected':''}>موقوف</option></select>`
     : `<input id="setting_${esc(key)}" value="${esc(val)}">`;
-  return `<div class="setting-item"><label for="setting_${esc(key)}">${esc(s.label||key)}</label>${field}<button onclick="saveSetting('${esc(key)}')">حفظ</button><div class="setting-meta"><code>${esc(key)}</code>${s.updated_at?`<span>آخر تعديل: <bdi>${esc(s.updated_at)}</bdi>${s.updated_by?' · '+esc(s.updated_by):''}</span>`:''}</div></div>`;
+  // نسبة الربح: بعد الحفظ فيه زرار يطبّق النسبة على كل التجار (بتأكيد قبل التنفيذ).
+  const applyAll = key==='trader_default_margin_pct'
+    ? `<button class="dark" onclick="applyTraderMarginAll()">طبّق على كل التجار</button>`
+    : '';
+  return `<div class="setting-item"><label for="setting_${esc(key)}">${esc(s.label||key)}</label>${field}<button onclick="saveSetting('${esc(key)}')">حفظ</button>${applyAll}<div class="setting-meta"><code>${esc(key)}</code>${s.updated_at?`<span>آخر تعديل: <bdi>${esc(s.updated_at)}</bdi>${s.updated_by?' · '+esc(s.updated_by):''}</span>`:''}</div></div>`;
+}
+async function applyTraderMarginAll(){
+  const pct=Number(String($('setting_trader_default_margin_pct')?.value||'').replace(/[^0-9.\-]/g,''))||0;
+  if(!(pct>=0)) return alert('اكتب نسبة صحيحة');
+  if(!confirm(`هتتغير نسبة ربح كل التجار لـ ${pct}% (بما فيهم أي تاجر ليه نسبة مخصصة). تنفيذ؟`)) return;
+  try{
+    const d=await authFetch('/apply-trader-margin-all',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({margin_pct:pct})});
+    alert('اتطبقت النسبة على '+(d.updated||0)+' تاجر');
+  }catch(e){ alert(e.message||'مش قادر أطبّق النسبة'); }
 }
 function renderRecentSettings(){
   const entries=data.settings.filter(s=>s.updated_at&&Number.isFinite(Date.parse(s.updated_at))).sort((a,b)=>Date.parse(b.updated_at)-Date.parse(a.updated_at)).slice(0,4);
