@@ -647,6 +647,7 @@ async function seedDefaultAppSettings() {
     ['trader_min_qty', getCachedSetting('trader_min_qty', '100'), 'أقل كمية للطلب من بوابة التاجر', 'التجار'],
     ['trader_max_colors', getCachedSetting('trader_max_colors', '6'), 'أقصى عدد ألوان في طلب التاجر', 'التجار'],
     ['trader_grammages', getCachedSetting('trader_grammages', '100,120'), 'الجرامات المتاحة لطلب التاجر (مفصولة بفاصلة)', 'التجار'],
+    ['cut_sheet_sizes', getCachedSetting('cut_sheet_sizes', '50x100,70x100,62x115'), 'مقاسات الأفرخ الافتراضية للحاسبة (طول×عرض مفصولة بفاصلة)', 'التجار'],
     ['trader_print_types', getCachedSetting('trader_print_types', 'أوفست,سلك سكرين,سادة'), 'أنواع الطباعة المتاحة لطلب التاجر (مفصولة بفاصلة)', 'التجار'],
     ['trader_default_margin_pct', getCachedSetting('trader_default_margin_pct', '25'), 'نسبة ربح التاجر الافتراضية %', 'التجار'],
     ['bosta_open_package_fee', getCachedSetting('bosta_open_package_fee', '7'), 'رسوم فتح الشحنة في بوسطة (جنيه)', 'بوسطة'],
