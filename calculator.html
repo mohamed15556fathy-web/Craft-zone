@@ -1036,6 +1036,14 @@ function autoHandCost(d){
   return +(handlePricingUnit(match) * d.qty).toFixed(2);
 }
 function setting(key, def){ return num(stageSettings?.[key], def); }
+// نسبة الربح الافتراضية تتحط جاهزة في الخانة (وتفضل قابلة للتعديل)، مش خانة فاضية كل مرة.
+function applyDefaultProfitMargin(){
+  const el = document.getElementById('profitMargin');
+  if(!el) return;
+  if(String(el.value||'').trim() !== '') return;
+  const v = Number(stageSettings?.default_profit_margin);
+  if(Number.isFinite(v) && v > 0) el.value = String(v);
+}
 function autoHandFix(d){
   if(isButterPaperType(d.paperType)) return 0;
   if(d.handle !== 'بيد' || d.qty <= 0) return 0;
@@ -1360,7 +1368,9 @@ function renderSummary(){
   const total = +(paper + extras).toFixed(2);
   const d = getDims();
   const unit = d.qty > 0 ? +(total / d.qty).toFixed(4) : 0;
-  const margin = num(profitMargin.value, setting('default_profit_margin', 0));
+  // نسبة الربح: لو الخانة فاضية ناخد الافتراضي من الإعدادات (num('') بيرجّع 0 فمكانش بياخد الافتراضي)
+  const marginRaw = String(profitMargin.value == null ? '' : profitMargin.value).trim();
+  const margin = marginRaw === '' ? setting('default_profit_margin', 0) : num(marginRaw, setting('default_profit_margin', 0));
   const sell = +(unit * (1 + (margin/100))).toFixed(4);
   paperCost.textContent = money(paper);
   totalCost.textContent = money(total);
@@ -1415,6 +1425,7 @@ async function refreshCalculatorStock(){
   handles=Array.isArray(next.handles)?next.handles:[];
   populateSelectOptions(handle_color,['بني','أبيض','أسود',...handles.map(row=>row?.color)],{includeBlank:true,blankLabel:'تلقائي: نفس لون الشنطة'});
   stageSettings=next.stage_settings||{};
+  applyDefaultProfitMargin();
   if (stageSettings.cut_allowance_cm!==undefined && Number(stageSettings.cut_allowance_cm)>=0) FORM_CUT_ALLOWANCE_CM=num(stageSettings.cut_allowance_cm,1.5);
   for (const [key,def] of [['default_price_kraft_brown',50],['default_price_kraft_white',60],['default_price_print_white',54]]) {
     const node=document.getElementById(key); if(node) node.value=String(num(stageSettings[key],def));
@@ -1433,6 +1444,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     handles = Array.isArray(stockData.handles) ? stockData.handles : [];
     populateSelectOptions(handle_color, ['بني','أبيض','أسود', ...handles.map(row=>row?.color)], { includeBlank:true, blankLabel:'تلقائي: نفس لون الشنطة' });
     stageSettings = stockData.stage_settings || {};
+    applyDefaultProfitMargin();
     // زيادة كسر السلاح والأسعار الافتراضية بتتقرا من الإعدادات، مش من الكود.
     if(Number(stageSettings.cut_allowance_cm) >= 0 && stageSettings.cut_allowance_cm !== undefined) FORM_CUT_ALLOWANCE_CM = num(stageSettings.cut_allowance_cm, 1.5);
     [['default_price_kraft_brown',50],['default_price_kraft_white',60],['default_price_print_white',54]].forEach(([key,def])=>{
@@ -1454,6 +1466,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     renderFormSelect();
     refreshVirtualSheetColorOptions();
     await prefillFromOrderIfNeeded();
+    applyDefaultProfitMargin();
     renderFormSelect();
     applyProductTypeUI();
     if(!virtual_color.value) virtual_color.value = '';
