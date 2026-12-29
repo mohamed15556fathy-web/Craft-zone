@@ -1097,6 +1097,44 @@ function isDefaultSheet(option){
   const w = num(option.sheetWidth), h = num(option.sheetHeight);
   return sizes.some(s => (Math.abs(s.a - w) < 0.5 && Math.abs(s.b - h) < 0.5) || (Math.abs(s.a - h) < 0.5 && Math.abs(s.b - w) < 0.5));
 }
+// المقاسات اللي في الإعدادات (cut_sheet_sizes) هي المقاسات القياسية لأي نوع ورق:
+// بنبني منها الأفرخ المرشّحة لكل نوع/جرام، وبناخد المخزون الحقيقي لو الصنف موجود بنفس المقاس.
+function standardSheetPapers(d){
+  const sizes = defaultSheetSizes();
+  if(!sizes.length) return [];
+  const typeItems = papers.filter(p => paperTypeOf(p) === d.paperType);
+  const wantWhite = isWhiteFixedPaperType(d.paperType);
+  const colorOk = p => wantWhite ? true : String(p.color || '').trim() === String(d.color || '').trim();
+  const donors = typeItems.filter(colorOk);
+  const grams = [...new Set(donors.map(p => num(p.grammage)).filter(g => g > 0))];
+  if(!grams.length) grams.push(0);
+  const out = [];
+  sizes.forEach(s => {
+    grams.forEach(g => {
+      const stock = donors.find(p => {
+        const L = num(p.length), W = num(p.width);
+        const sameSize = (Math.abs(L - s.a) < 0.5 && Math.abs(W - s.b) < 0.5) || (Math.abs(L - s.b) < 0.5 && Math.abs(W - s.a) < 0.5);
+        return sameSize && (!g || num(p.grammage) === g);
+      });
+      if(stock){ out.push(stock); return; }
+      const donor = donors.find(p => num(p.grammage) === g) || donors[0] || null;
+      const kg = num(donor && donor.buy_price_kg) || bestInventoryKgPrice(d.paperType, wantWhite ? 'أبيض' : d.color, g) || currentDefaultVirtualKgPrice();
+      out.push({
+        id: `std-${s.a}x${s.b}-${g || 0}`,
+        length: s.a,
+        width: s.b,
+        grammage: g || num(donor && donor.grammage),
+        color: wantWhite ? 'أبيض' : ((donor && donor.color) || d.color),
+        paper_type: d.paperType,
+        paper_name: '',
+        total_sheets: 0,
+        buy_price_kg: kg,
+        buy_price_sheet: 0
+      });
+    });
+  });
+  return out;
+}
 function chooseBestOption(options){
   const anyDefault = options.some(isDefaultSheet);
   return options.sort((x,y)=>{
@@ -1246,13 +1284,26 @@ function calculateAll(){
   allOptions = [];
   const hasValidBagSize = hasBagSize(d);
   const virtualPaper = getVirtualPaper();
-  const calculationPapers = hasValidBagSize ? ((virtualSheetEnabled && virtualPaper) ? [virtualPaper] : papers.filter(p => paperTypeOf(p) === d.paperType)) : [];
-  calculationPapers.forEach(p => {
-    const a = computeOption(p, 'pieceByPiece', d);
-    const b = d.form ? null : computeOption(p, 'singlePiece', d);
-    if(a) allOptions.push(a);
-    if(b) allOptions.push(b);
-  });
+  const buildOptions = (list) => {
+    const res = [];
+    (list || []).forEach(p => {
+      const a = computeOption(p, 'pieceByPiece', d);
+      const b = d.form ? null : computeOption(p, 'singlePiece', d);
+      if(a) res.push(a);
+      if(b) res.push(b);
+    });
+    return res;
+  };
+  if(hasValidBagSize){
+    if(virtualSheetEnabled && virtualPaper){
+      allOptions = buildOptions([virtualPaper]);
+    } else {
+      // المقاسات المحفوظة في الإعدادات هي المرشّحين الأساسيين لأي نوع ورق، والأقل هدر بيتحسب بينهم.
+      // أصناف المخزن بترجع بس لو ولا مقاس من القائمة بيشتغل مع مقاس الشنطة ده.
+      allOptions = buildOptions(standardSheetPapers(d));
+      if(!allOptions.length) allOptions = buildOptions(papers.filter(p => paperTypeOf(p) === d.paperType));
+    }
+  }
 
   const availableGrams=[...new Set(getOptionsByCutMode(selectedCutMode, { includeGram:false }).map(o=>Number(o.gram)).filter(g=>g>0))];
   if(virtualSheetEnabled) selectedGram = null;
