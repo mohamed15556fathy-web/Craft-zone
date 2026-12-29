@@ -12137,7 +12137,18 @@ app.post('/session-location', authRequired, async (req, res) => {
     if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return res.status(400).json({ error: 'إحداثيات غير صحيحة' });
     const locationAt = new Date().toISOString();
     const mapsUrl = googleMapsUrl(latitude, longitude);
-    await runAsync(`UPDATE user_sessions_history SET latitude=?, longitude=?, location_accuracy=?, location_at=?, maps_url=? WHERE id=?`, [latitude, longitude, Number.isFinite(accuracy) ? accuracy : 0, locationAt, mapsUrl, num(req.user?.session_login_id)]);
+    // الجلسات المستعادة أحيانًا بتبقى من غير session_login_id، فبندور على جلسة المستخدم المفتوحة.
+    let sessionId = num(req.user?.session_login_id);
+    if (!sessionId) {
+      const openRow = await getAsync(`SELECT id FROM user_sessions_history WHERE username=? AND COALESCE(is_active,1)=1 AND logout_at IS NULL ORDER BY id DESC LIMIT 1`, [String(req.user?.username || '')]);
+      sessionId = openRow ? num(openRow.id) : 0;
+    }
+    if (!sessionId) {
+      const inserted = await runAsync(`INSERT INTO user_sessions_history (username,full_name,login_at,ip_address,user_agent,device_type,device_label,latitude,longitude,location_accuracy,location_at,maps_url,is_active) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)`,
+        [String(req.user?.username || ''), String(req.user?.full_name || ''), new Date().toISOString(), String(req.headers['x-forwarded-for'] || req.ip || ''), String(req.headers['user-agent'] || ''), '', 'تسجيل موقع', latitude, longitude, Number.isFinite(accuracy) ? accuracy : 0, locationAt, mapsUrl]);
+      sessionId = num(inserted?.lastID || inserted);
+    }
+    if (sessionId) await runAsync(`UPDATE user_sessions_history SET latitude=?, longitude=?, location_accuracy=?, location_at=?, maps_url=? WHERE id=?`, [latitude, longitude, Number.isFinite(accuracy) ? accuracy : 0, locationAt, mapsUrl, sessionId]);
     await recordAudit({ req, action: 'session-location', entity_type: 'session', entity_id: num(req.user?.session_login_id), details: `تحديث موقع الجهاز | دقة تقريبية ${Number.isFinite(accuracy) ? Math.round(accuracy) : 0} متر | ${mapsUrl}` });
     res.json({ success: true, maps_url: mapsUrl, location_at: locationAt });
   } catch (e) { res.status(500).json({ error: e.message }); }
