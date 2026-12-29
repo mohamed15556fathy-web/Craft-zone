@@ -11266,11 +11266,24 @@ function traderOrderShape(input = {}) {
     has_breaking: 0, has_lamination: 0, has_stretch: 0, useReadyStock: 0, background_ink: 0
   };
 }
-// تكلفة الورق للتاجر بنفس منطق المصنع: أفضل فرخ كرافت متاح بنفس الجرام واللون،
-// ولو المخزن مفيهوش الجرام ده بنحسب على سعر الكيلو الافتراضي من الإعدادات.
+// سعر الكيلو للتسعير من إعدادات السيستم حسب نوع الورق ولونه.
+// التكلفة الفعلية بتتسجل وقت القص من صنف المخزن بسعره الحقيقي، مش من هنا.
+function settingsPaperKgPrice(type, colorValue) {
+  const t = normalizePaperType(type);
+  const c = String(colorValue || '').trim();
+  if (t === 'ورق زبدة') return getCachedNumberSetting('default_price_butter_paper', 0, 0);
+  if (t === 'كوشيه') return getCachedNumberSetting('default_price_couche', 0, 0);
+  if (t === 'برستول كوشيه') return getCachedNumberSetting('default_price_bristol_couche', 0, 0);
+  if (t === 'ورق طبع') return getCachedNumberSetting('default_price_print_white', 54, 0);
+  if (t === 'كرافت' && c === 'أبيض') return getCachedNumberSetting('default_price_kraft_white', 60, 0);
+  if (t === 'كرافت') return getCachedNumberSetting('default_price_kraft_brown', 50, 0);
+  return 0;
+}
+// تسعير التاجر: مقاسات الأفرخ القياسية من الإعدادات + سعر الكيلو من الإعدادات.
+// أصناف المخزن بتستخدم كاحتياطي بس لو مفيش مقاسات محفوظة.
 async function traderPaperPlan(order = {}) {
   const wantedGram = traderPortalNumber(order.paperGrammage);
-  const rows = (await allAsync(`SELECT * FROM paper WHERE COALESCE(total_sheets,0) > 0 OR COALESCE(total_kg,0) > 0`))
+  const stockRows = (await allAsync(`SELECT * FROM paper WHERE COALESCE(total_sheets,0) > 0 OR COALESCE(total_kg,0) > 0`))
     .filter(p => paperTypeFromRow(p) === 'كرافت')
     .filter(p => paperMatchesOrderTypeAndColor(order, p))
     .filter(p => wantedGram <= 0 || Math.abs(traderPortalNumber(p.grammage) - wantedGram) < 0.001)
@@ -11285,13 +11298,23 @@ async function traderPaperPlan(order = {}) {
   const matchesDefaultSize = (layout) => defaultSizes.some(([a, b]) =>
     (Math.abs(a - traderPortalNumber(layout.sheetWidth)) < 0.5 && Math.abs(b - traderPortalNumber(layout.sheetHeight)) < 0.5) ||
     (Math.abs(a - traderPortalNumber(layout.sheetHeight)) < 0.5 && Math.abs(b - traderPortalNumber(layout.sheetWidth)) < 0.5));
+  const traderColor = String(order.color || 'بني').trim();
+  const settingsKg = settingsPaperKgPrice('كرافت', traderColor);
+  const stdRows = defaultSizes.length
+    ? defaultSizes.map(([a, b]) => ({
+        id: 0, length: a, width: b, grammage: wantedGram > 0 ? wantedGram : 100, color: traderColor,
+        paper_type: 'كرافت', paper_name: '', buy_price_kg: settingsKg > 0 ? settingsKg : 0, total_sheets: 0, total_kg: 0
+      }))
+    : [];
+  const rows = stdRows.length ? stdRows : stockRows;
+  const pricePerKg = (paper) => settingsKg > 0 ? settingsKg : traderPortalNumber(paper.buy_price_kg);
   let best = null;
   for (const paper of rows) {
     let paperBest = null;
     for (const mode of ['pieceByPiece', 'singlePiece']) {
       const layout = computeLayout(order, paper, mode);
       if (!layout) continue;
-      const cost = roundMoney(traderPortalNumber(layout.neededKg) * traderPortalNumber(paper.buy_price_kg));
+      const cost = roundMoney(traderPortalNumber(layout.neededKg) * pricePerKg(paper));
       const candidate = { cost, paperLabel: paperLabelBase(paper), paperId: num(paper.id), layout };
       if (!paperBest || traderPortalNumber(layout.wastePercent) < traderPortalNumber(paperBest.layout.wastePercent)) paperBest = candidate;
     }

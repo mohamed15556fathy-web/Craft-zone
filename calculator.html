@@ -818,8 +818,23 @@ function getPlateTier(option, d){
 }
 // تسعير الخامة بسعرها الواحد: سعر الورق للي بيدخله في المخزن، وسعر اليد.
 // مفيش سعر بيع للخامة ولا هامش عليها — الهامش الوحيد هو هامش الأوردر.
+// سعر الكيلو للتسعير بييجي من إعدادات السيستم حسب نوع الورق ولونه (default_price_*).
+// لو الإعداد صفر (مش مسعّر) بنرجع لسعر الصنف نفسه في المخزن.
+function settingsKgPriceFor(type, colorValue){
+  const t = normalizePaperType(type);
+  const c = String(colorValue || '').trim();
+  let v = 0;
+  if(t === 'ورق زبدة') v = setting('default_price_butter_paper', 0);
+  else if(t === 'كوشيه') v = setting('default_price_couche', 0);
+  else if(t === 'برستول كوشيه') v = setting('default_price_bristol_couche', 0);
+  else if(t === 'ورق طبع') v = setting('default_price_print_white', 0);
+  else if(t === 'كرافت') v = (c === 'أبيض') ? setting('default_price_kraft_white', 0) : setting('default_price_kraft_brown', 0);
+  return num(v) > 0 ? num(v) : 0;
+}
 function paperPricingKg(paper){
-  return num(paper?.buy_price_kg);
+  // التسعير من الإعدادات، والتكلفة الفعلية بتتسجل عند القص من صنف المخزن بسعره الحقيقي.
+  const fromSettings = settingsKgPriceFor(paperTypeOf(paper || {}), paper && paper.color);
+  return fromSettings > 0 ? fromSettings : num(paper?.buy_price_kg);
 }
 function handlePricingUnit(handleRow){
   return num(handleRow?.buy_price);
