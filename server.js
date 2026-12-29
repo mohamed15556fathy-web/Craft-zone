@@ -12087,7 +12087,7 @@ app.get('/live-locations', authRequired, requireAnyPerm('perm_view_users', 'perm
       FROM user_sessions_history
       WHERE COALESCE(is_active,1)=1 AND logout_at IS NULL AND COALESCE(login_at,'') >= ?
       ORDER BY COALESCE(location_at, login_at) DESC LIMIT 200`, [since]);
-    const traders = new Set((await allAsync(`SELECT u.username FROM traders t JOIN users u ON u.id=t.user_id WHERE COALESCE(t.is_active,1)=1`)).map(r => String(r.username || '').trim()));
+    const traders = new Set((await allAsync(`SELECT u.username FROM users u WHERE u.role='trader' AND COALESCE(u.trader_id,0) > 0`)).map(r => String(r.username || '').trim()));
     res.json({
       generated_at: new Date().toISOString(),
       window_minutes: minutes,
@@ -12119,7 +12119,8 @@ app.get('/session-settings', authRequired, async (req, res) => {
   try {
     res.json({
       idle_timeout_seconds: getCachedNumberSetting('idle_timeout_seconds', 180, 60, 86400),
-      location_tracking_enabled: getCachedNumberSetting('location_tracking_enabled', 1, 0, 1) ? 1 : 0
+      location_tracking_enabled: getCachedNumberSetting('location_tracking_enabled', 1, 0, 1) ? 1 : 0,
+      location_gate_enabled: getCachedNumberSetting('location_gate_enabled', 0, 0, 1) ? 1 : 0
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

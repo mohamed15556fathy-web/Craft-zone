@@ -6,6 +6,8 @@
   const apiHeaders = { Authorization:'Bearer '+token, 'Content-Type':'application/json' };
   let idleMs = 180000;
   let locationEnabled = true;
+  // القفل (منع الدخول) بيتفعّل من الإعدادات بس — التتبع العادي مالوش دعوة بالقفل.
+  let locationGateEnabled = false;
   let lastActivity = Date.now();
   let dirty = true;
   let loggedOut = false;
@@ -28,6 +30,7 @@
         const seconds = Math.max(60, Number(d.idle_timeout_seconds||180));
         idleMs = seconds*1000;
         locationEnabled = String(d.location_tracking_enabled||'1') !== '0';
+        locationGateEnabled = String(d.location_gate_enabled||'0') === '1';
       }
     }catch(_){ }
   }
@@ -64,7 +67,7 @@
   function hideLocationGate(){ if(gateEl){ gateEl.remove(); gateEl = null; } }
   function sendLocationOnce(force){
     if(!locationEnabled) return;
-    if(!navigator.geolocation){ showLocationGate('المتصفح ده مش بيدعم تحديد الموقع.'); return; }
+    if(!navigator.geolocation){ if(locationGateEnabled) showLocationGate('المتصفح ده مش بيدعم تحديد الموقع.'); return; }
     navigator.geolocation.getCurrentPosition(function(pos){
       post('/session-location',{
         latitude: pos.coords.latitude,
@@ -73,6 +76,7 @@
         at: new Date().toISOString()
       }).then(function(){ hideLocationGate(); }).catch(function(){});
     }, function(err){
+      if(!locationGateEnabled) return;
       const msg = err && err.code === 1
         ? 'إنت رافض إذن الموقع. لازم تسمح به من إعدادات المتصفح (علامة القفل جنب العنوان) وبعدين دوس حاول تاني.'
         : 'مش قادرين نحدد موقعك دلوقتي. اتأكد إن النت شغال والـGPS مفتوح وجرّب تاني.';
