@@ -41,21 +41,46 @@
       dirty = false;
     }
   }
-  function sendLocationOnce(){
-    if(!locationEnabled || !navigator.geolocation) return;
-    const key = 'cz_location_sent_' + token.slice(0,18);
-    if(sessionStorage.getItem(key)==='1') return;
+  // قفل الموقع: مفيش استخدام للنظام غير لما الموقع يتحدد.
+  let gateEl = null;
+  function showLocationGate(message){
+    if(gateEl) { if(message) gateEl.querySelector('.cz-gate-msg').textContent = message; return; }
+    gateEl = document.createElement('div');
+    gateEl.id = 'czLocationGate';
+    gateEl.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(8,20,34,.96);display:flex;align-items:center;justify-content:center;padding:24px;direction:rtl;font-family:Cairo,system-ui,sans-serif';
+    gateEl.innerHTML = '<div style="max-width:460px;background:#0f1d2f;border:1px solid rgba(213,154,56,.45);border-radius:16px;padding:26px;text-align:center;color:#e6eef7">'
+      + '<div style="font-size:44px;line-height:1">📍</div>'
+      + '<h2 style="margin:10px 0 6px;color:#f1b657;font-size:20px">لازم تسمح بتحديد الموقع</h2>'
+      + '<p class="cz-gate-msg" style="margin:0 0 16px;font-size:14px;line-height:1.9;color:#c7d4e2">مش هتقدر تستخدم النظام غير لما تسمح للمتصفح بتحديد موقعك.</p>'
+      + '<button id="czGateRetry" style="background:linear-gradient(135deg,#d59a38,#b8792b);color:#fff;border:none;border-radius:10px;padding:12px 22px;font-size:15px;font-weight:800;font-family:inherit;cursor:pointer">اسمح بالموقع وحاول تاني</button>'
+      + '</div>';
+    document.body.appendChild(gateEl);
+    document.getElementById('czGateRetry').onclick = function(){
+      if(!navigator.geolocation){ showLocationGate('المتصفح ده مش بيدعم تحديد الموقع. جرّب متصفح تاني أو من الموبايل.'); return; }
+      showLocationGate('بنحاول نجيب موقعك…');
+      sendLocationOnce(true);
+    };
+  }
+  function hideLocationGate(){ if(gateEl){ gateEl.remove(); gateEl = null; } }
+  function sendLocationOnce(force){
+    if(!locationEnabled) return;
+    if(!navigator.geolocation){ showLocationGate('المتصفح ده مش بيدعم تحديد الموقع.'); return; }
     navigator.geolocation.getCurrentPosition(function(pos){
-      sessionStorage.setItem(key,'1');
       post('/session-location',{
         latitude: pos.coords.latitude,
         longitude: pos.coords.longitude,
         accuracy: pos.coords.accuracy,
         at: new Date().toISOString()
-      });
-    }, function(){ sessionStorage.setItem(key,'denied'); }, {enableHighAccuracy:true, timeout:15000, maximumAge:300000});
+      }).then(function(){ hideLocationGate(); }).catch(function(){});
+    }, function(err){
+      const msg = err && err.code === 1
+        ? 'إنت رافض إذن الموقع. لازم تسمح به من إعدادات المتصفح (علامة القفل جنب العنوان) وبعدين دوس حاول تاني.'
+        : 'مش قادرين نحدد موقعك دلوقتي. اتأكد إن النت شغال والـGPS مفتوح وجرّب تاني.';
+      showLocationGate(msg);
+    }, {enableHighAccuracy:true, timeout:20000, maximumAge:0});
   }
-  loadSettings().then(()=>{ sendLocationOnce(); ping(); });
+  // الموقع بيتحدث كل 5 دقايق طول ما الصفحة مفتوحة (مش مرة واحدة).
+  loadSettings().then(()=>{ sendLocationOnce(); setInterval(function(){ sendLocationOnce(); }, 300000); ping(); });
   setInterval(ping, 30000);
 })();
 

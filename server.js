@@ -636,6 +636,7 @@ async function seedDefaultAppSettings() {
   const defaults = [
     ['idle_timeout_seconds', getCachedSetting('idle_timeout_seconds', '180'), 'قفل الحساب بعد الخمول بالثواني', 'الأمان'],
     ['location_tracking_enabled', getCachedSetting('location_tracking_enabled', '1'), 'طلب تحديد موقع الجهاز في سجل الأدمن', 'الأمان'],
+    ['location_gate_enabled', getCachedSetting('location_gate_enabled', '0'), 'منع الدخول لحد ما موقع الجهاز يتحدد', 'الأمان'],
     ['bosta_default_package_type', 'Parcel', 'نوع باكدج بوسطة الافتراضي', 'بوسطة'],
     ['bosta_allow_open_default', '0', 'فتح الشحنة افتراضيًا في بوسطة', 'بوسطة'],
     ['workshop_default_daily_wage', getCachedSetting('workshop_default_daily_wage', '0'), 'اليومية الافتراضية لصنايعي الورشة', 'الورشة'],
@@ -4417,6 +4418,17 @@ async function authRequired(req, res, next) {
       sessions.delete(token);
       await dropSessionRow(token);
       return res.status(401).json({ error: 'انتهت الجلسة، سجل دخول مرة أخرى' });
+    }
+
+    // قفل الموقع: مفيش أي استخدام للنظام غير لما موقع الجهاز يتسجل.
+    // بيشتغل بس لما الإعداد location_gate_enabled يتفعّل (افتراضيًا مقفول لحد ما التطبيق يبعت موقعه).
+    if (String(req.path || '').indexOf('/session-location') !== 0 && String(req.path || '').indexOf('/session-ping') !== 0 && String(req.path || '').indexOf('/session-settings') !== 0) {
+      if (getCachedNumberSetting('location_gate_enabled', 0, 0, 1)) {
+        const locRow = await getAsync(`SELECT latitude, longitude, location_at FROM user_sessions_history WHERE id=?`, [num(sessionRow?.session_login_id)]);
+        const hasLoc = locRow && locRow.latitude !== null && locRow.latitude !== undefined && String(locRow.location_at || '').trim() !== '';
+        const fresh = hasLoc ? (Date.now() - new Date(locRow.location_at).getTime()) < 15 * 60 * 1000 : false;
+        if (!fresh) return res.status(403).json({ error: 'لازم تسمح بالموقع الأول عشان تقدر تستخدم النظام', code: 'location_required' });
+      }
     }
     // تطبيق الموبايل بيبعت X-Client: craftzone-app/1.2.0 مع كل طلب، فمهلة الخمول بتاعته أطول (٤٢٠ ثانية) والسيستم زي ما هو
     const appClient = String(req.headers['x-client'] || '').toLowerCase();
