@@ -4,6 +4,25 @@
 <meta charset="UTF-8"><title>إعدادات السيستم</title>
 <style>
 :root{--bg:#0f172a;--panel:#1e293b;--panel2:#172033;--text:#f8fafc;--muted:#94a3b8;--cyan:#22d3ee;--border:#334155;--green:#4ade80;--red:#fb7185;--warn:#fbbf24;--dark:#0b1220}*{box-sizing:border-box}body{font-family:'Segoe UI',Tahoma,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:22px}.wrap{max-width:1680px;margin:auto}.header,.panel,.settings-nav{background:var(--panel);border:1px solid var(--border);border-radius:18px}.header{padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}.muted{color:var(--muted);line-height:1.75}.hint{padding:10px 12px;background:var(--dark);border:1px solid var(--border);border-radius:12px;color:#cbd5e1}.layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px}.settings-nav{padding:14px;position:sticky;top:16px;align-self:start}.tab{width:100%;text-align:right;margin:0 0 8px;background:var(--dark);color:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;cursor:pointer}.tab.active{background:var(--cyan);color:#05202a}.tab small{display:block;margin-top:5px;opacity:.8}.panel{padding:16px;margin-bottom:16px}.section-title{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;align-items:end}label{display:block;color:#cbd5e1;margin-bottom:6px;font-size:13px}input,select,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid var(--border);background:var(--dark);color:#fff}textarea{resize:vertical}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}a.btn,button{background:var(--cyan);color:#05202a;text-decoration:none;border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}button.dark,a.dark{background:var(--dark);color:#fff;border:1px solid var(--border)}button.red{background:var(--red);color:#111827}button.ghost{background:transparent;color:#cbd5e1;border:1px dashed var(--border)}table{width:100%;border-collapse:collapse;background:#111827;border-radius:14px;overflow:hidden}th,td{padding:10px;border-bottom:1px solid var(--border);text-align:center;vertical-align:top}th{background:var(--dark);color:#67e8f9}.table-wrap{overflow:auto;border:1px solid var(--border);border-radius:14px}.pill{display:inline-block;padding:5px 9px;border:1px solid var(--border);background:var(--dark);border-radius:999px;color:#cbd5e1;font-size:12px}.ok{color:var(--green)}.off{color:var(--red)}.warn{color:var(--warn)}.card{background:var(--panel2);border:1px solid var(--border);border-radius:16px;padding:14px}.catalog-card{margin-bottom:14px}.catalog-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.hidden{display:none!important}.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px}.stat{background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:12px}.stat b{font-size:20px;color:#67e8f9}.mini-search{max-width:280px}.edit-box{border:1px solid #155e75;background:#082f49;border-radius:16px;padding:14px;margin-bottom:16px}.bosta-note{border:1px solid #854d0e;background:#422006;color:#fde68a;border-radius:14px;padding:12px;margin:8px 0 14px}.health-modal{position:fixed;inset:0;z-index:3000;background:rgba(2,6,23,.82);display:flex;align-items:center;justify-content:center;padding:18px}.health-modal-card{width:min(760px,100%);max-height:92vh;overflow:auto;background:var(--panel);border:1px solid #475569;border-radius:20px;padding:18px;box-shadow:0 24px 70px rgba(0,0,0,.55)}.health-modal-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}.health-order-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0}.health-order-summary>div{background:var(--dark);border:1px solid var(--border);border-radius:12px;padding:10px}.health-preview{margin-top:14px;border:1px solid #155e75;background:#082f49;border-radius:14px;padding:13px;line-height:1.9}.health-warning{margin-top:8px;padding:8px 10px;background:#422006;border:1px solid #854d0e;color:#fde68a;border-radius:10px}@media(max-width:900px){.layout{grid-template-columns:1fr}.settings-nav{position:static}.health-modal{padding:8px}.health-modal-card{padding:13px}}
+.cz-group{margin-bottom:14px}
+.cz-group h4{margin:6px 0 10px;font-size:14px;color:#67e8f9}
+.cz-item{border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--panel2)}
+.cz-title{font-weight:900;font-size:13.5px;margin-bottom:4px}
+.cz-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.cz-chip{display:inline-flex;align-items:center;gap:7px;background:var(--dark);color:#e2e8f0;border:1px solid var(--border);border-radius:999px;padding:8px 14px;font-weight:800;font-size:12.5px;cursor:pointer}
+.cz-chip.on{border-color:#22d3ee;box-shadow:0 0 0 2px rgba(34,211,238,.18) inset}
+.cz-dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.25);display:inline-block}
+.cz-x{border:0;background:transparent;color:#fb7185;font-weight:900;font-size:14px;cursor:pointer;margin-inline-start:4px}
+.cz-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cz-in{max-width:220px;padding:9px 10px;border-radius:10px;border:1px solid var(--border);background:var(--dark);color:#fff;font-weight:800}
+.cz-switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-weight:800;font-size:13px}
+.cz-switch input{display:none}
+.cz-slider{width:46px;height:26px;border-radius:999px;background:#334155;position:relative;transition:.15s;display:inline-block}
+.cz-slider:before{content:'';position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s}
+.cz-switch input:checked+.cz-slider{background:#22d3ee}
+.cz-switch input:checked+.cz-slider:before{transform:translateX(-20px)}
+.cz-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:#166534;color:#fff;padding:10px 18px;border-radius:999px;font-weight:900;opacity:0;transition:.2s;z-index:4000}
+.cz-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
 
 <!-- Craft Zone Mobile Layer -->
@@ -125,9 +144,143 @@ function renderSettingsPanel(categories){
   const wanted=Array.isArray(categories)?categories:null;
   const entries=Object.entries(groups).filter(([cat])=>!wanted||wanted.includes(cat));
   if(!entries.length) return '';
-  const cards=entries.map(([cat,rows])=>`<div class="card settings-card"><h3 style="margin-top:0">${esc(cat)}</h3>${rows.map(s=>settingControl(s)).join('')}</div>`).join('');
+  const cards=entries.map(([cat,rows])=>`<div class="card settings-card"><h3 style="margin-top:0">${esc(cat)}</h3>${cat==='التجار'?traderSettingsCard(rows):rows.map(s=>settingControl(s)).join('')}</div>`).join('');
   return `<div class="panel"><div class="section-title"><div><h2 style="margin:0">إعدادات عامة</h2><div class="muted">أي رقم هنا بيتطبق فورًا على السيستم والتطبيق. أقل قفل خمول مسموح 60 ثانية.</div></div><span class="pill">صلاحية إعدادات السيستم</span></div><div class="grid">${cards}</div></div>`;
 }
+/* ===== قسم التجار بواجهة بسيطة: عناوين عربية وأزرار، من غير أي اسم تقني ===== */
+const TRADER_UI = {
+  trader_bag_colors: {title:'ألوان الكرافت المسموحة', hint:'التاجر يختار من الألوان دي بس', type:'multi', options:[{v:'بني',label:'كرافت بني',hex:'#b07a45'},{v:'أبيض',label:'كرافت أبيض',hex:'#f3ece0'}]},
+  trader_handle_colors: {title:'ألوان اليد المسموحة', hint:'سيبها فاضية والتاجر هيشوف ألوان اليد من المخزن', type:'handles'},
+  trader_grammages: {title:'الجرامات المتاحة', hint:'الجرامات اللي التاجر يقدر يطلبها', type:'numbers'},
+  trader_print_types: {title:'أنواع الطباعة', hint:'اللي التاجر يقدر يختار منها', type:'multiText', options:['أوفست','سلك سكرين','سادة']},
+  trader_max_colors: {title:'أقصى عدد ألوان', hint:'أعلى عدد ألوان في الطلب الواحد', type:'number'},
+  trader_min_qty: {title:'أقل كمية للطلب', hint:'أقل عدد قطع يقبله السيستم', type:'number'},
+  trader_default_credit_limit: {title:'حد الائتمان الافتراضي', hint:'بيتحدد للتاجر الجديد بس', type:'number'},
+  trader_default_margin_pct: {title:'نسبة الربح الافتراضية', hint:'بتتحدد للتاجر الجديد — والتاجر الحالي بيتغير من صفحة التجار', type:'number', applyAll:true},
+  trader_price_list_enabled: {title:'جدول أسعار الشنط السادة', hint:'إظهار أو إخفاء صفحة الأسعار في بوابة التاجر', type:'toggle'},
+  traders_isolated_accounting: {title:'حسابات التجار منفصلة', hint:'حسابات التجار معزولة عن حسابات المصنع', type:'toggle'},
+  cut_sheet_sizes: {title:'مقاسات الأفرخ الافتراضية', hint:'الحاسبة تختار الأقل هدر من المقاسات دي', type:'sizes'}
+};
+const TRADER_GROUPS = [
+  {title:'اختيارات التاجر في «احسب أوردر»', keys:['trader_bag_colors','trader_handle_colors','trader_grammages','trader_print_types','trader_max_colors','trader_min_qty']},
+  {title:'الأسعار والائتمان', keys:['trader_default_margin_pct','trader_default_credit_limit','trader_price_list_enabled','traders_isolated_accounting']},
+  {title:'الحاسبة والأفرخ', keys:['cut_sheet_sizes']}
+];
+function traderValue(key){ return String(settingByKey(key).setting_value==null?'':settingByKey(key).setting_value); }
+function traderList(key){ return traderValue(key).split(',').map(function(v){return v.trim();}).filter(Boolean); }
+function handleHex(name){
+  const map={'بني':'#b07a45','أبيض':'#ffffff','أسود':'#111827','ذهبي':'#c9a227','ابيض':'#ffffff','اسود':'#111827'};
+  return map[String(name||'').trim()]||'#d1d5db';
+}
+function traderItem(key){
+  const ui=TRADER_UI[key]||{};
+  const val=traderValue(key);
+  const title=ui.title||settingByKey(key).label||key;
+  const hint=ui.hint?'<div class="muted" style="margin:-2px 0 8px">'+esc(ui.hint)+'</div>':'';
+  let body='';
+  if(ui.type==='multi'){
+    const picked=traderList(key);
+    body='<div class="cz-chips">'+ui.options.map(function(o){
+      const on=picked.indexOf(o.v)>=0;
+      return '<button type="button" class="cz-chip'+(on?' on':'')+'" onclick="toggleTraderColor(\''+esc(key)+'\',\''+esc(o.v)+'\')">'
+        +'<i class="cz-dot" style="background:'+esc(o.hex||'#ccc')+'"></i>'+esc(o.label)+'</button>';
+    }).join('')+'</div>';
+  } else if(ui.type==='multiText'){
+    const picked=traderList(key);
+    body='<div class="cz-chips">'+ui.options.map(function(o){
+      const on=picked.indexOf(o)>=0;
+      return '<button type="button" class="cz-chip'+(on?' on':'')+'" onclick="toggleTraderColor(\''+esc(key)+'\',\''+esc(o)+'\')">'+esc(o)+'</button>';
+    }).join('')+'</div>';
+  } else if(ui.type==='numbers'){
+    const nums=traderList(key).map(Number).filter(function(n){return n>0;}).sort(function(a,b){return a-b;});
+    body='<div class="cz-chips">'+nums.map(function(n){return '<span class="cz-chip on">'+n+' جم<button type="button" class="cz-x" onclick="removeTraderNumber(\''+esc(key)+'\','+n+')">×</button></span>';}).join('')
+      +'</div><div class="cz-add"><input class="cz-in" id="add_'+esc(key)+'" type="number" min="1" step="5" placeholder="جرام جديد"><button type="button" class="dark" onclick="addTraderNumber(\''+esc(key)+'\')">أضف جرام</button></div>';
+  } else if(ui.type==='handles'){
+    const items=traderList(key);
+    body= items.length
+      ? '<div class="cz-chips">'+items.map(function(v){return '<span class="cz-chip on"><i class="cz-dot" style="background:'+esc(handleHex(v))+'"></i>'+esc(v)+'<button type="button" class="cz-x" onclick="removeTraderColor(\''+esc(key)+'\',\''+esc(v)+'\')">×</button></span>';}).join('')+'</div>'
+      : '<div class="muted" style="margin-bottom:8px">فاضية — التاجر بيشوف ألوان اليد من المخزن.</div>';
+    body+='<div class="cz-add"><input class="cz-in" id="add_'+esc(key)+'" placeholder="اسم اللون — مثال: أحمر"><button type="button" class="dark" onclick="addTraderColor(\''+esc(key)+'\')">أضف لون</button></div>';
+  } else if(ui.type==='toggle'){
+    const on=String(val)==='1';
+    body='<label class="cz-switch"><input type="checkbox" '+(on?'checked':'')+' onchange="saveTraderValue(\''+esc(key)+'\', this.checked?\'1\':\'0\')"><span class="cz-slider"></span><b>'+(on?'مفعّل':'مقفول')+'</b></label>';
+  } else if(ui.type==='sizes'){
+    const items=traderList(key);
+    body='<div class="cz-chips">'+items.map(function(v){return '<span class="cz-chip on">'+esc(v.replace(/x/i,'×'))+'<button type="button" class="cz-x" onclick="removeTraderColor(\''+esc(key)+'\',\''+esc(v)+'\')">×</button></span>';}).join('')+'</div>'
+      +'<div class="cz-add"><input class="cz-in" id="add_'+esc(key)+'" placeholder="مقاس — مثال: 70x100" style="max-width:180px"><button type="button" class="dark" onclick="addTraderSize(\''+esc(key)+'\')">أضف مقاس</button></div>';
+  } else {
+    body='<div class="cz-add"><input class="cz-in num" id="num_'+esc(key)+'" type="number" min="0" step="1" value="'+esc(val||'0')+'" style="max-width:140px">'
+      +'<button type="button" class="dark" onclick="saveTraderNumber(\''+esc(key)+'\')">حفظ</button>'
+      +(ui.applyAll?'<button type="button" onclick="applyTraderMarginAll()">طبّق على كل التجار</button>':'')
+      +'</div>';
+  }
+  return '<div class="cz-item"><div class="cz-title">'+esc(title)+'</div>'+hint+body+'</div>';
+}
+function traderSettingsCard(rows){
+  const known={};
+  Object.keys(TRADER_UI).forEach(function(k){known[k]=1;});
+  const leftover=rows.filter(function(r){return !known[String(r.setting_key||'')];});
+  const blocks=TRADER_GROUPS.map(function(g){
+    const items=g.keys.filter(function(k){return rows.some(function(r){return String(r.setting_key)===k;});});
+    if(!items.length) return '';
+    return '<div class="cz-group"><h4>'+esc(g.title)+'</h4>'+items.map(traderItem).join('')+'</div>';
+  }).join('');
+  const extra=leftover.length?('<div class="cz-group"><h4>إعدادات تانية</h4>'+leftover.map(function(s){return settingControl(s);}).join('')+'</div>'):'';
+  return blocks+extra;
+}
+async function saveTraderValue(key,value){
+  try{
+    const res=await authFetch('/system-setting',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({setting_key:key,setting_value:String(value)})});
+    if(!res||res.success===false) throw new Error((res&&res.error)||'السيرفر رفض الحفظ');
+    await loadAll();
+    flashSaved();
+  }catch(e){ alert('ماحصلش حفظ: '+(e.message||'خطأ غير معروف')); }
+}
+let _savedTimer=null;
+function flashSaved(){
+  let box=$('czSavedToast');
+  if(!box){ box=document.createElement('div'); box.id='czSavedToast'; box.className='cz-toast'; document.body.appendChild(box); }
+  box.textContent='اتحفظ ✓'; box.classList.add('on');
+  clearTimeout(_savedTimer); _savedTimer=setTimeout(function(){box.classList.remove('on');},1600);
+}
+function toggleTraderColor(key,value){
+  const list=traderList(key);
+  const i=list.indexOf(value);
+  if(i>=0) list.splice(i,1); else list.push(value);
+  saveTraderValue(key,list.join(','));
+}
+function removeTraderColor(key,value){ toggleTraderColor(key,value); }
+function addTraderColor(key){
+  const input=$('add_'+key); const value=String((input&&input.value)||'').trim();
+  if(!value) return alert('اكتب اسم اللون');
+  const list=traderList(key); if(list.indexOf(value)<0) list.push(value);
+  saveTraderValue(key,list.join(','));
+}
+function addTraderNumber(key){
+  const input=$('add_'+key); const value=Number((input&&input.value)||0);
+  if(!(value>0)) return alert('اكتب رقم جرام صحيح');
+  const list=traderList(key).map(Number).filter(function(n){return n>0;});
+  if(list.indexOf(value)<0) list.push(value);
+  list.sort(function(a,b){return a-b;});
+  saveTraderValue(key,list.join(','));
+}
+function removeTraderNumber(key,value){
+  const list=traderList(key).map(Number).filter(function(n){return n>0&&n!==Number(value);});
+  saveTraderValue(key,list.join(','));
+}
+function addTraderSize(key){
+  const input=$('add_'+key); const raw=String((input&&input.value)||'').trim().toLowerCase().replace(/×/g,'x');
+  if(!/^\d+(\.\d+)?\s*x\s*\d+(\.\d+)?$/.test(raw)) return alert('اكتب المقاس بالشكل ده: 70x100');
+  const value=raw.replace(/\s+/g,'');
+  const list=traderList(key); if(list.indexOf(value)<0) list.push(value);
+  saveTraderValue(key,list.join(','));
+}
+function saveTraderNumber(key){
+  const input=$('num_'+key); const value=String((input&&input.value)||'').trim();
+  if(value===''||isNaN(Number(value))) return alert('اكتب رقم صحيح');
+  saveTraderValue(key,value);
+}
+
 function settingControl(s){
   const key=String(s.setting_key||'');
   const val=String(s.setting_value??'');
