@@ -1347,7 +1347,7 @@ function renderBest(d){
     <div class="meta">
       الكمية المدخلة: <b>${d.qty}</b> | إنتاج الفرخ: <b>${esc(o.outputLabel || o.piecesPerSheet)}</b> | الأفرخ المطلوبة: <b>${o.neededSheets}</b> | المتاح: <b>${o.availableSheets}</b><br>
       مقاس القطعة: <b>${o.cutLength} × ${o.cutWidth}</b> | الهدر: <b>${o.wastePercent}%</b> | سعر الفرخ: <b>${money(o.sheetPrice)}</b> | تكلفة الورق: <b>${money(o.paperCost)}</b><br>
-      مقاس الطباعة: <b>${printing.tier}</b> | طباعة: <b>${money(printing.print)}</b> | زنكات: <b>${money(printing.zinc)}</b> | تصميم: <b>${money(printing.design)}</b>
+      مقاس الطباعة: <b>${printing.tier && printing.tier !== '-' ? printing.tier : '—'}</b> | طباعة: <b>${money(printing.print)}</b> | زنكات: <b>${money(printing.zinc)}</b> | تصميم: <b>${money(printing.design)}</b>
     </div>`;
   const shouldShowDrawing = !!selectedOption;
   sheetDrawing.innerHTML = shouldShowDrawing ? drawSheetSvg(o, d) : '';
