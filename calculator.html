@@ -664,7 +664,7 @@ function hasBagSize(d){
 }
 function toggleVirtualSheetBox(){
   const nowHidden = virtualSheetCard.classList.toggle('hidden');
-  toggleVirtualSheetBtn.textContent = nowHidden ? 'إعدادات الفرخ الافتراضي' : 'إخفاء إعدادات الفرخ';
+  toggleVirtualSheetBtn.textContent = nowHidden ? 'إعدادات الفرخ اليدوية' : 'إخفاء الإعدادات اليدوية';
 }
 function useDefaultSheetMode(){
   virtualSheetEnabled = true;
@@ -1553,7 +1553,9 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     });
     color.addEventListener('change', ()=>{ syncHandleColorUI(); refreshVirtualDefaultPrice(); if(virtualSheetEnabled && !String(virtual_color.value||'').trim()) calculateAll(); });
     handle.addEventListener('change', syncHandleColorUI);
-    toggleVirtualSheetBtn.textContent = 'إخفاء إعدادات الفرخ';
+    // خانات الفرخ اليدوية مخفية افتراضيًا — الافتراضي شغال بمقاسات الإعدادات لحد ما يدوس الزرار.
+    if(window.virtualSheetCard) window.virtualSheetCard.classList.add('hidden');
+    toggleVirtualSheetBtn.textContent = 'إعدادات الفرخ اليدوية';
     toggleChoicesBtn.textContent = 'المخزن';
     window.__calcReady = true;
     refreshVirtualDefaultPrice();
