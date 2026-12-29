@@ -53,7 +53,8 @@
     ['reports.html', 'التقارير', 'chart', 'perm_view_reports', 'المالية', ['customers.html']],
     ['settings.html', 'الإعدادات', 'gear', 'perm_system_config', 'النظام', ['forms.html', 'activity_logs.html']],
     ['settings.html#health', 'فحص النظام', 'shield', 'perm_system_config', 'النظام'],
-    ['users.html', 'المستخدمين', 'lock', 'perm_users', 'النظام']
+    ['users.html', 'المستخدمين', 'lock', 'perm_users', 'النظام'],
+    ['live_locations.html', 'المواقع اللايف', 'pin', 'perm_system_config', 'النظام']
   ];
 
 /* Permission helper: checks the detailed key, then the legacy fallback chain the server uses. */

@@ -12078,6 +12078,43 @@ app.post('/change-my-password', authRequired, async (req, res) => {
     res.status(500).json({ error: 'تعذر تغيير كلمة السر' });
   }
 });
+// صفحة المواقع اللايف: كل جلسة مفتوحة دلوقتي (ويب أو أبليكيشن) وآخر موقع ليها.
+app.get('/live-locations', authRequired, requireAnyPerm('perm_view_users', 'perm_system_config', 'perm_view_traders'), async (req, res) => {
+  try {
+    const minutes = Math.max(1, Math.min(120, num(req.query.minutes, 10)));
+    const since = new Date(Date.now() - minutes * 60 * 1000).toISOString();
+    const rows = await allAsync(`SELECT id, username, full_name, login_at, location_at, latitude, longitude, location_accuracy, maps_url, device_label, ip_address
+      FROM user_sessions_history
+      WHERE COALESCE(is_active,1)=1 AND logout_at IS NULL AND COALESCE(login_at,'') >= ?
+      ORDER BY COALESCE(location_at, login_at) DESC LIMIT 200`, [since]);
+    const traders = new Set((await allAsync(`SELECT u.username FROM traders t JOIN users u ON u.id=t.user_id WHERE COALESCE(t.is_active,1)=1`)).map(r => String(r.username || '').trim()));
+    res.json({
+      generated_at: new Date().toISOString(),
+      window_minutes: minutes,
+      sessions: rows.map(r => {
+        const lat = r.latitude === null || r.latitude === undefined ? null : Number(r.latitude);
+        const lng = r.longitude === null || r.longitude === undefined ? null : Number(r.longitude);
+        const hasLoc = Number.isFinite(lat) && Number.isFinite(lng) && String(r.location_at || '').trim() !== '';
+        const username = String(r.username || '');
+        return {
+          session_id: num(r.id),
+          username,
+          name: r.full_name || username,
+          role: traders.has(username) ? 'تاجر' : (username === 'admin' ? 'أدمن' : 'مستخدم'),
+          login_at: r.login_at || '',
+          location_at: r.location_at || '',
+          latitude: hasLoc ? lat : null,
+          longitude: hasLoc ? lng : null,
+          accuracy: num(r.location_accuracy),
+          maps_url: hasLoc ? (r.maps_url || googleMapsUrl(lat, lng)) : '',
+          device: r.device_label || '',
+          ip: r.ip_address || '',
+          location_status: hasLoc ? 'live' : 'waiting'
+        };
+      })
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/session-settings', authRequired, async (req, res) => {
   try {
     res.json({

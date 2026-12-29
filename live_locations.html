@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="theme-color" content="#071a30">
+<title>المواقع اللايف | Craft Zone</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script id="auth-flicker-guard">(function(){try{var p=location.pathname.toLowerCase();if(p.endsWith('/login.html')||p==='/'||p===''){return;}if(!localStorage.getItem('token')||!localStorage.getItem('user')){location.replace('login.html');return;}document.documentElement.classList.add('auth-loading');}catch(e){location.replace('login.html');}})();</script>
+<style id="auth-flicker-style">html.auth-loading body{visibility:hidden!important}html.auth-ready body{visibility:visible}</style>
+<link rel="stylesheet" href="sys.css?v=10.19.3">
+<script src="assets/theme-boot.js?v=10.19.3"></script>
+<link rel="stylesheet" href="assets/dark-theme.css?v=10.19.3">
+<style>
+body{background:var(--cream);margin:0;font-family:'Cairo','Segoe UI',Tahoma,sans-serif;color:var(--ink)}
+.tmain{max-width:1180px;margin:0 auto;padding:20px 20px 40px;display:flex;flex-direction:column;gap:16px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.head h1{margin:0;font-size:20px}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:11px;padding:10px 14px;font-family:inherit;font-weight:900;font-size:12.5px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn-gold{background:var(--gold);border-color:var(--gold);color:#2a1d07}
+.panel{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);overflow:hidden}
+.ph{padding:13px 16px;border-bottom:1px solid var(--line2);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ph h2{margin:0;font-size:15px}
+.ph .hint{font-size:11.5px;color:var(--muted);font-weight:700}
+.pb.tight{padding:0}
+.tblwrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:820px}
+th,td{padding:10px 12px;text-align:center;font-size:12.5px;border-bottom:1px solid var(--line2);vertical-align:middle}
+th{background:#faf7f1;font-size:11.5px;color:var(--ink2);font-weight:900;white-space:nowrap}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:900;background:#eef2f7;color:#334155;white-space:nowrap}
+.pill.ok{background:#dcfce7;color:#166534}
+.pill.wait{background:#fef3c7;color:#92400e}
+.pill.off{background:#fee2e2;color:#991b1b}
+.empty{padding:26px 16px;text-align:center;color:var(--muted);font-weight:800;font-size:12.5px}
+.muted{color:var(--muted);font-size:11.5px;font-weight:700}
+.err{background:#fee2e2;border:1px solid #fca5a5;color:#991b1b;border-radius:11px;padding:9px 12px;font-size:12px;font-weight:800;display:none}
+.err.on{display:block}
+html[data-theme="dark"] body{background:#0b1220;color:#e2e8f0}
+html[data-theme="dark"] .panel,html[data-theme="dark"] .btn{background:#12233a;border-color:#1f3350;color:#e2e8f0}
+html[data-theme="dark"] th{background:#0e1c2e;color:#9fb3c8}
+html[data-theme="dark"] th,html[data-theme="dark"] td{border-color:#1f3350}
+@media(max-width:640px){.tmain{padding:14px 12px 32px}}
+</style>
+<script defer src="/assets/live-data.js?v=3"></script></head>
+<body>
+<main class="tmain">
+  <div class="head">
+    <div><h1>المواقع اللايف</h1><div class="muted">كل واحد فاتح النظام دلوقتي (أبليكيشن أو ويب) وآخر موقع اتسجل له</div></div>
+    <div><button class="btn btn-gold" onclick="czLive.reload()">تحديث الآن</button> <span class="muted" id="stamp"></span></div>
+  </div>
+
+  <div id="msg" class="err"></div>
+
+  <section class="panel">
+    <div class="ph"><h2>الجلسات المفتوحة</h2><div class="hint" id="count"></div></div>
+    <div class="pb tight">
+      <div class="tblwrap"><table>
+        <thead><tr><th>الاسم</th><th>النوع</th><th>الحالة</th><th>آخر موقع</th><th>من إمتى</th><th>الجهاز</th><th>الخريطة</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="7"><div class="empty">بنجيب البيانات…</div></td></tr></tbody>
+      </table></div>
+    </div>
+  </section>
+</main>
+<script src="idle_guard.js"></script>
+<script>
+(function(){
+  var token = localStorage.getItem('token') || '';
+  function el(id){ return document.getElementById(id); }
+  function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+  function api(path, opts){
+    opts = opts || {};
+    opts.headers = Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+token}, opts.headers||{});
+    return fetch(path, opts).then(function(r){
+      return r.json().catch(function(){return {};}).then(function(d){
+        if(r.status===401){ localStorage.clear(); location.href='login.html'; throw new Error('unauth'); }
+        if(!r.ok) throw new Error(d && d.error ? d.error : 'حصل خطأ');
+        return d;
+      });
+    });
+  }
+  function ago(iso){
+    if(!iso) return '-';
+    var t = new Date(iso).getTime();
+    if(!isFinite(t)) return '-';
+    var s = Math.max(0, Math.round((Date.now()-t)/1000));
+    if(s < 60) return 'دلوقتي';
+    if(s < 3600) return 'من ' + Math.round(s/60) + ' دقيقة';
+    if(s < 86400) return 'من ' + Math.round(s/3600) + ' ساعة';
+    return 'من ' + Math.round(s/86400) + ' يوم';
+  }
+  function render(d){
+    var rows = d.sessions || [];
+    el('count').textContent = rows.length ? (rows.length + ' جلسة مفتوحة') : '';
+    el('stamp').textContent = 'آخر تحديث: ' + new Date().toLocaleTimeString('ar-EG');
+    el('rows').innerHTML = rows.map(function(r){
+      var live = r.location_status === 'live';
+      return '<tr>'
+        + '<td style="text-align:start"><b>'+esc(r.name||r.username||'-')+'</b><div class="muted">'+esc(r.username||'')+'</div></td>'
+        + '<td>'+esc(r.role||'-')+'</td>'
+        + '<td>'+(live ? '<span class="pill ok">لايف</span>' : '<span class="pill wait">مستني الموقع</span>')+'</td>'
+        + '<td>'+(live ? (ago(r.location_at)+'<div class="muted">'+Number(r.latitude).toFixed(5)+', '+Number(r.longitude).toFixed(5)+(r.accuracy?(' • ±'+Math.round(r.accuracy)+'م'):'')+'</div>') : '<span class="muted">-</span>')+'</td>'
+        + '<td>'+ago(r.login_at)+'</td>'
+        + '<td>'+esc(r.device||'-')+'</td>'
+        + '<td>'+(live ? '<a class="btn" target="_blank" href="'+esc(r.maps_url)+'">📍 Google Maps</a>' : '<span class="muted">-</span>')+'</td>'
+        + '</tr>';
+    }).join('') || '<tr><td colspan="7"><div class="empty">مفيش حد فاتح النظام دلوقتي</div></td></tr>';
+  }
+  function reload(){
+    el('msg').classList.remove('on');
+    return api('/live-locations?minutes=15').then(render).catch(function(e){
+      if(String(e.message||'').indexOf('unauth')>=0) return;
+      el('msg').textContent = e.message || 'مش قادر أجيب البيانات';
+      el('msg').classList.add('on');
+    });
+  }
+  window.czLive = { reload: reload };
+  reload();
+  setInterval(reload, 30000);
+  document.documentElement.classList.remove('auth-loading');
+  document.documentElement.classList.add('auth-ready');
+})();
+</script>
+</body>
+</html>
