@@ -650,6 +650,7 @@ async function seedDefaultAppSettings() {
     ['cut_sheet_sizes', getCachedSetting('cut_sheet_sizes', '50x100,70x100,62x115'), 'مقاسات الأفرخ الافتراضية للحاسبة (طول×عرض مفصولة بفاصلة)', 'التجار'],
     ['trader_bag_colors', getCachedSetting('trader_bag_colors', 'بني,أبيض'), 'ألوان الكرافت المتاحة لطلب التاجر (أسماء مفصولة بفاصلة)', 'التجار'],
     ['trader_handle_colors', getCachedSetting('trader_handle_colors', ''), 'ألوان اليد المتاحة لطلب التاجر (مفصولة بفاصلة — فاضية يعني تيجي من أصناف اليد في المخزن)', 'التجار'],
+    ['trader_price_list_enabled', getCachedSetting('trader_price_list_enabled', '0'), 'إظهار جدول أسعار الشنط السادة للتاجر (1 يظهر / 0 مخفي)', 'التجار'],
     ['trader_print_types', getCachedSetting('trader_print_types', 'أوفست,سلك سكرين,سادة'), 'أنواع الطباعة المتاحة لطلب التاجر (مفصولة بفاصلة)', 'التجار'],
     ['trader_default_margin_pct', getCachedSetting('trader_default_margin_pct', '25'), 'نسبة ربح التاجر الافتراضية %', 'التجار'],
     ['bosta_open_package_fee', getCachedSetting('bosta_open_package_fee', '7'), 'رسوم فتح الشحنة في بوسطة (جنيه)', 'بوسطة'],
@@ -11400,7 +11401,8 @@ app.get('/trader/options', authRequired, async (req, res) => {
       grammages: cfg.grammages,
       print_types: cfg.printTypes,
       max_colors: cfg.maxColors,
-      min_qty: cfg.minQty
+      min_qty: cfg.minQty,
+      price_list_enabled: num(getCachedSetting('trader_price_list_enabled', '0')) ? 1 : 0
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -11409,6 +11411,8 @@ app.get('/trader/price-list', authRequired, async (req, res) => {
   try {
     const row = await currentTraderRow(req);
     if (!row) return res.status(403).json({ error: 'هذا الحساب مش مربوط بتاجر' });
+    // الإظهار/الإخفاء من الإعدادات: لما يكون مقفول مفيش أي جداول بترجع.
+    if (!num(getCachedSetting('trader_price_list_enabled', '0'))) return res.json({ enabled: 0, lists: [] });
     const lists = await allAsync(`SELECT id,name,sort_order FROM trader_price_lists WHERE COALESCE(is_active,1)=1 ORDER BY COALESCE(sort_order,0) ASC, id ASC`);
     const rows = await allAsync(`SELECT id,list_id,size,price,sort_order FROM trader_price_list_rows ORDER BY COALESCE(sort_order,0) ASC, id ASC`);
     res.json({
