@@ -6,6 +6,7 @@
 <meta charset="UTF-8">
 <title>احسب أوردر</title>
 <style>
+.qty-warn{display:inline-block;margin-inline-start:6px;padding:2px 8px;border-radius:999px;background:rgba(248,113,113,.18);color:#fca5a5;font-size:12px;font-weight:700}
 :root{--bg:#0f172a;--panel:#1e293b;--panel2:#0b1220;--text:#f8fafc;--muted:#94a3b8;--cyan:#22d3ee;--green:#4ade80;--border:#334155;--yellow:#facc15}
 *{box-sizing:border-box}
 body{font-family:'Segoe UI',sans-serif;background:var(--bg);color:var(--text);margin:0;padding:18px}
@@ -116,7 +117,7 @@ textarea{resize:vertical;min-height:82px}
   </div>
 
   <div class="card" id="virtualSheetCard">
-    <div class="top"><div><h3>فرخ افتراضي</h3><div class="note">استخدمه لما تكون عايز تجرب مقاس فرخ لسه ما اشتريتوش. هيظهر في الاقتراحات كأنه موجود بشكل وهمي.</div></div></div>
+    <div class="top"><div><h3>فرخ افتراضي</h3><div class="note">الوضع الافتراضي: بيختار لوحده الأقل هدر بين مقاسات الأفرخ اللي في الإعدادات. عدّل المقاسات تحت بإيدك لو عايز تثبته على مقاس معيّن.</div></div></div>
     <div class="subgrid">
       <div class="field"><label>طول الفرخ</label><input id="virtual_length" type="number" value="70"></div>
       <div class="field"><label>عرض الفرخ</label><input id="virtual_width" type="number" value="100"></div>
@@ -143,7 +144,7 @@ textarea{resize:vertical;min-height:82px}
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
       <h3>أفضل مقترح للفرخ</h3>
-      <div class="note">يرتّب نفس لون الشنطة أولًا. وعند تفعيل الفرخ الافتراضي سيظهر هو فقط.</div>
+      <div class="note">يرتّب نفس لون الشنطة أولًا. «فرخ افتراضي» = الأقل هدر بين مقاسات الإعدادات، و«المخزن» = أصناف المخزن المتاحة بكمياتها.</div>
     </div>
     <div id="cutModeWrap" class="cut-mode-wrap"></div>
     <div id="gramFilterWrap" class="gram-filter"></div><div id="bestWrap" class="option best" style="margin-top:12px"></div>
@@ -231,6 +232,8 @@ let availableForms = [];
 let allOptions = [];
 let selectedOption = null;
 let manualSheetChosen = false;
+// لو الأدمن عدّل مقاسات الفرخ الافتراضي بإيده، بنثبت على اللي عدّله بدل الاختيار التلقائي.
+let virtualDimsEdited = false;
 let choicesVisible = false;
 let selectedGram = null;
 let selectedCutMode = 'auto';
@@ -1122,7 +1125,8 @@ function standardSheetPapers(d){
   const colorOk = p => wantWhite ? true : String(p.color || '').trim() === String(d.color || '').trim();
   const donors = typeItems.filter(colorOk);
   const grams = [...new Set(donors.map(p => num(p.grammage)).filter(g => g > 0))];
-  if(!grams.length) grams.push(0);
+  // نوع ورق لسه مفيش منه صنف في المخزن: بنستخدم الجرام الافتراضي علشان السعر يتحسب صح.
+  if(!grams.length) grams.push(num(virtual_grammage?.value) || 100);
   const out = [];
   sizes.forEach(s => {
     grams.forEach(g => {
@@ -1310,13 +1314,15 @@ function calculateAll(){
     return res;
   };
   if(hasValidBagSize){
-    if(virtualSheetEnabled && virtualPaper){
-      allOptions = buildOptions([virtualPaper]);
+    if(virtualSheetEnabled){
+      // الوضع الافتراضي: أقل هدر بين مقاسات الأفرخ اللي في الإعدادات لأي نوع ورق.
+      // لو الأدمن عدّل مقاسات الفرخ الافتراضي بإيده، بنستخدم اللي عدّله.
+      const manualVirtual = virtualDimsEdited && virtualPaper;
+      allOptions = buildOptions(manualVirtual ? [virtualPaper] : standardSheetPapers(d));
+      if(!allOptions.length && virtualPaper) allOptions = buildOptions([virtualPaper]);
     } else {
-      // المقاسات المحفوظة في الإعدادات هي المرشّحين الأساسيين لأي نوع ورق، والأقل هدر بيتحسب بينهم.
-      // أصناف المخزن بترجع بس لو ولا مقاس من القائمة بيشتغل مع مقاس الشنطة ده.
-      allOptions = buildOptions(standardSheetPapers(d));
-      if(!allOptions.length) allOptions = buildOptions(papers.filter(p => paperTypeOf(p) === d.paperType));
+      // وضع المخزن: أصناف المخزن اللي ليها رصيد بس (الصفر ميظهرش خالص).
+      allOptions = buildOptions(papers.filter(p => paperTypeOf(p) === d.paperType && num(p.total_sheets) > 0));
     }
   }
 
@@ -1324,8 +1330,11 @@ function calculateAll(){
   if(virtualSheetEnabled) selectedGram = null;
   if(selectedCutMode !== 'auto' && !getOptionsByCutMode(selectedCutMode, { includeGram:false }).length) selectedCutMode = 'auto';
   if(selectedGram!=null && !availableGrams.some(g=>Number(g)===Number(selectedGram))) selectedGram=null;
-  selectedOption = hasValidBagSize ? choosePreferredOption(getFilteredOptions()) : null;
-  manualSheetChosen = false;
+  const prevSig = optionSignature(selectedOption);
+  const filteredNow = getFilteredOptions();
+  const keepManual = manualSheetChosen && prevSig && filteredNow.some(o => optionSignature(o) === prevSig);
+  selectedOption = hasValidBagSize ? (keepManual ? filteredNow.find(o => optionSignature(o) === prevSig) : choosePreferredOption(filteredNow)) : null;
+  if(!keepManual) manualSheetChosen = false;
   syncAutoCosts(d);
   syncStageCosts(d);
   renderGramFilters();
@@ -1360,7 +1369,7 @@ function renderBest(d){
   bestWrap.innerHTML = `
     <h4>⭐ أفضل فرخ مناسب: ${o.paperColor} | ${o.paperLabel} | ${o.layoutLabel}</h4>
     <div class="meta">
-      الكمية المدخلة: <b>${d.qty}</b> | إنتاج الفرخ: <b>${esc(o.outputLabel || o.piecesPerSheet)}</b> | الأفرخ المطلوبة: <b>${o.neededSheets}</b> | المتاح: <b>${o.availableSheets}</b><br>
+      الكمية المدخلة: <b>${d.qty}</b> | إنتاج الفرخ: <b>${esc(o.outputLabel || o.piecesPerSheet)}</b> | الأفرخ المطلوبة: <b>${o.neededSheets}</b> | المتاح: <b>${o.availableSheets}</b>${(!virtualSheetEnabled && Number(o.availableSheets) < Number(o.neededSheets)) ? ' <span class="qty-warn">⚠️ الكمية مش متاحة</span>' : ''}<br>
       مقاس القطعة: <b>${o.cutLength} × ${o.cutWidth}</b> | الهدر: <b>${o.wastePercent}%</b> | سعر الفرخ: <b>${money(o.sheetPrice)}</b> | تكلفة الورق: <b>${money(o.paperCost)}</b><br>
       مقاس الطباعة: <b>${printing.tier && printing.tier !== '-' ? printing.tier : '—'}</b> | طباعة: <b>${money(printing.print)}</b> | زنكات: <b>${money(printing.zinc)}</b> | تصميم: <b>${money(printing.design)}</b>
     </div>`;
@@ -1386,7 +1395,7 @@ function renderChoices(){
           ${esc(o.layoutLabel)}<br>
           مقاس القطعة: ${o.cutLength} × ${o.cutWidth}<br>
           إنتاج الفرخ: ${esc(o.outputLabel || o.piecesPerSheet)}<br>
-          المطلوب: ${o.neededSheets} فرخ | المتاح: ${o.availableSheets}<br>
+          المطلوب: ${o.neededSheets} فرخ | المتاح: ${o.availableSheets}${(!virtualSheetEnabled && Number(o.availableSheets) < Number(o.neededSheets)) ? ' <span class="qty-warn">⚠️ الكمية مش متاحة</span>' : ''}<br>
           الهدر: ${o.wastePercent}%<br>
           سعر الفرخ: ${money(o.sheetPrice)}<br>
           تكلفة الورق: ${money(o.paperCost)}
@@ -1540,7 +1549,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
       const el = document.getElementById(id);
       if(!el) return;
       const evt = el.tagName === 'SELECT' ? 'change' : 'input';
-      el.addEventListener(evt, ()=>{ if(id.startsWith('default_price_')) refreshVirtualDefaultPrice(); else if(['virtual_length','virtual_width','virtual_grammage','virtual_color','virtual_buy_price_kg'].includes(id)) showVirtualPriceSource(num(virtual_buy_price_kg?.value)); if(virtualSheetEnabled) calculateAll(); });
+      el.addEventListener(evt, ()=>{ if(id.startsWith('default_price_')) refreshVirtualDefaultPrice(); else if(['virtual_length','virtual_width','virtual_grammage','virtual_color','virtual_buy_price_kg'].includes(id)) showVirtualPriceSource(num(virtual_buy_price_kg?.value)); if(['virtual_length','virtual_width','virtual_grammage'].includes(id)) virtualDimsEdited = true; if(virtualSheetEnabled) calculateAll(); });
     });
     color.addEventListener('change', ()=>{ syncHandleColorUI(); refreshVirtualDefaultPrice(); if(virtualSheetEnabled && !String(virtual_color.value||'').trim()) calculateAll(); });
     handle.addEventListener('change', syncHandleColorUI);
