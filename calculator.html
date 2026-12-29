@@ -1322,7 +1322,7 @@ function calculateAll(){
       if(!allOptions.length && virtualPaper) allOptions = buildOptions([virtualPaper]);
     } else {
       // وضع المخزن: أصناف المخزن اللي ليها رصيد بس (الصفر ميظهرش خالص).
-      allOptions = buildOptions(papers.filter(p => paperTypeOf(p) === d.paperType && num(p.total_sheets) > 0));
+      allOptions = buildOptions(papers.filter(p => paperTypeOf(p) === d.paperType && Math.round(num(p.total_sheets)) > 0));
     }
   }
 
