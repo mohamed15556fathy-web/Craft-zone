@@ -63,10 +63,10 @@ html[data-theme="dark"] th,html[data-theme="dark"] td{border-color:#1f3350}
   <div id="ok" class="okmsg"></div>
 
   <section class="panel">
-    <div class="ph"><h2>طلبات التجار المستنية الموافقة</h2><div class="hint">راجع السعر، عدّله لو عايز، وبعدها الطلب يدخل شغل</div></div>
+    <div class="ph"><h2>طلبات التجار</h2><div class="hint">راجع السعر، عدّله لو عايز، وبعدها الطلب يدخل شغل. الطلبات المرفوضة تقدر تمسحها من هنا وهي بتختفي من عند التاجر على طول.</div></div>
     <div class="pb tight">
       <div class="tblwrap"><table>
-        <thead><tr><th>#</th><th>التاجر</th><th>المقاس</th><th>الكمية</th><th>الطباعة</th><th>اللون</th><th>الجرام</th><th>التصميم</th><th>سعر القطعة</th><th>الإجمالي</th><th>الموافقة</th></tr></thead>
+        <thead><tr><th>#</th><th>التاجر</th><th>المقاس</th><th>الكمية</th><th>الطباعة</th><th>اللون</th><th>الجرام</th><th>التصميم</th><th>سعر القطعة</th><th>الإجمالي</th><th>الحالة</th><th>الموافقة</th></tr></thead>
         <tbody id="reqBody"></tbody>
       </table></div>
     </div>
@@ -111,8 +111,23 @@ html[data-theme="dark"] th,html[data-theme="dark"] td{border-color:#1f3350}
     });
   }
   var accounts=[];
+  function statusPill(status){
+    var s=String(status||'');
+    if(s==='بانتظار الموافقة') return '<span class="pill wait">بانتظار الموافقة</span>';
+    if(s==='مرفوض') return '<span class="pill off">مرفوض</span>';
+    if(s==='تمت الموافقة') return '<span class="pill ok">تمت الموافقة</span>';
+    return '<span class="pill">'+esc(s||'-')+'</span>';
+  }
+  function remove(id){
+    show('msg',''); show('ok','');
+    if(!confirm('تمسح الطلب #'+id+' نهائيًا؟ هيختفي من عند التاجر كمان.')) return;
+    api('/delete-trader-order-request',{method:'POST',body:JSON.stringify({id:id})}).then(function(){
+      show('ok','اتمسح الطلب #'+id+' واختفى من عند التاجر');
+      loadRequests();
+    }).catch(function(e){ show('msg',e.message||'مش قادر أمسح الطلب'); });
+  }
   function loadRequests(){
-    return api('/trader-order-requests?status='+encodeURIComponent('بانتظار الموافقة')).then(function(d){
+    return api('/trader-order-requests').then(function(d){
       var rows=(d.requests||[]);
       el('reqBody').innerHTML=rows.map(function(r){
         return '<tr data-id="'+r.id+'">'
@@ -124,9 +139,13 @@ html[data-theme="dark"] th,html[data-theme="dark"] td{border-color:#1f3350}
           +'<td>'+(r.design?('<a class="btn" target="_blank" href="'+r.design+'?token='+encodeURIComponent(token)+'">فتح</a>'):'-')+'</td>'
           +'<td><input class="tin num" style="width:110px" id="price-'+r.id+'" type="number" step="0.01" value="'+Number(r.quoted_unit_price||0)+'"></td>'
           +'<td id="tot-'+r.id+'">'+money(r.quoted_total)+'</td>'
-          +'<td style="white-space:nowrap"><button class="btn btn-gold" onclick="czAdmin.approve('+r.id+')">اعتماد</button> <button class="btn btn-red" onclick="czAdmin.reject('+r.id+')">رفض</button></td>'
+          +'<td>'+statusPill(r.status)+'</td>'
+          +'<td style="white-space:nowrap">'+(r.status==='بانتظار الموافقة'
+              ? '<button class="btn btn-gold" onclick="czAdmin.approve('+r.id+')">اعتماد</button> <button class="btn btn-red" onclick="czAdmin.reject('+r.id+')">رفض</button>'
+              : (Number(r.order_id||0)>0 ? '<span class="muted">أوردر #'+r.order_id+'</span>' : '<button class="btn btn-red" onclick="czAdmin.remove('+r.id+')">مسح</button>'))
+            +'</td>'
           +'</tr>';
-      }).join('')||'<tr><td colspan="11"><div class="empty">مفيش طلبات مستنية</div></td></tr>';
+      }).join('')||'<tr><td colspan="12"><div class="empty">مفيش طلبات</div></td></tr>';
       rows.forEach(function(r){
         var input=el('price-'+r.id);
         if(input) input.oninput=function(){ el('tot-'+r.id).textContent=money(Number(this.value||0)*Number(r.qty||0)); };
@@ -192,7 +211,7 @@ html[data-theme="dark"] th,html[data-theme="dark"] td{border-color:#1f3350}
       loadAccounts();
     }).catch(function(e){ show('msg',e.message||'مش قادر أطبق النسبة'); });
   }
-  window.czAdmin={ save:save, approve:approve, reject:reject, applyAll:applyAll };
+  window.czAdmin={ save:save, approve:approve, reject:reject, remove:remove, applyAll:applyAll };
   window.czReloadLiveData = function(){ return Promise.all([loadRequests(), loadAccounts()]); };
   Promise.all([loadRequests(), loadAccounts()]).catch(function(e){
     if(String(e.message||'').indexOf('unauth')>=0) return;

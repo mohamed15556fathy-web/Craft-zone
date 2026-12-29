@@ -11891,6 +11891,21 @@ app.post('/approve-trader-order-request', authRequired, requirePerm('perm_trader
     res.json({ success: true, order_id: orderIns.lastID, batch_id: batchIns.lastID, unit_price: unitPrice, total });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// مسح طلب تاجر: للأدمن بس. الطلب المعتمد اللي بقى أوردر مينفعش يتمسح من هنا.
+// المسح بيشيله من عند التاجر كمان لأن قائمة التاجر بتقرا من نفس الجدول.
+app.post('/delete-trader-order-request', authRequired, requirePerm('perm_trader_order_requests'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const request = await getAsync(`SELECT * FROM trader_order_requests WHERE id=?`, [num(body.id)]);
+    if (!request) return res.status(404).json({ error: 'الطلب مش موجود' });
+    if (String(request.status || '') === TRADER_REQUEST_APPROVED || num(request.order_id) > 0) {
+      return res.status(400).json({ error: 'الطلب ده اتعمد ودخل شغل — امسح الأوردر نفسه من صفحة الأوردرات' });
+    }
+    await runAsync(`DELETE FROM trader_order_requests WHERE id=?`, [num(request.id)]);
+    await recordAudit({ req, user: req.user, action: 'delete-trader-order-request', entity_type: 'trader_order_request', entity_id: num(request.id), details: `مسح طلب تاجر #${num(request.id)} (${request.status || ''})` });
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.post('/reject-trader-order-request', authRequired, requirePerm('perm_trader_order_requests'), async (req, res) => {
   try {
     const body = req.body || {};
