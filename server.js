@@ -18338,6 +18338,34 @@ app.post('/fix-cutting-link', authRequired, requirePerm('perm_manage_orders'), a
     res.json({ success: true, from_order_id: fromId, to_order_id: toId, cutting_batch_id: batchId });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// ربط أوامر تشغيل مفتوحة بأوردراتها (دفعة قص واحدة بتتوزع على أصناف الأوردر).
+// بيربط أمر التشغيل بالأوردر، واختياريًا بيثبت بيانات القص الفعلية على الأوردر
+// عشان شاشة «تفاصيل القص» تعرض القصة اللي اتعملت بدل «لسه مااتقصّش».
+app.post('/link-cut-jobs-to-orders', authRequired, requirePerm('perm_manage_orders'), async (req, res) => {
+  try {
+    const rows = Array.isArray(req.body?.links) ? req.body.links : [];
+    if (!rows.length) return res.status(400).json({ error: 'مفيش بيانات ربط' });
+    const results = [];
+    for (const row of rows) {
+      const orderId = num(row.order_id), jobId = num(row.job_id);
+      if (!orderId || !jobId) continue;
+      const order = await getAsync(`SELECT * FROM orders WHERE id=?`, [orderId]);
+      const job = await getAsync(`SELECT * FROM production_orders WHERE id=?`, [jobId]);
+      if (!order || !job) { results.push({ order_id: orderId, job_id: jobId, skipped: 'not-found' }); continue; }
+      const label = String(row.order_label || '').trim() || `أوردر #${num(order.order_display_no) || orderId} - ${String(order.custName || '').trim()}`;
+      await runAsync(`UPDATE production_orders SET order_id=?, order_label=? WHERE id=?`, [orderId, label, jobId]);
+      if (!num(row.apply_cut)) { results.push({ order_id: orderId, job_id: jobId, linked: true, cut_applied: false }); continue; }
+      const sheets = Math.max(0, Math.round(num(job.paper_sheets)));
+      const allocations = JSON.stringify([{ paperId: num(job.paper_id), layoutKey: String(job.layout_key || 'singlePiece'), sheetsToUse: sheets, neededSheets: sheets, isActualCut: true }]);
+      const nextStatus = String(row.status || order.status || 'في القص').trim() || 'في القص';
+      await runAsync(`UPDATE orders SET paper_cut_done=1, last_cut_paper_id=?, last_cut_layout=?, last_cut_paper_label=?, last_cut_allocations=?, paperGrammage=?, cost_paper=COALESCE(cost_paper,0)+?, status=? WHERE id=?`,
+        [num(job.paper_id), String(job.layout_key || 'singlePiece'), String(job.paper_label || ''), allocations, num(job.paper_grammage) || num(order.paperGrammage), roundMoney(num(row.cost_paper ?? job.cost_paper)), nextStatus, orderId]);
+      results.push({ order_id: orderId, job_id: jobId, linked: true, cut_applied: true, sheets, cost_paper: roundMoney(num(row.cost_paper ?? job.cost_paper)), status: nextStatus });
+    }
+    await recordAudit({ req, action: 'link-cut-jobs-to-orders', entity_type: 'production_order', details: `ربط ${results.length} أمر تشغيل بأوردراتهم` });
+    res.json({ success: true, results });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 // تعديل اليد على أوامر تشغيل مفتوحة (قبل التنفيذ) — بيغيّر النوع ويسجّل النقص في رصيد اليد.
 app.post('/set-production-handle', authRequired, requirePerm('perm_manage_production'), async (req, res) => {
   try {
