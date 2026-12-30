@@ -18303,6 +18303,28 @@ app.post('/fix-cutting-link', authRequired, requirePerm('perm_manage_orders'), a
     res.json({ success: true, from_order_id: fromId, to_order_id: toId, cutting_batch_id: batchId });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// تعديل اليد على أوامر تشغيل مفتوحة (قبل التنفيذ) — بيغيّر النوع ويسجّل النقص في رصيد اليد.
+app.post('/set-production-handle', authRequired, requirePerm('perm_manage_production'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const handle = String(body.handle || '').trim();
+    if (!['بيد', 'بدون يد'].includes(handle)) return res.status(400).json({ error: 'حدد بيد أو بدون يد' });
+    const ids = (Array.isArray(body.job_ids) ? body.job_ids : [body.job_id]).map(num).filter(Boolean);
+    if (!ids.length) return res.status(400).json({ error: 'حدد أمر التشغيل' });
+    const changed = [];
+    for (const id of ids) {
+      const job = await getAsync(`SELECT id, qty, color, handle, status FROM production_orders WHERE id=?`, [id]);
+      if (!job) continue;
+      if (String(job.status || '') === 'done') continue;
+      await runAsync(`UPDATE production_orders SET handle=? WHERE id=?`, [handle, id]);
+      changed.push({ id, qty: num(job.qty), color: job.color, from: job.handle, to: handle });
+    }
+    const color = changed[0]?.color || '';
+    const handleRow = color ? await getAsync(`SELECT COALESCE(SUM(qty),0) qty FROM handles WHERE color=?`, [color]) : null;
+    await recordAudit({ req, action: 'set-production-handle', entity_type: 'production_order', entity_id: ids[0], details: `تعديل اليد إلى ${handle} لأوامر ${ids.join(',')}` });
+    res.json({ success: true, changed, handle_stock: num(handleRow?.qty) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/cutting-batches/:id', authRequired, requirePerm('perm_view_artisans'), async (req, res) => {
   try {
     const id = num(req.params.id);
