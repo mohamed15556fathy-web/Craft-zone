@@ -10519,7 +10519,7 @@ async function createPendingProductionJob({
 } = {}) {
   const ins = await runAsync(`INSERT INTO production_orders (
     production_date,paper_id,bag_id,qty,color,handle,handle_type,length,width,gusset,layout_key,layout_label,paper_label,paper_kg,paper_sheets,cost_paper,cost_cut,cost_make,cost_hand,cost_hand_fix,cost_extra,total_cost,unit_cost,note,created_by,status,completed_at,completed_by,source_type,source_ref_id,pricing_mode,profit_margin,bag_buy_price,bag_sell_price,reserve_handle_id,handle_reserved_qty,operation_expense,expense_actor_username,expense_actor_name,update_price_on_complete,cutting_batch_id,order_id,order_label
-  ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
+  ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
     new Date().toISOString(),
     num(paperId || paper?.id),
     num(bagId),
