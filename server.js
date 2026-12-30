@@ -4812,6 +4812,8 @@ async function ensureSchema({ force = false } = {}) {
     // جداول الموديولات الجديدة لازم تتعمل في مسار Fast Start كمان، وإلا قاعدة
     // قديمة (اتعمل لها ترحيل قبل الموديول) هتطلع "no such table".
     try { await ensureTraderPortalSchema(); } catch (e) { console.warn('trader portal schema skipped (fast start):', e.message); }
+    // عمود نسخة التطبيق لازم يتضاف في المسار السريع كمان، مش في الميجريشن الكامل بس.
+    try { await addColumnIfMissing('user_sessions_history','app_version',"TEXT DEFAULT ''"); } catch (e) { console.warn('app_version column skipped (fast start):', e.message); }
     // ورشة v10.20 كمان: الأعمدة والجداول الجديدة (الخصومات والاعتماد) وقائمة
     // الصنايعية الحقيقية لازم تتعمل على مسار Fast Start، وإلا القاعدة الحية
     // هتفضل على السكيمة القديمة ومحمد مش هيشوف صنايعيته في البيك اب.
@@ -11051,7 +11053,8 @@ app.post('/login', async (req, res) => {
     const ua = getUserAgent(req);
     const device = detectDeviceInfo(ua);
     const loginAt = new Date();
-    const loginRow = await runAsync(`INSERT INTO user_sessions_history (username,full_name,login_at,ip_address,user_agent,device_type,device_label,is_active) VALUES (?,?,?,?,?,?,?,1)`, [safe.username || '', safe.full_name || '', loginAt.toISOString(), clientIp(req), ua, device.deviceType, device.label]);
+    const appVersion = (String(req.headers['x-client'] || '').match(/craftzone-app\/([0-9]+\.[0-9]+\.[0-9]+(?:\+[0-9]+)?)/i) || [])[1] || '';
+    const loginRow = await runAsync(`INSERT INTO user_sessions_history (username,full_name,login_at,ip_address,user_agent,device_type,device_label,is_active,app_version) VALUES (?,?,?,?,?,?,?,1,?)`, [safe.username || '', safe.full_name || '', loginAt.toISOString(), clientIp(req), ua, device.deviceType, device.label, appVersion]);
     const sessionData = { ...safe, session_login_id: loginRow.lastID, session_started_at: loginAt.toISOString(), session_last_seen_at: loginAt.toISOString() };
     sessions.set(token, sessionData);
     await ensureSessionStore();
@@ -12086,7 +12089,7 @@ app.get('/live-locations', authRequired, requireAnyPerm('perm_view_users', 'perm
   try {
     const minutes = Math.max(1, Math.min(120, num(req.query.minutes, 10)));
     const since = new Date(Date.now() - minutes * 60 * 1000).toISOString();
-    const rows = await allAsync(`SELECT id, username, full_name, login_at, location_at, latitude, longitude, location_accuracy, maps_url, device_label, ip_address
+    const rows = await allAsync(`SELECT id, username, full_name, login_at, location_at, latitude, longitude, location_accuracy, maps_url, device_label, ip_address, app_version
       FROM user_sessions_history
       WHERE COALESCE(is_active,1)=1 AND logout_at IS NULL AND COALESCE(login_at,'') >= ?
       ORDER BY COALESCE(location_at, login_at) DESC LIMIT 200`, [since]);
