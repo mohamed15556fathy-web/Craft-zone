@@ -13783,7 +13783,25 @@ app.post('/update-status', authRequired, requirePerm('perm_change_status'), asyn
     });
     if(String(before.store_ref||'').trim()){const ref=String(before.store_ref||'').trim();await runAsync(`UPDATE orders SET store_synced_at=NULL,store_synced_status='',store_synced_paid=-1,store_synced_total=-1 WHERE TRIM(COALESCE(store_ref,''))=?`,[ref]).catch(()=>{});await pushStoreRefSnapshot(ref).catch(()=>{});}
     await refreshOrderAllocationsForOrder(num(id), status).catch(() => {});
-    res.json({ success: true, paymentType, paid_amount: paid, remaining_amount: remaining });
+    // تحويل الأوردر لـ«جاهز للشحن» معناه إن الشغل خلص، فبنقفل كل أوامر التشغيل المفتوحة
+    // بتاعته تلقائيًا (نفس إتمام أمر التشغيل: كمية نهائية، مخزن، مصاريف) من غير أي سؤال.
+    const closedProductionJobs = [];
+    const productionJobsErrors = [];
+    if (status === 'جاهز للشحن') {
+      const openJobs = await allAsync(`SELECT id FROM production_orders WHERE order_id=? AND TRIM(COALESCE(status,''))<>'done' ORDER BY id ASC`, [num(id)]).catch(() => []);
+      for (const openJob of openJobs) {
+        try {
+          const closedJob = await completeProductionJob(openJob.id, req.user.full_name || req.user.username || 'system', {});
+          closedProductionJobs.push({ id: num(openJob.id), qty: num(closedJob?.final_qty) });
+        } catch (jobErr) {
+          productionJobsErrors.push({ id: num(openJob.id), error: jobErr.message });
+        }
+      }
+      if (closedProductionJobs.length || productionJobsErrors.length) {
+        await recordAudit({ req, action: 'auto-close-production-jobs', entity_type: 'order', entity_id: num(id), details: `قفل ${closedProductionJobs.length} أمر تشغيل تلقائيًا عند تحويل الأوردر لجاهز للشحن${productionJobsErrors.length ? ` | فشل ${productionJobsErrors.length}` : ''}` }).catch(() => {});
+      }
+    }
+    res.json({ success: true, paymentType, paid_amount: paid, remaining_amount: remaining, closed_production_jobs: closedProductionJobs, production_jobs_errors: productionJobsErrors });
   } catch (e) { res.status(num(e?.statusCode, 500)).json({ error: e.message, code: e.code || '' }); }
 });
 

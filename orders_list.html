@@ -2129,9 +2129,8 @@ async function updateStatus(id,status){
       Object.assign(body,settlement);
     }
     const afterManufacturing=getStatusIndex(status)>getStatusIndex('تحت التصنيع');
+    // مفيش سؤال «هل تم تركيب اليد؟» — التركيب بيتأكد تلقائيًا واليد بتتخصم من الرصيد.
     if(afterManufacturing && !Number(order.useReadyStock||0) && String(order.handle||'')==='بيد' && !Number(order.handle_stock_deducted||0)){
-      const askHandle=confirm('هل تم تركيب اليد؟\nاختيار لا سيُبقي الحالة على تحت التصنيع.');
-      if(!askHandle){ load(); return; }
       body.confirmHandleInstall=true;
     }
     if(status==='تم التسليم' && Number(order.total_price||0)>0){
@@ -2169,10 +2168,8 @@ async function updateGroupStatus(groupCode,status,selectEl){
     const returnSettlement=status==='مرتجع'?collectReturnPaymentDecision(financialLeader):null;
     if(status==='مرتجع'&&!returnSettlement){ load(); return; }
     let confirmHandleInstall=false;
-    if(needsHandleConfirmation){
-      confirmHandleInstall=confirm('هل تم تركيب اليد لكل الأصناف المطلوب تحديثها في الأوردر؟\nاختيار لا سيلغي تغيير الحالة.');
-      if(!confirmHandleInstall){ load(); return; }
-    }
+    // نفس السلوك للأوردر المجمع: تأكيد تركيب اليد تلقائي بدون سؤال.
+    if(needsHandleConfirmation) confirmHandleInstall=true;
     if(settlePayment){
       const ask=confirm('هل العميل دفع المبلغ بالكامل لكل الأصناف المطلوب تحديثها في الأوردر؟\nاضغط OK للتأكيد أو Cancel لإلغاء تغيير الحالة.');
       if(!ask){ load(); return; }
