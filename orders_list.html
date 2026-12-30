@@ -2119,7 +2119,9 @@ async function updateStatus(id,status){
       return;
     }
     if(!Number(order.useReadyStock||0) && isBackwardFromCut(normalizedStatusText(order.status),status)){ alert('لا يمكن الرجوع لحالة سابقة بعد القص'); load(); return; }
-    if(!Number(order.useReadyStock||0) && !Number(order.paper_cut_done||0) && (status==='في القص' || shouldOpenCutPlan(order,status))){ pendingStatusOrderId=id; window.pendingTargetStatus=status; await showDetails(id,true,status); return; }
+    // نافذة القص تفتح مرة واحدة بس عند التحويل لـ«في القص» ولو الأوردر لسه مااتقصّش.
+    // أي حالة بعد كده (جاهز للشحن/تم الشحن/تم التسليم) بتتغير على طول من غير نافذة.
+    if(!Number(order.useReadyStock||0) && !Number(order.paper_cut_done||0) && status==='في القص'){ pendingStatusOrderId=id; window.pendingTargetStatus=status; await showDetails(id,true,status); return; }
     const body={id,status};
     if(status==='مرتجع'){
       const settlement=collectReturnPaymentDecision(order);
@@ -2889,6 +2891,17 @@ async function showDetails(id,forCut=false,targetStatus='في القص',flowMeta
     const order=ordersData.find(x=>x.id==id) || {};
     if(Number(order.useReadyStock||0)){
       alert('هذا الأوردر مسحوب من مخزن الشنط الجاهزة ولا يحتاج اختيار فرخ أو قص.');
+      return;
+    }
+    // «تفاصيل» عرض مش تنفيذ: لو الأوردر لسه مااتقصّش منعرضش نافذة اختيار الورق
+    // ولا رسالة نقص المخزون — بنقول الحقيقة بس: لسه مااتقصّش.
+    if(!forCut && !Number(order.paper_cut_done||0)){
+      const code=orderCodeOf(order)||('#'+id);
+      document.getElementById('detailsMeta').innerHTML=`<b>${esc(code)}</b> — ${esc(order.custName||'')}`;
+      document.getElementById('detailsChoices').innerHTML=`<div style="padding:12px 14px;border-radius:12px;background:#0b1220;border:1px solid #334155;color:#cbd5e1;line-height:1.9">الأوردر ده <b>لسه مااتقصّش</b>.<br>القص بيتنفّذ من تغيير حالة الأوردر لـ<b>«في القص»</b>، وبعد التنفيذ التفاصيل هنا بتعرض القَصّة الفعلية بمقاساتها ورسوماتها.</div>`;
+      document.getElementById('detailsBox').innerHTML='';
+      document.getElementById('saveCutBtn').style.display='none';
+      document.getElementById('detailsModal').style.display='block';
       return;
     }
     const plan=await authFetch('/order-paper-plan/'+id);
