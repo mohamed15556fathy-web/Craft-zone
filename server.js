@@ -4205,6 +4205,18 @@ function bagLookupParams(bag = {}) {
 async function findBagRowByKeys(bag = {}) {
   return await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? AND ${BAG_ORIGIN_KEY_SQL}=? ORDER BY id DESC LIMIT 1`, bagLookupParams(bag));
 }
+// لو الأوردر متسجل إنه بيسحب من مخزن معيّن ومفيش رصيد بالمقاس ده في المخزن ده،
+// مش بنقفل الشغل: بندور على نفس المقاس/اللون/اليد في المخزن التاني، وبنسحب منه
+// مع توضيح المصدر الحقيقي للمستخدم (بدل رسالة «مفيش رصيد» وهي بضاعة موجودة).
+async function findReadyBagRowWithOriginFallback(bag = {}) {
+  const exact = await findBagRowByKeys(bag);
+  const requestedOrigin = bagOriginKey(bag.bag_origin ?? bag.origin);
+  if (exact) return { bag: exact, originFallback: false, requestedOrigin, actualOrigin: bagOriginKey(exact.origin) };
+  const params = bagLookupParams(bag);
+  const alt = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? AND ${BAG_ORIGIN_KEY_SQL}<>? AND COALESCE(total_qty,0)>0 ORDER BY total_qty DESC, id DESC LIMIT 1`, [...params.slice(0, 5), requestedOrigin]);
+  if (!alt) return { bag: null, originFallback: false, requestedOrigin, actualOrigin: '' };
+  return { bag: alt, originFallback: true, requestedOrigin, actualOrigin: bagOriginKey(alt.origin) };
+}
 function normalizePriority(value) {
   const allowed = catalogNamesSync('priorities', PRIORITY_FALLBACK);
   const v = String(value || '').trim();
@@ -6308,10 +6320,11 @@ async function subtractBagStock(order, note, opts = {}) {
 async function getReadyStockAvailability(order = {}) {
   const qty = Math.max(0, Math.trunc(num(order.qty)));
   const deducted = num(order.ready_stock_deducted) === 1;
-  const bag = await findBagRowByKeys(order);
+  const match = await findReadyBagRowWithOriginFallback(order);
+  const bag = match.bag;
   const available = Math.max(0, Math.trunc(num(bag?.total_qty)));
   const missing = deducted ? 0 : Math.max(0, qty - available);
-  return { bag, available, required: qty, missing, deducted, has_match: !!bag };
+  return { bag, available, required: qty, missing, deducted, has_match: !!bag, origin_fallback: !!match.originFallback, requested_origin: match.requestedOrigin, actual_origin: match.actualOrigin };
 }
 function isReadyStockShippingStatus(status = '') {
   return ['جاهز للشحن','تم الشحن','تم التسليم'].includes(normalizeOrderStatus(status));
@@ -6745,11 +6758,14 @@ async function enrichOrders(rows = [], opts = {}) {
   // فلازم الإتاحة في القايمة تتحسب من نفس المخزن اللي الأوردر بيسحب منه.
   const bagOriginMap = new Map();
   const bagOriginMapKey = (length, width, gusset, color, handle, origin) => bagKeyOf(length, width, gusset, color, handle) + '|' + bagOriginKey(origin);
+  // خريطة تالتة لأي مخزن: بتستخدم لما المخزن المطلوب مفيهوش رصيد والمقاس موجود في المخزن التاني.
+  const bagAnyOriginMap = new Map();
   for (const bag of bags) {
     const key = bagKeyOf(bag.length, bag.width, bag.gusset, bag.color, bag.handle);
     if (!bagMap.has(key)) bagMap.set(key, bag);
     const originKey = bagOriginMapKey(bag.length, bag.width, bag.gusset, bag.color, bag.handle, bag.origin);
     if (!bagOriginMap.has(originKey)) bagOriginMap.set(originKey, bag);
+    if (num(bag.total_qty) > 0 && !bagAnyOriginMap.has(key)) bagAnyOriginMap.set(key, bag);
   }
   const fileRows = ids.length
     ? await allAsync(`SELECT * FROM order_files WHERE order_id IN (${ids.map(() => '?').join(',')}) ORDER BY id ASC`, ids)
@@ -6805,7 +6821,12 @@ async function enrichOrders(rows = [], opts = {}) {
       const required = Math.max(0, Math.trunc(num(row.qty)));
       const deducted = num(row.ready_stock_deducted) === 1;
       const rowOrigin = bagOriginKey(row.bag_origin ?? row.origin);
-      const stockBag = bagOriginMap.get(bagOriginMapKey(row.l, row.w, row.g, row.color, row.handle, rowOrigin)) || null;
+      let stockBag = bagOriginMap.get(bagOriginMapKey(row.l, row.w, row.g, row.color, row.handle, rowOrigin)) || null;
+      let originFallbackBag = null;
+      if (!stockBag) {
+        originFallbackBag = bagAnyOriginMap.get(bagKeyOf(row.l, row.w, row.g, row.color, row.handle)) || null;
+        if (originFallbackBag) stockBag = originFallbackBag;
+      }
       const available = Math.max(0, Math.trunc(num(stockBag?.total_qty)));
       const missing = deducted ? 0 : Math.max(0, required - available);
       row.ready_stock_deducted = num(row.ready_stock_deducted);
@@ -6815,7 +6836,10 @@ async function enrichOrders(rows = [], opts = {}) {
       row.ready_stock_has_match = stockBag ? 1 : 0;
       row.ready_stock_origin = rowOrigin;
       row.ready_stock_stock_status = deducted ? 'deducted' : (missing > 0 ? 'missing' : 'available');
-      row.ready_stock_stock_message = deducted ? 'تم سحب الكمية من المخزن' : (!stockBag ? `مفيش رصيد بمخزن ${rowOrigin} للمقاس ده` : (missing > 0 ? `ناقص بمخزن ${rowOrigin}: المطلوب ${required} والمتاح ${available}` : `متاح بمخزن ${rowOrigin}: ${available}`));
+      const stockOrigin = stockBag ? bagOriginKey(stockBag.origin) : rowOrigin;
+      const originNote = originFallbackBag ? ` (المطلوب ${rowOrigin} · هيتسحب من ${stockOrigin})` : '';
+      row.ready_stock_origin_fallback = originFallbackBag ? 1 : 0;
+      row.ready_stock_stock_message = deducted ? 'تم سحب الكمية من المخزن' : (!stockBag ? `مفيش رصيد بمخزن ${rowOrigin} للمقاس ده` : (missing > 0 ? `ناقص بمخزن ${stockOrigin}: المطلوب ${required} والمتاح ${available}${originNote}` : `متاح بمخزن ${stockOrigin}: ${available}${originNote}`));
     } else {
       row.ready_stock_deducted = 0;
       row.ready_stock_available_qty = 0;
