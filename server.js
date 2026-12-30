@@ -18273,6 +18273,28 @@ app.get('/production-jobs-summary', authRequired, requirePerm('perm_view_product
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// أداة إدارية: تصحيح ربط دفعة قص بأوردر (نقل أثر القص من أوردر لأوردر + تصحيح أوامر التشغيل).
+app.post('/fix-cutting-link', authRequired, requirePerm('perm_manage_orders'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const fromId = num(body.from_order_id), toId = num(body.to_order_id), batchId = num(body.cutting_batch_id);
+    if (!toId) return res.status(400).json({ error: 'حدد الأوردر الصح' });
+    const restore = body.restore || {};
+    if (fromId) {
+      await runAsync(`UPDATE orders SET status=?, cost_paper=?, paper_cut_done=?, paperGrammage=?, last_cut_layout=?, last_cut_paper_label=?, last_cut_paper_id=NULL WHERE id=?`,
+        [String(restore.status || 'أوردر جديد'), roundMoney(num(restore.cost_paper)), num(restore.paper_cut_done) ? 1 : 0, num(restore.paperGrammage), String(restore.last_cut_layout || ''), String(restore.last_cut_paper_label || ''), fromId]);
+    }
+    const apply = body.apply || {};
+    await runAsync(`UPDATE orders SET status=?, cost_paper=COALESCE(cost_paper,0)+?, paper_cut_done=1, paperGrammage=?, last_cut_layout=?, last_cut_paper_label=?, last_cut_paper_id=? WHERE id=?`,
+      ['في القص', roundMoney(num(apply.cost_paper)), num(apply.paperGrammage), String(apply.last_cut_layout || 'cutting_optimizer'), String(apply.last_cut_paper_label || ''), num(apply.paper_cut_id), toId]);
+    if (batchId) {
+      await runAsync(`UPDATE production_orders SET order_id=?, order_label=? WHERE cutting_batch_id=?`, [toId, String(apply.order_label || ''), batchId]);
+      await runAsync(`UPDATE cutting_batches SET order_id=?, order_label=? WHERE id=?`, [toId, String(apply.order_label || ''), batchId]);
+    }
+    await recordAudit({ req, action: 'fix-cutting-link', entity_type: 'order', entity_id: toId, details: `نقل ربط دفعة قص ${batchId || ''} من أوردر ${fromId || '-'} إلى ${toId}` });
+    res.json({ success: true, from_order_id: fromId, to_order_id: toId, cutting_batch_id: batchId });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/cutting-batches/:id', authRequired, requirePerm('perm_view_artisans'), async (req, res) => {
   try {
     const id = num(req.params.id);
