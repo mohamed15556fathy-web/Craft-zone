@@ -100,6 +100,7 @@
       <button class="ghost" type="button" onclick="closeOptimizerProductionModal()">إغلاق</button>
     </div>
     <div id="productionPlanInfo" class="status note"></div>
+    <div class="field" style="margin:12px 0"><label>ربط بأوردر موجود</label><select id="productionOrder"><option value="">بدون أوردر — أمر تشغيل مستقل</option></select><div class="note" style="margin-top:4px">الربط بيسجّل رقم الأوردر على أمر التشغيل وبس؛ مش بيغيّر أي حاجة في الأوردر نفسه.</div></div>
     <div class="table-wrap"><table class="production-table"><thead><tr><th>المقاس</th><th>الكمية المخططة</th><th>طريقة القص</th><th>التصرف</th><th>اللون</th><th>اليد</th><th>ما سيحدث في المخزن</th></tr></thead><tbody id="productionItemsBody"></tbody></table></div>
     <div class="card" style="margin-top:14px;margin-bottom:0">
       <h3>مصاريف التشغيل</h3>
@@ -363,6 +364,25 @@ function updateOptimizerProductionSummary(){
   const plan=currentPlans[activeProductionPlanIndex],cut=Math.max(0,num(document.getElementById('productionCutCost')?.value)),make=Math.max(0,num(document.getElementById('productionMakeCost')?.value)),fix=Math.max(0,num(document.getElementById('productionHandleFixCost')?.value)),extra=Math.max(0,num(document.getElementById('productionExtraCost')?.value));
   document.getElementById('productionSummary').innerHTML=`<div><small>أوامر الشنط</small><b>${fmt(bagRows.length,0)} أمر / ${fmt(bagQty,0)} شنطة</b></div><div><small>راجع لمخزن الورق</small><b>${fmt(returnedPieces,0)} قطعة قص</b></div><div><small>الفرخ الأصلي المخصوم</small><b>${fmt(plan?.totalSheets,0)} فرخ / ${fmt(plan?.totalKg,2)} كجم</b></div><div><small>مصاريف التشغيل</small><b>${money(cut+make+fix+extra)}</b><small>${fmt(handledQty,0)} شنطة بيد</small></div>`;
 }
+let optimizerOrdersLoaded=false;
+/// أوردرات موجودة للربط — قراءة فقط، مفيش أي تعديل على الأوردر.
+async function loadProductionOrderOptions(){
+  const sel=document.getElementById('productionOrder'); if(!sel) return;
+  const keep=sel.value;
+  if(!optimizerOrdersLoaded){
+    try{
+      const data=await authFetch('/workshop-orders-lookup');
+      const orders=Array.isArray(data.orders)?data.orders:[];
+      sel.innerHTML='<option value="">بدون أوردر — أمر تشغيل مستقل</option>'+orders.map(o=>{
+        const no=String(o.display_no||o.store_ref||('#'+o.id)).trim();
+        const who=String(o.custName||'').trim();
+        return `<option value="${num(o.id)}" data-label="${esc(no)}">${esc(no)}${who?' — '+esc(who):''}${o.orderDate?' — '+esc(o.orderDate):''}</option>`;
+      }).join('');
+      optimizerOrdersLoaded=true;
+    }catch(e){ sel.innerHTML='<option value="">بدون أوردر — أمر تشغيل مستقل</option>'; }
+  }
+  if(keep) sel.value=keep;
+}
 async function openOptimizerProductionModal(planIndex){
   const plan=currentPlans[planIndex];
   if(!plan||plan.sheet?.source!=='stock'||!plan.complete||!num(plan.sheet?.id))return alert('أمر التشغيل متاح فقط لخطة كاملة من ورق موجود بالمخزن.');
@@ -384,6 +404,7 @@ async function openOptimizerProductionModal(planIndex){
   document.getElementById('productionHandleFixCost').value=(handledQty*.1).toFixed(2);
   document.getElementById('productionExtraCost').value='0';
   document.getElementById('productionNote').value='';
+  loadProductionOrderOptions();
   document.getElementById('productionModalStatus').textContent='حدد التصرف المطلوب لكل مقاس، وحدد اليد لأصناف الشنط فقط.';
   document.getElementById('submitProductionBtn').disabled=false;
   renderProductionActorOptions();
@@ -414,11 +435,14 @@ async function submitOptimizerProductionOrders(){
   const missing=rows.find(tr=>tr.querySelector('.production-action-select')?.value==='bag'&&!String(tr.querySelector('.production-handle-select')?.value||'').trim());if(missing){missing.querySelector('.production-handle-select')?.focus();return alert('حدد بيد أو بدون يد لكل مقاس اخترته كأمر شنط.');}
   const operationExpense=['productionCutCost','productionMakeCost','productionHandleFixCost','productionExtraCost'].reduce((sum,id)=>sum+Math.max(0,num(document.getElementById(id)?.value)),0);
   const actor=String(document.getElementById('productionActor').value||'').trim();if(operationExpense>0&&!actor)return alert('اختار العهدة التي ستُخصم منها مصاريف التشغيل.');
+  const orderSel=document.getElementById('productionOrder');
+  const orderId=orderSel?Math.max(0,Math.round(num(orderSel.value))):0;
+  const orderLabel=orderSel&&orderSel.selectedOptions[0]?String(orderSel.selectedOptions[0].dataset.label||orderSel.selectedOptions[0].textContent||'').trim():'';
   const items=rows.map(tr=>({item_id:tr.dataset.itemId,action:tr.querySelector('.production-action-select').value,l:num(tr.dataset.length),w:num(tr.dataset.width),g:num(tr.dataset.gusset),qty:Math.round(num(tr.dataset.qty)),single_qty:Math.round(num(tr.dataset.singleQty)),piece_qty:Math.round(num(tr.dataset.pieceQty)),color:tr.dataset.color,handle:tr.querySelector('.production-handle-select').value,handle_type:'مجدول',layout_key:tr.dataset.layoutKey,layout_label:tr.dataset.layoutLabel,paper_share:num(tr.dataset.paperShare),label:tr.querySelector('td')?.innerText||''}));
   const button=document.getElementById('submitProductionBtn');button.disabled=true;button.textContent='⏳ جاري تنفيذ الخطة...';document.getElementById('productionModalStatus').innerHTML='<span class="spinner"></span> جاري خصم الفرخ وتسجيل كل ناتج في مخزنه…';
   try{
-    const result=await authFetch('/cutting-optimizer-production-orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paper_id:plan.sheet.id,total_sheets:plan.totalSheets,items,cut_plan:optimizerCutPlanPayload(plan),actor_username:actor,cost_cut:document.getElementById('productionCutCost').value,cost_make:document.getElementById('productionMakeCost').value,cost_hand_fix:document.getElementById('productionHandleFixCost').value,cost_extra:document.getElementById('productionExtraCost').value,note:document.getElementById('productionNote').value})});
-    const message=[result.cutting_batch_code?`تم إنشاء دفعة القص ${result.cutting_batch_code} وحفظ رسمة القَصّة.`:'',`تم خصم ${fmt(result.sheets,0)} فرخ أصلي وتنفيذ الخطة بنجاح.`,result.production_jobs_count?`تم ربط ${result.production_jobs_count} أمر تشغيل بنفس دفعة القص.`:'',result.returned_cut_pieces?`تم إرجاع ${fmt(result.returned_cut_pieces,0)} قطعة قص لمخزن الورق في ${result.created_or_updated_paper_items} صنف.`:'',result.created_bag_items?`تم إنشاء ${result.created_bag_items} صنف جديد في مخزن الشنط بكمية صفر لحين إتمام التشغيل.`:''].filter(Boolean).join('\n');
+    const result=await authFetch('/cutting-optimizer-production-orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order_id:orderId,order_label:orderLabel,paper_id:plan.sheet.id,total_sheets:plan.totalSheets,items,cut_plan:optimizerCutPlanPayload(plan),actor_username:actor,cost_cut:document.getElementById('productionCutCost').value,cost_make:document.getElementById('productionMakeCost').value,cost_hand_fix:document.getElementById('productionHandleFixCost').value,cost_extra:document.getElementById('productionExtraCost').value,note:document.getElementById('productionNote').value})});
+    const message=[result.order_id?`الأوامر مربوطة بأوردر ${result.order_label||('#'+result.order_id)}.`:'',result.cutting_batch_code?`تم إنشاء دفعة القص ${result.cutting_batch_code} وحفظ رسمة القَصّة.`:'',`تم خصم ${fmt(result.sheets,0)} فرخ أصلي وتنفيذ الخطة بنجاح.`,result.production_jobs_count?`تم ربط ${result.production_jobs_count} أمر تشغيل بنفس دفعة القص.`:'',result.returned_cut_pieces?`تم إرجاع ${fmt(result.returned_cut_pieces,0)} قطعة قص لمخزن الورق في ${result.created_or_updated_paper_items} صنف.`:'',result.created_bag_items?`تم إنشاء ${result.created_bag_items} صنف جديد في مخزن الشنط بكمية صفر لحين إتمام التشغيل.`:''].filter(Boolean).join('\n');
     alert(message+(result.production_jobs_count?'\nسيتم فتح صفحة الصنايعية الآن.':''));
     if(result.production_jobs_count){location.href='artisans.html';return;}
     const fresh=await authFetch('/cutting-optimizer-stock-data');paperRows=Array.isArray(fresh.paper)?fresh.paper:[];readyBagRows=Array.isArray(fresh.bags)?fresh.bags:[];handleRows=Array.isArray(fresh.handles)?fresh.handles:[];closeOptimizerProductionModal();currentPlans=[];basePlans=[];resultsWrap.innerHTML='';refreshStockInfo();statusBox.innerHTML='<span class="ok">✅ تم إرجاع قطع القص لمخزن الورق. احسب خطة جديدة قبل أي تنفيذ آخر.</span>';

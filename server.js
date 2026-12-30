@@ -4814,6 +4814,8 @@ async function ensureSchema({ force = false } = {}) {
     try { await ensureTraderPortalSchema(); } catch (e) { console.warn('trader portal schema skipped (fast start):', e.message); }
     // عمود نسخة التطبيق لازم يتضاف في المسار السريع كمان، مش في الميجريشن الكامل بس.
     try { await addColumnIfMissing('user_sessions_history','app_version',"TEXT DEFAULT ''"); } catch (e) { console.warn('app_version column skipped (fast start):', e.message); }
+    // ربط أمر التشغيل بأوردر موجود — العمود لازم يتضاف في المسار السريع.
+    try { await addColumnIfMissing('production_orders','order_id',"INTEGER DEFAULT 0"); await addColumnIfMissing('production_orders','order_label',"TEXT DEFAULT ''"); } catch (e) { console.warn('production order link columns skipped (fast start):', e.message); }
     // ورشة v10.20 كمان: الأعمدة والجداول الجديدة (الخصومات والاعتماد) وقائمة
     // الصنايعية الحقيقية لازم تتعمل على مسار Fast Start، وإلا القاعدة الحية
     // هتفضل على السكيمة القديمة ومحمد مش هيشوف صنايعيته في البيك اب.
@@ -10510,10 +10512,12 @@ async function createPendingProductionJob({
   expenseActorUsername='',
   expenseActorName='',
   updatePriceOnComplete=0,
-  cuttingBatchId=0
+  cuttingBatchId=0,
+  orderId=0,
+  orderLabel=''
 } = {}) {
   const ins = await runAsync(`INSERT INTO production_orders (
-    production_date,paper_id,bag_id,qty,color,handle,handle_type,length,width,gusset,layout_key,layout_label,paper_label,paper_kg,paper_sheets,cost_paper,cost_cut,cost_make,cost_hand,cost_hand_fix,cost_extra,total_cost,unit_cost,note,created_by,status,completed_at,completed_by,source_type,source_ref_id,pricing_mode,profit_margin,bag_buy_price,bag_sell_price,reserve_handle_id,handle_reserved_qty,operation_expense,expense_actor_username,expense_actor_name,update_price_on_complete,cutting_batch_id
+    production_date,paper_id,bag_id,qty,color,handle,handle_type,length,width,gusset,layout_key,layout_label,paper_label,paper_kg,paper_sheets,cost_paper,cost_cut,cost_make,cost_hand,cost_hand_fix,cost_extra,total_cost,unit_cost,note,created_by,status,completed_at,completed_by,source_type,source_ref_id,pricing_mode,profit_margin,bag_buy_price,bag_sell_price,reserve_handle_id,handle_reserved_qty,operation_expense,expense_actor_username,expense_actor_name,update_price_on_complete,cutting_batch_id,order_id,order_label
   ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
     new Date().toISOString(),
     num(paperId || paper?.id),
@@ -10555,7 +10559,9 @@ async function createPendingProductionJob({
     normalizeActorUsername(expenseActorUsername),
     String(expenseActorName || '').trim(),
     num(updatePriceOnComplete) ? 1 : 0,
-    num(cuttingBatchId)
+    num(cuttingBatchId),
+    Math.max(0, Math.round(num(orderId))),
+    String(orderLabel || '').trim().slice(0, 80)
   ]);
   return ins.lastID;
 }
@@ -15935,6 +15941,9 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
     if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح بخصم الورق وتنفيذ خطة القص' });
     const body = req.body || {};
     const paperId = num(body.paper_id);
+    // ربط أوامر التشغيل بأوردر موجود (اختياري) — الأوردر نفسه مايتلمسش.
+    const orderId = Math.max(0, Math.round(num(body.order_id)));
+    const orderLabel = String(body.order_label || '').trim().slice(0, 80);
     const requestedSheets = Math.ceil(num(body.total_sheets));
     const rawItems = Array.isArray(body.items) ? body.items : [];
     if (!paperId) throw reject('اختر خطة مرتبطة بصنف ورق من المخزن');
@@ -16121,7 +16130,7 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
           await runAsync(`INSERT OR IGNORE INTO ready_bag_sizes (length,width,gusset) VALUES (?,?,?)`, [item.l, item.w, item.g]);
           createdBagItems += 1;
         }
-        const jobNote = `أمر تشغيل من مخطط القص الذكي | دفعة قص ${cuttingBatchCode} | ${item.label} | كمية ${item.qty} | ${item.handle} | القصة ${item.layoutLabel}${batchNote ? ` | ${batchNote}` : ''}`;
+        const jobNote = `أمر تشغيل من مخطط القص الذكي | دفعة قص ${cuttingBatchCode} | ${item.label} | كمية ${item.qty} | ${item.handle} | القصة ${item.layoutLabel}${orderId ? ` | أوردر ${orderLabel || ('#' + orderId)}` : ''}${batchNote ? ` | ${batchNote}` : ''}`;
         const jobId = await createPendingProductionJob({
           sourceType: 'cutting_optimizer', sourceRefId: paperId, paper, paperId, bagId: num(bag.id), qty: item.qty,
           color: item.color, handle: item.handle, handleType: item.handleType, l: item.l, w: item.w, g: item.g,
@@ -16132,7 +16141,7 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
           reserveHandleId: item.reserveHandleId, handleReservedQty: item.handle === 'بيد' ? item.qty : 0,
           operationExpense: itemOperationExpense, expenseActorUsername: actorInfo.username, expenseActorName: actorInfo.full_name,
           updatePriceOnComplete: 0,
-          cuttingBatchId
+          cuttingBatchId, orderId, orderLabel
         });
         jobIds.push(jobId);
         item.productionOrderId = jobId;
@@ -16159,7 +16168,7 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
     }
 
     await recordAudit({ req, action: 'cutting-optimizer-production-orders', entity_type: 'cutting_batch', entity_id: cuttingBatchId, details: `دفعة قص ${cuttingBatchCode} | ${paperNote} | ${requestedSheets} فرخ | ${totalKg.toFixed(2)} كجم | أوامر تشغيل ${jobIds.length} | قطع راجعة ${returnedCutPieces}` });
-    res.json({ success: true, cutting_batch_id: cuttingBatchId, cutting_batch_code: cuttingBatchCode, paper_id: paperId, kg: totalKg, sheets: requestedSheets, production_jobs_count: jobIds.length, production_job_ids: jobIds, created_bag_items: createdBagItems, returned_cut_pieces: returnedCutPieces, returned_cut_kg: returnedCutKg, created_or_updated_paper_items: createdOrUpdatedPaperItems });
+    res.json({ success: true, order_id: orderId, order_label: orderLabel, cutting_batch_id: cuttingBatchId, cutting_batch_code: cuttingBatchCode, paper_id: paperId, kg: totalKg, sheets: requestedSheets, production_jobs_count: jobIds.length, production_job_ids: jobIds, created_bag_items: createdBagItems, returned_cut_pieces: returnedCutPieces, returned_cut_kg: returnedCutKg, created_or_updated_paper_items: createdOrUpdatedPaperItems });
   } catch (e) {
     res.status(num(e.statusCode) || 500).json({ error: e.message });
   }
