@@ -2353,6 +2353,20 @@ function renderGroupCutProgress(){
   const meta=window.currentPlan.flowMeta;
   return `<div style="margin-bottom:8px;padding:10px 12px;border-radius:12px;background:rgba(34,211,238,.08);border:1px solid rgba(34,211,238,.35);color:#cffafe"><b>أوردر مجمّع:</b> تجهيز القص للصنف ${Number(meta.itemIndex||0)+1} من ${Number(meta.totalItems||0)}</div>`;
 }
+// تغيير الحالة بدون تنفيذ قص: القص خطوة منفصلة عن الحالة، ومينفعش غياب الورق
+// في المخزن يمنع محمد إنه يحرّك الأوردر. الحالة بتتحفظ، والقص يتنفذ بعدين.
+async function applyPendingStatusWithoutCut(){
+  const id=Number(pendingStatusOrderId||window.currentOrderId||0);
+  const status=normalizedStatusText(window.pendingTargetStatus||'في القص');
+  if(!id) return;
+  if(!confirm(`تغيير حالة الأوردر إلى «${status}» من غير تنفيذ قص؟\nهيتسجل تغيير الحالة بس، والقص يتنفذ بعدين من نفس الشاشة لما الورق يبقى متاح.`)) return;
+  try{
+    await authFetch('/update-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,status})});
+    pendingStatusOrderId=null; window.pendingTargetStatus=null;
+    closeModal('detailsModal');
+    load();
+  }catch(e){ alert(e.message); }
+}
 function renderPlanChoices(){
   if(!window.currentPlan) return;
   if(window.currentPlan.showActualCutOnly){
@@ -2369,7 +2383,7 @@ function renderPlanChoices(){
   const manualSelected=Number(window.currentPlan.selectedSplit?.manualSelection||0)===1;
   const splitPicker=splitCandidate ? `<div style="margin:10px 0;padding:10px 12px;border:1px solid rgba(34,211,238,.35);border-radius:12px;background:rgba(34,211,238,.06)"><div style="font-weight:800;color:#cffafe;margin-bottom:8px">✂️ قدامك اقتراح مجمّع واحد من السيستم، أو اختار الأصناف بنفسك مانيول:</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${!manualSelected&&splitPlanSignature(splitCandidate)===activeSplitSig?'green':'cyan'}" onclick="selectSplitPlanByIndex(0)">${esc(splitPlanChoiceLabel(splitCandidate,0))}</button><button class="btn ${manualSelected?'green':'dark'}" onclick="toggleManualSplitBuilder()">🖐️ أحدد الصنف الثابت والاستكمال بنفسي</button>${window.currentPlan.selectedSplit?'<button class="btn red" onclick="clearSplitPlanSelection()">إلغاء خطة الاستكمال</button>':''}</div>${manualSelected?'<div style="margin-top:8px;color:#bbf7d0;font-weight:800">✅ الخطة المعروضة حاليًا هي خطة المانيول التي اخترتها.</div>':''}<div id="manualSplitBuilder" style="display:none;margin-top:12px;padding:12px;border-radius:10px;background:#0b1220;border:1px solid #334155"><div style="color:#cbd5e1;margin-bottom:8px">الصنف الثالث اختياري. أي صنف تختاره هنا سيدخل فعلًا في الخصم بفرخ واحد على الأقل.</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px"><label>الصنف الثابت<select id="manual_split_fixed">${manualSplitPaperOptions(splitPaperChoices,suggestedPrimaryId,'اختار الصنف الثابت')}</select></label><label>صنف الاستكمال الأول<select id="manual_split_second">${manualSplitPaperOptions(splitPaperChoices,0,'اختار صنف الاستكمال')}</select></label><label>صنف الاستكمال الثاني (اختياري)<select id="manual_split_third">${manualSplitPaperOptions(splitPaperChoices,0,'بدون صنف ثالث')}</select></label></div><button class="btn green" style="margin-top:10px" onclick="calculateManualSplitPlan()">احسب واعرض خطة الأصناف اللي اخترتها</button></div></div>` : '';
   if(!pool.length){
-    detailsChoices.innerHTML=`<div style="padding:10px 12px;border-radius:12px;background:#0b1220;border:1px solid #334155;color:#fca5a5;margin-bottom:10px">لا يوجد صنف ورق واحد يكفي كمية الأوردر بالكامل.${splitCandidate?' يمكن استكمال الكمية من أكتر من مقاس فرخ بعد اختيارك للخطة.':' ولا توجد خطة مجمعة تغطي الكمية الحالية.'}</div>${splitPicker}<div style="display:flex;gap:8px;flex-wrap:wrap">${alternativeButton}</div>`;
+    detailsChoices.innerHTML=`<div style="padding:10px 12px;border-radius:12px;background:#0b1220;border:1px solid #334155;color:#fca5a5;margin-bottom:10px">لا يوجد صنف ورق واحد يكفي كمية الأوردر بالكامل.${splitCandidate?' يمكن استكمال الكمية من أكتر من مقاس فرخ بعد اختيارك للخطة.':' ولا توجد خطة مجمعة تغطي الكمية الحالية.'}</div>${splitPicker}<div style="display:flex;gap:8px;flex-wrap:wrap">${alternativeButton}<button class="btn green" onclick="applyPendingStatusWithoutCut()">✅ تغيير الحالة من غير قص</button></div>`;
     return;
   }
   const grams = [...new Set(pool.map(o => Number(getOptionGramValue(o))).filter(g => g>0))].sort((a,b)=>a-b);
