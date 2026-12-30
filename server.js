@@ -16078,7 +16078,7 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
       cuttingBatchId = num(batchInsert.lastID);
       cuttingBatchCode = `CUT-${String(cuttingBatchId).padStart(6, '0')}`;
       await runAsync(`UPDATE cutting_batches SET batch_code=? WHERE id=?`, [cuttingBatchCode, cuttingBatchId]);
-      const linkedPaperNote = `${paperNote} | دفعة قص ${cuttingBatchCode}`;
+      const linkedPaperNote = `${paperNote} | دفعة قص ${cuttingBatchCode}${orderId ? ` | أوردر ${orderLabel || ('#' + orderId)}` : ''}`;
       await deductPaperStock(paperId, totalKg, requestedSheets);
       await runAsync(`INSERT INTO paper_history (paper_id,type,kg,sheets,color,length,width,grammage,paper_name,paper_type,note) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [paperId, 'sub', -totalKg, -requestedSheets, paper.color, paper.length, paper.width, paper.grammage, paper.paper_name || '', paperTypeFromRow(paper), linkedPaperNote]);
 
@@ -16093,7 +16093,7 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
           const inserted = await runAsync(`INSERT INTO paper (length,width,grammage,color,paper_name,paper_type,total_kg,total_sheets,min_kg,min_sheets,buy_price_kg,buy_price_sheet) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, [cut.length, cut.width, num(paper.grammage), color, cutPaperName, paperType, cut.kg, cut.pieces, 0, 0, num(paper.buy_price_kg), cutSheetPrice]);
           cutRow = await getAsync(`SELECT * FROM paper WHERE id=?`, [inserted.lastID]);
         }
-        await runAsync(`INSERT INTO paper_history (paper_id,type,kg,sheets,color,length,width,grammage,paper_name,paper_type,note) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [cutRow.id, 'add', cut.kg, cut.pieces, color, cut.length, cut.width, num(paper.grammage), cutPaperName, paperType, `إرجاع قطع قص من مخطط القص الذكي | دفعة ${cuttingBatchCode} | ${cut.labels.join(' + ')} | من صنف الورق #${paperId}`]);
+        await runAsync(`INSERT INTO paper_history (paper_id,type,kg,sheets,color,length,width,grammage,paper_name,paper_type,note) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [cutRow.id, 'add', cut.kg, cut.pieces, color, cut.length, cut.width, num(paper.grammage), cutPaperName, paperType, `إرجاع قطع قص من مخطط القص الذكي | دفعة ${cuttingBatchCode}${orderId ? ` | أوردر ${orderLabel || ('#' + orderId)}` : ''} | ${cut.labels.join(' + ')} | من صنف الورق #${paperId}`]);
         returnedCutPieces += cut.pieces;
         createdOrUpdatedPaperItems += 1;
       }
@@ -18290,6 +18290,11 @@ app.post('/fix-cutting-link', authRequired, requirePerm('perm_manage_orders'), a
     if (batchId) {
       await runAsync(`UPDATE production_orders SET order_id=?, order_label=? WHERE cutting_batch_id=?`, [toId, String(apply.order_label || ''), batchId]);
       await runAsync(`UPDATE cutting_batches SET order_id=?, order_label=? WHERE id=?`, [toId, String(apply.order_label || ''), batchId]);
+    }
+    if (body.relabel_history && body.relabel_history.match && body.relabel_history.suffix) {
+      const like = `%${String(body.relabel_history.match).trim()}%`;
+      const suffix = String(body.relabel_history.suffix).trim();
+      await runAsync(`UPDATE paper_history SET note = COALESCE(note,'') || ? WHERE note LIKE ?`, [' | ' + suffix, like]);
     }
     await recordAudit({ req, action: 'fix-cutting-link', entity_type: 'order', entity_id: toId, details: `نقل ربط دفعة قص ${batchId || ''} من أوردر ${fromId || '-'} إلى ${toId}` });
     res.json({ success: true, from_order_id: fromId, to_order_id: toId, cutting_batch_id: batchId });
