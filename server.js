@@ -15943,6 +15943,7 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
     const body = req.body || {};
     const paperId = num(body.paper_id);
     // ربط أوامر التشغيل بأوردر موجود (اختياري) — الأوردر نفسه مايتلمسش.
+    let orderLinkResult = null;
     const orderId = Math.max(0, Math.round(num(body.order_id)));
     const orderLabel = String(body.order_label || '').trim().slice(0, 80);
     const requestedSheets = Math.ceil(num(body.total_sheets));
@@ -16161,6 +16162,15 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
         await syncExpenseAdminCash({ expenseId: expenseInsert.lastID, actorUsername: actorInfo.username, actorName: actorInfo.full_name, amount: operationExpense, expenseDate: today(), linkedToOrder: 0, notes: expenseNote, createdBy: creator });
         await addCostLog({ order_id:null, cost_field:'cutting_optimizer_cut_stock', amount:operationExpense, source:'cutting_optimizer_cut_stock', source_ref:sourceRef, notes:expenseNote, created_by:creator });
       }
+      // ربط بأوردر موجود: نفس أثر القص من صفحة الأوردرات — تكلفة الورق على الأوردر، علامة القص، والحالة «في القص».
+      if (orderId) {
+        const linkedOrder = await getAsync(`SELECT id, status FROM orders WHERE id=?`, [orderId]);
+        if (!linkedOrder) throw reject('الأوردر المختار غير موجود');
+        const orderPaperCost = roundMoney(productionPaperCost);
+        await runAsync(`UPDATE orders SET cost_paper=COALESCE(cost_paper,0)+?, paperGrammage=?, paper_cut_done=1, last_cut_layout=?, last_cut_paper_label=?, last_cut_paper_id=? WHERE id=?`, [orderPaperCost, num(paper.grammage), 'cutting_optimizer', paperLabelFull(paper), paperId, orderId]);
+        if (String(linkedOrder.status || '') !== 'في القص') await runAsync(`UPDATE orders SET status=? WHERE id=?`, ['في القص', orderId]);
+        orderLinkResult = { order_id: orderId, order_label: orderLabel, paper_cost: orderPaperCost };
+      }
       await runAsync(`UPDATE cutting_batches SET production_jobs_count=?,returned_cut_pieces=?,returned_cut_kg=?,items_json=? WHERE id=?`, [jobIds.length, returnedCutPieces, returnedCutKg, cuttingBatchItemsJson(items), cuttingBatchId]);
       await runAsync('COMMIT');
     } catch (inner) {
@@ -16169,7 +16179,7 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
     }
 
     await recordAudit({ req, action: 'cutting-optimizer-production-orders', entity_type: 'cutting_batch', entity_id: cuttingBatchId, details: `دفعة قص ${cuttingBatchCode} | ${paperNote} | ${requestedSheets} فرخ | ${totalKg.toFixed(2)} كجم | أوامر تشغيل ${jobIds.length} | قطع راجعة ${returnedCutPieces}` });
-    res.json({ success: true, order_id: orderId, order_label: orderLabel, cutting_batch_id: cuttingBatchId, cutting_batch_code: cuttingBatchCode, paper_id: paperId, kg: totalKg, sheets: requestedSheets, production_jobs_count: jobIds.length, production_job_ids: jobIds, created_bag_items: createdBagItems, returned_cut_pieces: returnedCutPieces, returned_cut_kg: returnedCutKg, created_or_updated_paper_items: createdOrUpdatedPaperItems });
+    res.json({ success: true, order_link: orderLinkResult, order_id: orderId, order_label: orderLabel, cutting_batch_id: cuttingBatchId, cutting_batch_code: cuttingBatchCode, paper_id: paperId, kg: totalKg, sheets: requestedSheets, production_jobs_count: jobIds.length, production_job_ids: jobIds, created_bag_items: createdBagItems, returned_cut_pieces: returnedCutPieces, returned_cut_kg: returnedCutKg, created_or_updated_paper_items: createdOrUpdatedPaperItems });
   } catch (e) {
     res.status(num(e.statusCode) || 500).json({ error: e.message });
   }
