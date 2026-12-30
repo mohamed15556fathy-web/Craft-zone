@@ -205,7 +205,40 @@ function attachShortageExplanation(plan,items){
     plan.shortageInfo={extraSheets:null,summary:'المقاسات الناقصة لا تدخل على مقاس الفرخ المختار، وليست مشكلة رصيد.',details:`المقاسات التي لم تدخل: ${missingNames}. اختر فرخًا أكبر أو الاقتراح الذكي.`};
   }
 }
-function renderPlans(plans,items){resultsWrap.innerHTML=plans.map((plan,index)=>renderPlan(plan,items,index)).join('');}
+// كل خطة بتتحسب بتتحفظ على السيرفر كنسخة كاملة (كل مقاس وزيادته وتكلفته)
+// عشان تبقى قابلة للقراءة بعد كده من أي حد، مش بس من الشاشة المفتوحة.
+let planSaveTimer=null, lastSavedPlanSignature='';
+function planSnapshotOf(plan,items){
+  const rows=(Array.isArray(plan?.items)&&plan.items.length?plan.items:(items||[])).map(item=>{
+    const row=plan.perItem?.[item.id]||{};
+    return {
+      label:String(item.label||''),
+      length:num(item.length), width:num(item.width), gusset:num(item.gusset),
+      required:num(row.requested ?? item.qty),
+      completed:num(row.completed),
+      is_filler:!!item.isFiller, is_extra:!!item.isExtra,
+      theoretical_cost:num(row.theoreticalCost), actual_cost:num(row.actualCost),
+      cost_per_bag:num(row.completed)>0?num(row.actualCost)/num(row.completed):0,
+      mode_text:modeText(row.modeCounts)
+    };
+  });
+  return {sheet:{...plan.sheet}, totalSheets:num(plan.totalSheets), totalKg:num(plan.totalKg), totalCost:num(plan.totalCost), wastePercent:num(plan.wastePercent), wasteCost:num(plan.wasteCost), complete:!!plan.complete, patterns:plan.patterns||[], items:rows};
+}
+function savePlansSnapshot(plans,items){
+  if(!Array.isArray(plans)||!plans.length)return;
+  const snapshots=plans.slice(0,3).map(plan=>planSnapshotOf(plan,items));
+  const signature=JSON.stringify(snapshots.map(snapshot=>({sheet:snapshot.sheet.label,sheets:snapshot.totalSheets,cost:Math.round(snapshot.totalCost),items:snapshot.items.map(row=>[row.label,row.required,row.completed])})));
+  if(signature===lastSavedPlanSignature)return;
+  clearTimeout(planSaveTimer);
+  planSaveTimer=setTimeout(async()=>{
+    try{
+      const name=String(document.getElementById('templateName')?.value||'').trim();
+      await authFetch('/cut-plans',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,plans:snapshots})});
+      lastSavedPlanSignature=signature;
+    }catch(error){/* الحفظ مش لازم يعطل الشاشة */}
+  },1200);
+}
+function renderPlans(plans,items){resultsWrap.innerHTML=plans.map((plan,index)=>renderPlan(plan,items,index)).join('');savePlansSnapshot(plans,items);}
 function renderPlan(plan,items,index){
   const displayItems=plan.items||items;
   const sizeStats=sizeSheetStats(plan,displayItems);

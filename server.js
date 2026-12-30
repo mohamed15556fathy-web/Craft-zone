@@ -4824,6 +4824,7 @@ async function ensureSchema({ force = false } = {}) {
     // جداول الموديولات الجديدة لازم تتعمل في مسار Fast Start كمان، وإلا قاعدة
     // قديمة (اتعمل لها ترحيل قبل الموديول) هتطلع "no such table".
     try { await ensureTraderPortalSchema(); } catch (e) { console.warn('trader portal schema skipped (fast start):', e.message); }
+    try { await ensureCutPlansSchema(); } catch (e) { console.warn('cut plans schema skipped (fast start):', e.message); }
     // عمود نسخة التطبيق لازم يتضاف في المسار السريع كمان، مش في الميجريشن الكامل بس.
     try { await addColumnIfMissing('user_sessions_history','app_version',"TEXT DEFAULT ''"); } catch (e) { console.warn('app_version column skipped (fast start):', e.message); }
     // ربط أمر التشغيل بأوردر موجود — العمود لازم يتضاف في المسار السريع.
@@ -5968,6 +5969,7 @@ async function ensureSchema({ force = false } = {}) {
   try { if (CZ_MODULES.traders?.ensureTraderFinanceSchema) await CZ_MODULES.traders.ensureTraderFinanceSchema(); }
   catch (e) { console.warn('trader finance schema skipped:', e.message); }
   try { await ensureTraderPortalSchema(); } catch (e) { console.warn('trader portal schema skipped:', e.message); }
+  try { await ensureCutPlansSchema(); } catch (e) { console.warn('cut plans schema skipped:', e.message); }
   try { if (CZ_MODULES.partners?.ensurePartnerEquitySchema) await CZ_MODULES.partners.ensurePartnerEquitySchema(); }
   catch (e) { console.warn('partner equity schema skipped:', e.message); }
   try { if (CZ_MODULES.workshop?.ensureWorkshopSchema) await CZ_MODULES.workshop.ensureWorkshopSchema(); }
@@ -11232,6 +11234,35 @@ function traderColorHex(name) {
   if (!key) return '#d1d5db';
   return TRADER_COLOR_HEX[key] || TRADER_COLOR_HEX[key.replace(/^ال/, '')] || '#d1d5db';
 }
+// خطط القص المحسوبة: كانت بتتحسب في المتصفح وتضيع مع إغلاق الصفحة، فأي حد
+// (محمد أو الشات) ما كانش يقدر يقرأ أرقام الخطة بعد كده. الجدول ده بيحفظ نسخة
+// كاملة من كل خطة وقت حسابها: كل مقاس وطلبه وزيادته وتكلفته والإجماليات.
+async function ensureCutPlansSchema() {
+  await runAsync(`CREATE TABLE IF NOT EXISTS cut_plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    created_by TEXT DEFAULT '',
+    name TEXT DEFAULT '',
+    source TEXT DEFAULT '',
+    paper_label TEXT DEFAULT '',
+    sheet_length REAL DEFAULT 0,
+    sheet_width REAL DEFAULT 0,
+    grammage REAL DEFAULT 0,
+    price_kg REAL DEFAULT 0,
+    available_sheets INTEGER DEFAULT 0,
+    total_sheets INTEGER DEFAULT 0,
+    total_kg REAL DEFAULT 0,
+    total_cost REAL DEFAULT 0,
+    waste_percent REAL DEFAULT 0,
+    waste_cost REAL DEFAULT 0,
+    required_pieces INTEGER DEFAULT 0,
+    extra_pieces INTEGER DEFAULT 0,
+    total_pieces INTEGER DEFAULT 0,
+    cost_per_piece REAL DEFAULT 0,
+    items_json TEXT DEFAULT '',
+    complete INTEGER DEFAULT 0
+  )`);
+}
 async function ensureTraderPortalSchema() {
   await runAsync(`CREATE TABLE IF NOT EXISTS trader_order_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -16250,6 +16281,54 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
   }
 });
 
+app.post('/cut-plans', authRequired, requirePerm('perm_cutting_optimizer'), async (req, res) => {
+  try {
+    await ensureCutPlansSchema();
+    const body = req.body || {};
+    const incoming = Array.isArray(body.plans) ? body.plans : [body];
+    const saved = [];
+    for (const plan of incoming.slice(0, 6)) {
+      const sheet = plan?.sheet || {};
+      const items = Array.isArray(plan?.items) ? plan.items : [];
+      const requiredPieces = items.filter(it => !it.isFiller).reduce((sum, it) => sum + num(it.required ?? it.qty), 0);
+      const extraPieces = items.filter(it => it.isFiller).reduce((sum, it) => sum + num(it.completed), 0);
+      const totalPieces = requiredPieces + extraPieces;
+      const ins = await runAsync(`INSERT INTO cut_plans (created_by,name,source,paper_label,sheet_length,sheet_width,grammage,price_kg,available_sheets,total_sheets,total_kg,total_cost,waste_percent,waste_cost,required_pieces,extra_pieces,total_pieces,cost_per_piece,items_json,complete) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
+        String(req.user.full_name || req.user.username || ''),
+        String(plan?.name || body?.name || '').trim(),
+        String(plan?.source || sheet.source || '').trim(),
+        String(sheet.label || '').trim(),
+        num(sheet.length), num(sheet.width), num(sheet.grammage), num(sheet.priceKg),
+        num(sheet.availableSheets), num(plan?.totalSheets), num(plan?.totalKg), num(plan?.totalCost),
+        num(plan?.wastePercent), num(plan?.wasteCost),
+        requiredPieces, extraPieces, totalPieces,
+        totalPieces > 0 ? roundMoney(num(plan?.totalCost) / totalPieces) : 0,
+        JSON.stringify({ items, patterns_count: Array.isArray(plan?.patterns) ? plan.patterns.length : 0, inputs: plan?.inputs || null }),
+        num(plan?.complete) ? 1 : 0
+      ]);
+      saved.push(ins.lastID);
+    }
+    res.json({ success: true, ids: saved });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/cut-plans', authRequired, requireAnyPerm('perm_cutting_optimizer','perm_view_orders','perm_cut_paper'), async (req, res) => {
+  try {
+    await ensureCutPlansSchema();
+    const limit = Math.max(1, Math.min(100, num(req.query.limit, 20)));
+    const rows = await allAsync(`SELECT id, created_at, created_by, name, source, paper_label, sheet_length, sheet_width, grammage, price_kg, total_sheets, total_kg, total_cost, waste_percent, waste_cost, required_pieces, extra_pieces, total_pieces, cost_per_piece, complete FROM cut_plans ORDER BY id DESC LIMIT ?`, [limit]);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/cut-plans/:id', authRequired, requireAnyPerm('perm_cutting_optimizer','perm_view_orders','perm_cut_paper'), async (req, res) => {
+  try {
+    await ensureCutPlansSchema();
+    const row = await getAsync(`SELECT * FROM cut_plans WHERE id=?`, [num(req.params.id)]);
+    if (!row) return res.status(404).json({ error: 'الخطة غير موجودة' });
+    let payload = {};
+    try { payload = JSON.parse(String(row.items_json || '{}')); } catch (_) { payload = {}; }
+    res.json({ ...row, items: Array.isArray(payload.items) ? payload.items : [], patterns_count: num(payload.patterns_count), inputs: payload.inputs || null });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/cutting-optimizer-templates', authRequired, requirePerm('perm_cutting_optimizer'), async (req, res) => {
   try {
     const rows = await allAsync(`SELECT id,name,payload_json,created_by,created_at,updated_at FROM cutting_optimizer_templates ORDER BY updated_at DESC,id DESC`);
