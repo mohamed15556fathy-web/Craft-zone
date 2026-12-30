@@ -16441,12 +16441,14 @@ app.post('/add-bag', authRequired, requirePerm('perm_manage_bags'), async (req, 
     const cleanOrigin = normalizeBagOrigin(b.origin);
     if (editId) {
       const old = await getAsync(`SELECT * FROM bags WHERE id=?`, [editId]);
+      // لو التعديل مش باعت المصدر خالص، منغيّروش — كان بيحوّل صنف المستورد لمحلي غصب عنه.
+      const nextOrigin = Object.prototype.hasOwnProperty.call(b, 'origin') ? cleanOrigin : String(old?.origin || '');
       const undoPayload = await buildUndoPayloadFromDefs([
         { table:'bags', criteria: criteriaEq('id', editId) },
         { table:'bags_history', criteria: criteriaEq('bag_id', editId) }
       ]);
-      await runAsync(`UPDATE bags SET length=?,width=?,gusset=?,color=?,handle=?,total_qty=?,min_qty=?,buy_price=?,sell_price=?,origin=? WHERE id=?`, [cleanLength, cleanWidth, num(b.g), b.color || '', cleanHandle, num(b.qty), cleanMinQty, num(b.buy_price), num(b.sell_price), cleanOrigin, editId]);
-      const diffNote = describeDiff(old, { length: cleanLength, width: cleanWidth, gusset: num(b.g), color: b.color || '', handle: cleanHandle, total_qty: num(b.qty), min_qty: cleanMinQty, buy_price: num(b.buy_price), sell_price: num(b.sell_price), origin: cleanOrigin });
+      await runAsync(`UPDATE bags SET length=?,width=?,gusset=?,color=?,handle=?,total_qty=?,min_qty=?,buy_price=?,sell_price=?,origin=? WHERE id=?`, [cleanLength, cleanWidth, num(b.g), b.color || '', cleanHandle, num(b.qty), cleanMinQty, num(b.buy_price), num(b.sell_price), nextOrigin, editId]);
+      const diffNote = describeDiff(old, { length: cleanLength, width: cleanWidth, gusset: num(b.g), color: b.color || '', handle: cleanHandle, total_qty: num(b.qty), min_qty: cleanMinQty, buy_price: num(b.buy_price), sell_price: num(b.sell_price), origin: nextOrigin });
       await runAsync(`INSERT INTO bags_history (bag_id,order_id,type,qty,color,handle,length,width,gusset,note) VALUES (?,?,?,?,?,?,?,?,?,?)`, [editId, null, 'edit', 0, b.color || '', cleanHandle, cleanLength, cleanWidth, num(b.g), diffNote]);
       await recordAudit({ req, action: 'update-bag', entity_type: 'bag', entity_id: editId, details: `تعديل صنف شنط ${cleanLength}×${cleanWidth}×${num(b.g)} | ${b.color || ''} | ${cleanHandle} | ${diffNote || 'بدون تغييرات'}`, can_undo: 1, undo_type: 'update-bag', undo_payload: undoPayload, touch_refs: bagTouchRefs([editId]) });
       return res.json({ success: true, updated: true });

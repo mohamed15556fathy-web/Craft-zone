@@ -829,6 +829,17 @@ function inlineText(id, field, value, placeholder){
   return `<input id="inline_${field}_${id}" type="text" value="${escapeHtml(value ?? '')}" placeholder="${placeholder || ''}" style="min-width:100px">`;
 }
 
+function getOriginOptions(){
+  const sel = document.getElementById('bagOrigin');
+  const opts = sel ? [...sel.options].map(o => String(o.value || '').trim()).filter(Boolean) : [];
+  return opts.length ? opts : ['محلي', 'مستورد'];
+}
+// اختيار المصدر جوه الجدول — عشان يقدر يعدّل صنف المستورد وصنف المحلي عادي.
+function inlineOriginSelect(id, selected){
+  const opts = getOriginOptions();
+  const none = `<option value="" ${!selected ? 'selected' : ''}>بدون تحديد</option>`;
+  return `<select id="inline_origin_${id}" style="min-width:120px">${none}${opts.map(v => `<option value="${escapeHtml(v)}" ${String(v) === String(selected) ? 'selected' : ''}>${escapeHtml(v)}</option>`).join('')}</select>`;
+}
 function inlineSelect(id, field, values, selected){
   return `<select id="inline_${field}_${id}" style="min-width:110px">${values.map(v => `<option value="${escapeHtml(v)}" ${String(v)===String(selected)?'selected':''}>${escapeHtml(v)}</option>`).join('')}</select>`;
 }
@@ -848,6 +859,8 @@ async function saveInlineEdit(id){
     min_qty: getVal('min_qty'),
     buy_price: getVal('buy_price'),
     sell_price: getVal('sell_price'),
+    // المصدر بيتبعت مع التعديل عشان صنف المستورد مايتحولش لمحلي لوحده.
+    origin: document.getElementById(`inline_origin_${id}`) ? getVal('origin') : String(row.origin || ''),
   };
   if (!payload.l || !payload.w || !payload.g) return alert('حدد المقاس بالكامل');
   if (!payload.color || !payload.handle) return alert('حدد اللون ونوع اليد');
@@ -942,7 +955,7 @@ function renderTable(){
                 ${inlineNumber(b.id,'width',b.width,'عرض')}
                 ${inlineNumber(b.id,'gusset',b.gusset,'جنب')}
               </div>
-              ${b.origin ? `<div class="status-badge ok" style="width:max-content">${esc(b.origin)}</div>` : ''}
+              ${inlineOriginSelect(b.id, b.origin)}
             </div>
           </td>
           <td>${inlineNumber(b.id,'qty',qtyNum,'الرصيد')}</td>
