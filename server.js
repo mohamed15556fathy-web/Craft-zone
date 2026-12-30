@@ -16167,7 +16167,7 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
         const linkedOrder = await getAsync(`SELECT id, status FROM orders WHERE id=?`, [orderId]);
         if (!linkedOrder) throw reject('الأوردر المختار غير موجود');
         const orderPaperCost = roundMoney(productionPaperCost);
-        await runAsync(`UPDATE orders SET cost_paper=COALESCE(cost_paper,0)+?, paperGrammage=?, paper_cut_done=1, last_cut_layout=?, last_cut_paper_label=?, last_cut_paper_id=? WHERE id=?`, [orderPaperCost, num(paper.grammage), 'cutting_optimizer', paperLabelFull(paper), paperId, orderId]);
+        await runAsync(`UPDATE orders SET cost_paper=COALESCE(cost_paper,0)+?, paperGrammage=?, paper_type=?, paper_cut_done=1, last_cut_layout=?, last_cut_paper_label=?, last_cut_paper_id=? WHERE id=?`, [orderPaperCost, num(paper.grammage), paperTypeFromRow(paper), 'cutting_optimizer', paperLabelFull(paper), paperId, orderId]);
         if (String(linkedOrder.status || '') !== 'في القص') await runAsync(`UPDATE orders SET status=? WHERE id=?`, ['في القص', orderId]);
         orderLinkResult = { order_id: orderId, order_label: orderLabel, paper_cost: orderPaperCost };
       }
