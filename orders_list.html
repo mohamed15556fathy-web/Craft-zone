@@ -2160,7 +2160,7 @@ async function updateGroupStatus(groupCode,status,selectEl){
     for(const item of targetItems){
       if(!Number(item.useReadyStock||0) && isBackwardFromCut(normalizedStatusText(item.status),status)) throw new Error(`لا يمكن الرجوع لحالة سابقة بعد القص في صنف ${Number(item.item_no||1)}`);
     }
-    const itemsNeedCut=targetItems.filter(item=>!Number(item.useReadyStock||0) && !Number(item.paper_cut_done||0) && (status==='في القص' || shouldOpenCutPlan(item,status)));
+    const itemsNeedCut=targetItems.filter(item=>!Number(item.useReadyStock||0) && !Number(item.paper_cut_done||0) && status==='في القص');
     const directItems=targetItems.filter(item=>!itemsNeedCut.some(cutItem=>Number(cutItem.id)===Number(item.id)));
     const afterManufacturing=getStatusIndex(status)>getStatusIndex('تحت التصنيع');
     const needsHandleConfirmation=targetItems.some(item=>afterManufacturing && !Number(item.useReadyStock||0) && String(item.handle||'')==='بيد' && !Number(item.handle_stock_deducted||0));
