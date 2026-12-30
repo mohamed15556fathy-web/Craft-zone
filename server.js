@@ -13668,6 +13668,18 @@ app.post('/update-status', authRequired, requirePerm('perm_change_status'), asyn
       return res.status(400).json({ error: 'استخدم زر إعادة الشحن علشان تكلفة الشحنة القديمة والجديدة يتحسبوا صح' });
     }
     const movingAfterManufacturing = isAfterManufacturing(status);
+    // اليد بتتخصم مرة واحدة بس. أوامر التشغيل بتخصمها وقت فتحها (حجز يد)، فلو الأوردر
+    // عليه أمر تشغيل محجوز له يد بنفس الكمية منخصمش تاني عند تغيير الحالة (كانت بتتخصم مرتين).
+    let handleCoveredByJob = null;
+    if (movingAfterManufacturing && !num(before.useReadyStock) && before.handle === 'بيد' && !num(before.handle_stock_deducted)) {
+      handleCoveredByJob = await getAsync(`SELECT id, cost_hand FROM production_orders WHERE order_id=? AND COALESCE(reserve_handle_id,0)>0 AND COALESCE(handle_reserved_qty,0)>=? AND TRIM(COALESCE(status,''))<>'cancelled' ORDER BY id DESC LIMIT 1`, [num(before.id), num(before.qty)]).catch(() => null);
+      if (handleCoveredByJob) {
+        const coveredHandCost = roundMoney(num(handleCoveredByJob.cost_hand));
+        await runAsync(`UPDATE orders SET handle_stock_deducted=1, cost_hand=CASE WHEN COALESCE(cost_hand,0)<=0 THEN ? ELSE cost_hand END WHERE id=?`, [coveredHandCost, num(before.id)]);
+        before.handle_stock_deducted = 1;
+        before.cost_hand = num(before.cost_hand) > 0 ? before.cost_hand : coveredHandCost;
+      }
+    }
     const needsHandleConfirmation = movingAfterManufacturing && !num(before.useReadyStock) && before.handle === 'بيد' && !num(before.handle_stock_deducted);
     if (needsHandleConfirmation) {
       const ok = await checkHandlesAvailable(before);
