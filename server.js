@@ -11051,10 +11051,7 @@ app.post('/login', async (req, res) => {
     const ua = getUserAgent(req);
     const device = detectDeviceInfo(ua);
     const loginAt = new Date();
-    // نسخة التطبيق بقت بتبعت رقمها في الهيدر (craftzone-app/1.9.15+63) — بنسجلها مع الجلسة
-    // عشان نعرف مين على نسخة قديمة قبل أي قفل أو تغيير.
-    const appVersion = (String(req.headers['x-client'] || '').match(/craftzone-app\/([0-9]+\.[0-9]+\.[0-9]+(?:\+[0-9]+)?)/i) || [])[1] || '';
-    const loginRow = await runAsync(`INSERT INTO user_sessions_history (username,full_name,login_at,ip_address,user_agent,device_type,device_label,is_active,app_version) VALUES (?,?,?,?,?,?,?,1,?)`, [safe.username || '', safe.full_name || '', loginAt.toISOString(), clientIp(req), ua, device.deviceType, device.label, appVersion]);
+    const loginRow = await runAsync(`INSERT INTO user_sessions_history (username,full_name,login_at,ip_address,user_agent,device_type,device_label,is_active) VALUES (?,?,?,?,?,?,?,1)`, [safe.username || '', safe.full_name || '', loginAt.toISOString(), clientIp(req), ua, device.deviceType, device.label]);
     const sessionData = { ...safe, session_login_id: loginRow.lastID, session_started_at: loginAt.toISOString(), session_last_seen_at: loginAt.toISOString() };
     sessions.set(token, sessionData);
     await ensureSessionStore();
@@ -12089,7 +12086,7 @@ app.get('/live-locations', authRequired, requireAnyPerm('perm_view_users', 'perm
   try {
     const minutes = Math.max(1, Math.min(120, num(req.query.minutes, 10)));
     const since = new Date(Date.now() - minutes * 60 * 1000).toISOString();
-    const rows = await allAsync(`SELECT id, username, full_name, login_at, location_at, latitude, longitude, location_accuracy, maps_url, device_label, ip_address, app_version
+    const rows = await allAsync(`SELECT id, username, full_name, login_at, location_at, latitude, longitude, location_accuracy, maps_url, device_label, ip_address
       FROM user_sessions_history
       WHERE COALESCE(is_active,1)=1 AND logout_at IS NULL AND COALESCE(login_at,'') >= ?
       ORDER BY COALESCE(location_at, login_at) DESC LIMIT 200`, [since]);
