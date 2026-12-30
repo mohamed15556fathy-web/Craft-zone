@@ -16319,6 +16319,14 @@ app.get('/cut-plans', authRequired, requireAnyPerm('perm_cutting_optimizer','per
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+app.delete('/cut-plans/:id', authRequired, requirePerm('perm_cutting_optimizer'), async (req, res) => {
+  try {
+    await ensureCutPlansSchema();
+    await runAsync(`DELETE FROM cut_plans WHERE id=?`, [num(req.params.id)]);
+    await recordAudit({ req, action: 'delete-cut-plan', entity_type: 'cut_plan', entity_id: num(req.params.id), details: `حذف خطة قص #${num(req.params.id)}` }).catch(() => {});
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/cut-plans/:id', authRequired, requireAnyPerm('perm_cutting_optimizer','perm_view_orders','perm_cut_paper'), async (req, res) => {
   try {
     await ensureCutPlansSchema();
