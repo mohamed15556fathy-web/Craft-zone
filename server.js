@@ -4816,6 +4816,7 @@ async function ensureSchema({ force = false } = {}) {
     try { await addColumnIfMissing('user_sessions_history','app_version',"TEXT DEFAULT ''"); } catch (e) { console.warn('app_version column skipped (fast start):', e.message); }
     // ربط أمر التشغيل بأوردر موجود — العمود لازم يتضاف في المسار السريع.
     try { await addColumnIfMissing('production_orders','order_id',"INTEGER DEFAULT 0"); await addColumnIfMissing('production_orders','order_label',"TEXT DEFAULT ''"); } catch (e) { console.warn('production order link columns skipped (fast start):', e.message); }
+    try { await addColumnIfMissing('cutting_batches','order_id',"INTEGER DEFAULT 0"); await addColumnIfMissing('cutting_batches','order_label',"TEXT DEFAULT ''"); } catch (e) { console.warn('cutting batch order columns skipped (fast start):', e.message); }
     // ورشة v10.20 كمان: الأعمدة والجداول الجديدة (الخصومات والاعتماد) وقائمة
     // الصنايعية الحقيقية لازم تتعمل على مسار Fast Start، وإلا القاعدة الحية
     // هتفضل على السكيمة القديمة ومحمد مش هيشوف صنايعيته في البيك اب.
@@ -16070,8 +16071,8 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
 
     await runAsync('BEGIN TRANSACTION');
     try {
-      const batchInsert = await runAsync(`INSERT INTO cutting_batches (created_at,paper_id,paper_label,sheet_length,sheet_width,grammage,color,paper_type,total_sheets,total_kg,waste_percent,production_jobs_count,returned_cut_pieces,returned_cut_kg,items_json,plan_json,note,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
-        new Date().toISOString(), paperId, paperLabelFull(paper), num(paper.length), num(paper.width), num(paper.grammage), color, paperTypeFromRow(paper), requestedSheets, totalKg, num(normalizedCutPlan.waste_percent), productionItems.length, plannedReturnedCutPieces, returnedCutKg, cuttingBatchItemsJson(items), JSON.stringify(normalizedCutPlan), batchNote, creator
+      const batchInsert = await runAsync(`INSERT INTO cutting_batches (created_at,paper_id,paper_label,sheet_length,sheet_width,grammage,color,paper_type,total_sheets,total_kg,waste_percent,production_jobs_count,returned_cut_pieces,returned_cut_kg,items_json,plan_json,note,created_by,order_id,order_label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
+        new Date().toISOString(), paperId, paperLabelFull(paper), num(paper.length), num(paper.width), num(paper.grammage), color, paperTypeFromRow(paper), requestedSheets, totalKg, num(normalizedCutPlan.waste_percent), productionItems.length, plannedReturnedCutPieces, returnedCutKg, cuttingBatchItemsJson(items), JSON.stringify(normalizedCutPlan), batchNote, creator, orderId, orderLabel
       ]);
       cuttingBatchId = num(batchInsert.lastID);
       cuttingBatchCode = `CUT-${String(cuttingBatchId).padStart(6, '0')}`;
