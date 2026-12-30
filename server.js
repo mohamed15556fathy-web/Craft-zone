@@ -18412,6 +18412,15 @@ app.post('/set-production-handle', authRequired, requirePerm('perm_manage_produc
       if (!job) continue;
       if (String(job.status || '') === 'done') continue;
       await runAsync(`UPDATE production_orders SET handle=? WHERE id=?`, [handle, id]);
+      if (handle === 'بيد') {
+        // اليد بتتخصم مرة واحدة بس: بنسجل حجز اليد على أمر التشغيل من غير خصم جديد،
+        // عشان الإتمام ما يخصمش تاني والأوردر ما يتخصمش مرتين.
+        const handleRow = await getAsync(`SELECT * FROM handles WHERE color=? AND COALESCE(handle_type,'مجدول')=? ORDER BY id DESC LIMIT 1`, [String(job.color || '').trim(), 'مجدول']).catch(() => null)
+          || await getAsync(`SELECT * FROM handles WHERE color=? ORDER BY id DESC LIMIT 1`, [String(job.color || '').trim()]).catch(() => null);
+        if (handleRow) await runAsync(`UPDATE production_orders SET reserve_handle_id=?, handle_reserved_qty=? WHERE id=?`, [num(handleRow.id), num(job.qty), id]);
+      } else {
+        await runAsync(`UPDATE production_orders SET reserve_handle_id=0, handle_reserved_qty=0 WHERE id=?`, [id]);
+      }
       changed.push({ id, qty: num(job.qty), color: job.color, from: job.handle, to: handle });
     }
     const color = changed[0]?.color || '';
