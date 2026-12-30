@@ -6333,8 +6333,19 @@ async function deductReadyBagStockIfNeeded(order = {}, note = '', opts = {}) {
   if (!num(order?.useReadyStock)) return { skipped: true, reason: 'not-ready-stock' };
   if (num(order?.ready_stock_deducted) === 1) return { skipped: true, reason: 'already-deducted' };
   const sourceType = String(opts.sourceType || 'order_ready_stock_deduction').trim();
-  const sourceRef = String(opts.sourceRef || `${num(order.id)}:cycle:${Math.max(0, num(order.reship_count))}`).trim();
-  const existingMovement = await getAsync(`SELECT * FROM bags_history WHERE source_type=? AND source_ref=? LIMIT 1`, [sourceType, sourceRef]);
+  const baseRef = String(opts.sourceRef || `${num(order.id)}:cycle:${Math.max(0, num(order.reship_count))}`).trim();
+  // لو الأوردر اتخصم قبل كده وبعدين رجع للمخزن (إرجاع أو تعديل لأوردر جديد)، الخصم الجديد
+  // لازم يبقى حركة جديدة برقم مختلف. قبل كده كان بيتلغي والرصيد يفضل مش مطابق للشغل.
+  const lastMovement = await getAsync(`SELECT type FROM bags_history WHERE order_id=? ORDER BY id DESC LIMIT 1`, [num(order.id)]);
+  let sourceRef = baseRef;
+  let existingMovement = await getAsync(`SELECT * FROM bags_history WHERE source_type=? AND source_ref=? LIMIT 1`, [sourceType, sourceRef]);
+  const returnedSinceDeduction = !!existingMovement && String(lastMovement?.type || '').trim() === 'add';
+  if (returnedSinceDeduction) {
+    for (let attempt = 1; attempt <= 50 && existingMovement; attempt += 1) {
+      sourceRef = `${baseRef}:d${attempt}`;
+      existingMovement = await getAsync(`SELECT * FROM bags_history WHERE source_type=? AND source_ref=? LIMIT 1`, [sourceType, sourceRef]);
+    }
+  }
   if (existingMovement) {
     await runAsync(`UPDATE orders SET ready_stock_deducted=1, bag_returned_to_stock=0 WHERE id=?`, [num(order.id)]);
     return { skipped: true, reason: 'existing-source', history_id: existingMovement.id, bag_id: existingMovement.bag_id };
