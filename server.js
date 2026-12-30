@@ -16290,8 +16290,9 @@ app.post('/cut-plans', authRequired, requirePerm('perm_cutting_optimizer'), asyn
     for (const plan of incoming.slice(0, 6)) {
       const sheet = plan?.sheet || {};
       const items = Array.isArray(plan?.items) ? plan.items : [];
-      const requiredPieces = items.filter(it => !it.isFiller).reduce((sum, it) => sum + num(it.required ?? it.qty), 0);
-      const extraPieces = items.filter(it => it.isFiller).reduce((sum, it) => sum + num(it.completed), 0);
+      const isFillerRow = it => (it?.is_filler ?? it?.isFiller) ? true : false;
+      const requiredPieces = items.filter(it => !isFillerRow(it)).reduce((sum, it) => sum + num(it.required ?? it.qty), 0);
+      const extraPieces = items.filter(it => isFillerRow(it)).reduce((sum, it) => sum + num(it.completed), 0);
       const totalPieces = requiredPieces + extraPieces;
       const ins = await runAsync(`INSERT INTO cut_plans (created_by,name,source,paper_label,sheet_length,sheet_width,grammage,price_kg,available_sheets,total_sheets,total_kg,total_cost,waste_percent,waste_cost,required_pieces,extra_pieces,total_pieces,cost_per_piece,items_json,complete) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
         String(req.user.full_name || req.user.username || ''),
