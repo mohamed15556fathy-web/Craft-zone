@@ -4200,6 +4200,14 @@ function bagOriginKey(value) {
   return normalizeBagOrigin(value) || 'محلي';
 }
 const BAG_ORIGIN_KEY_SQL = "COALESCE(NULLIF(TRIM(origin),''),'محلي')";
+// مصدر الشنطة الطالعة من أمر تشغيل = مصدر ورقها. مستورد ← مستورد، محلي ← محلي،
+// ولو مصدر الورق مش معروف بيفضل فاضي (مفيش افتراضي «محلي»).
+function bagOriginFromPaperText(value) {
+  const text = String(value || '');
+  if (/مستورد/.test(text)) return 'مستورد';
+  if (/محلي/.test(text)) return 'محلي';
+  return '';
+}
 function bagLookupParams(bag = {}) {
   return [num(bag.l ?? bag.length), num(bag.w ?? bag.width), num(bag.g ?? bag.gusset), String(bag.color || '').trim(), String(bag.handle || '').trim(), bagOriginKey(bag.bag_origin ?? bag.origin)];
 }
@@ -10809,7 +10817,10 @@ async function completeProductionJob(jobId, actor='system', opts={}) {
     if (existingBag) {
       await runAsync(`UPDATE bags SET total_qty=COALESCE(total_qty,0)+?, buy_price=?, sell_price=? WHERE id=?`, [finalQty, buyPrice, sellPrice, existingBag.id]);
     } else {
-      const ins = await runAsync(`INSERT INTO bags (length,width,gusset,color,handle,total_qty,min_qty,buy_price,sell_price) VALUES (?,?,?,?,?,?,?,?,?)`, [num(job.length), num(job.width), num(job.gusset), String(job.color || '').trim(), String(job.handle || '').trim(), finalQty, 0, buyPrice, sellPrice]);
+      // مصدر الشنطة بيورّث من ورق أمر التشغيل — قبل كده كان بيتسجل فاضي وبيتحسب محلي بالافتراض.
+      const jobPaperRow = num(job.paper_id) > 0 ? await getAsync(`SELECT * FROM paper WHERE id=?`, [num(job.paper_id)]).catch(() => null) : null;
+      const jobBagOrigin = bagOriginFromPaperText(jobPaperRow ? paperLabelFull(jobPaperRow) : String(job.paper_label || ''));
+      const ins = await runAsync(`INSERT INTO bags (length,width,gusset,color,handle,total_qty,min_qty,buy_price,sell_price,origin) VALUES (?,?,?,?,?,?,?,?,?,?)`, [num(job.length), num(job.width), num(job.gusset), String(job.color || '').trim(), String(job.handle || '').trim(), finalQty, 0, buyPrice, sellPrice, jobBagOrigin]);
       bagId = ins.lastID;
       await runAsync(`INSERT OR IGNORE INTO ready_bag_sizes (length,width,gusset) VALUES (?,?,?)`, [num(job.length), num(job.width), num(job.gusset)]);
     }
