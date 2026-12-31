@@ -16049,7 +16049,7 @@ async function cutBatchPaperCostValue(batchId, jobs) {
   if (!batch) return 0;
   return roundMoney(num(batch.total_kg) * num(batch.buy_price_kg));
 }
-async function applyCutBatchPaperCostToOrders(batchId, { revert = false, actor = 'system' } = {}) {
+async function applyCutBatchPaperCostToOrders(batchId, { revert = false, dryRun = false, force = false, actor = 'system' } = {}) {
   const id = num(batchId);
   if (!id) return { batch_id: 0, applied: 0, reverted: 0, rows: [] };
   const batch = await getAsync(`SELECT id, batch_code FROM cutting_batches WHERE id=?`, [id]);
@@ -16078,19 +16078,26 @@ async function applyCutBatchPaperCostToOrders(batchId, { revert = false, actor =
     if (orderId <= 0) continue;
     const sourceRef = `batch:${id}:job:${num(job.id)}`;
     const existing = await getAsync(`SELECT id, amount FROM cost_history WHERE order_id=? AND cost_field='cost_paper' AND source=? AND source_ref=? ORDER BY id ASC LIMIT 1`, [orderId, CUT_BATCH_PAPER_SOURCE, sourceRef]).catch(() => null);
+    const orderRow = await getAsync(`SELECT cost_paper FROM orders WHERE id=?`, [orderId]).catch(() => null);
+    const orderCostPaper = roundMoney(num(orderRow?.cost_paper));
     if (revert) {
-      if (!existing) { rows.push({ job_id: num(job.id), order_id: orderId, share: 0, action: 'not-applied' }); continue; }
+      if (!existing) { rows.push({ job_id: num(job.id), order_id: orderId, share: 0, order_cost_paper: orderCostPaper, action: 'not-applied' }); continue; }
       const amount = roundMoney(num(existing.amount));
+      if (dryRun) { reverted = roundMoney(reverted + amount); rows.push({ job_id: num(job.id), order_id: orderId, share: amount, order_cost_paper: orderCostPaper, action: 'would-revert' }); continue; }
       await runAsync(`UPDATE orders SET cost_paper=MAX(0,COALESCE(cost_paper,0)-?) WHERE id=?`, [amount, orderId]);
       await runAsync(`DELETE FROM cost_history WHERE id=?`, [num(existing.id)]);
       reverted = roundMoney(reverted + amount);
-      rows.push({ job_id: num(job.id), order_id: orderId, share: amount, action: 'reverted' });
+      rows.push({ job_id: num(job.id), order_id: orderId, share: amount, order_cost_paper: orderCostPaper, action: 'reverted' });
       continue;
     }
-    if (existing) { rows.push({ job_id: num(job.id), order_id: orderId, share: roundMoney(num(existing.amount)), action: 'already' }); continue; }
+    if (existing) { rows.push({ job_id: num(job.id), order_id: orderId, share: roundMoney(num(existing.amount)), order_cost_paper: orderCostPaper, action: 'already' }); continue; }
     const batchLevel = await getAsync(`SELECT id FROM cost_history WHERE order_id=? AND cost_field='cost_paper' AND source=? AND source_ref=? LIMIT 1`, [orderId, CUT_BATCH_PAPER_SOURCE, `batch:${id}`]).catch(() => null);
-    if (batchLevel) { rows.push({ job_id: num(job.id), order_id: orderId, share: 0, action: 'covered-by-batch' }); continue; }
-    if (share <= 0) { rows.push({ job_id: num(job.id), order_id: orderId, share: 0, action: 'zero' }); continue; }
+    if (batchLevel) { rows.push({ job_id: num(job.id), order_id: orderId, share: 0, order_cost_paper: orderCostPaper, action: 'covered-by-batch' }); continue; }
+    if (share <= 0) { rows.push({ job_id: num(job.id), order_id: orderId, share: 0, order_cost_paper: orderCostPaper, action: 'zero' }); continue; }
+    // الأوردر اللي عليه تكلفة ورق أصلًا من مسار تاني (قص من صفحة الأوردرات أو إصلاح الفحص)
+    // مايتضاعفش — بنعرضه في المعاينة بس ومابنكتبش عليه إلا بعد تأكيد صريح.
+    const alreadyHasPaper = orderCostPaper > 0;
+    if (dryRun || (alreadyHasPaper && !force)) { rows.push({ job_id: num(job.id), order_id: orderId, share, order_cost_paper: orderCostPaper, action: alreadyHasPaper ? 'order-already-has-paper' : 'would-apply' }); continue; }
     await runAsync(`UPDATE orders SET cost_paper=COALESCE(cost_paper,0)+? WHERE id=?`, [share, orderId]);
     await addCostLog({
       order_id: orderId, cost_field: 'cost_paper', amount: share,
@@ -16099,7 +16106,7 @@ async function applyCutBatchPaperCostToOrders(batchId, { revert = false, actor =
       created_by: actor || 'system'
     });
     applied = roundMoney(applied + share);
-    rows.push({ job_id: num(job.id), order_id: orderId, share, action: 'applied' });
+    rows.push({ job_id: num(job.id), order_id: orderId, share, order_cost_paper: orderCostPaper, action: 'applied' });
   }
   return { batch_id: id, batch_code: batch.batch_code || '', paper_cost: paperCost, applied, reverted, rows };
 }
@@ -16107,10 +16114,14 @@ async function applyCutBatchPaperCostToOrders(batchId, { revert = false, actor =
 app.post('/cutting-batches/:id/order-paper-cost', authRequired, requirePerm('perm_manage_orders'), async (req, res) => {
   try {
     const id = num(req.params.id);
-    const revert = req.body?.revert === true || String(req.body?.revert ?? '') === '1' || String(req.body?.revert ?? '') === 'true';
-    const result = await applyCutBatchPaperCostToOrders(id, { revert, actor: req.user.full_name || req.user.username });
-    await recordAudit({ req, action: 'cutting-batch-order-paper-cost', entity_type: 'cutting_batch', entity_id: id, details: `${revert ? 'تراجع عن' : 'تحميل'} ورق دفعة القص على الأوردرات | ${revert ? result.reverted : result.applied} ج` });
-    res.json({ success: true, ...result });
+    const flag = (v) => v === true || String(v ?? '') === '1' || String(v ?? '') === 'true';
+    const revert = flag(req.body?.revert);
+    const applyNow = flag(req.body?.apply);
+    const force = flag(req.body?.force);
+    const dryRun = !revert && !applyNow;
+    const result = await applyCutBatchPaperCostToOrders(id, { revert, dryRun, force, actor: req.user.full_name || req.user.username });
+    if (!dryRun) await recordAudit({ req, action: 'cutting-batch-order-paper-cost', entity_type: 'cutting_batch', entity_id: id, details: `${revert ? 'تراجع عن' : 'تحميل'} ورق دفعة القص على الأوردرات | ${revert ? result.reverted : result.applied} ج` });
+    res.json({ success: true, dry_run: dryRun, ...result });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm_cut_paper'), async (req, res) => {
