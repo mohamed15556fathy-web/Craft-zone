@@ -13567,7 +13567,9 @@ app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.arra
           throw new Error('السحب من المخزن الجاهز يدعم سادة أو سلك سكرين فقط');
         }
         if (num(item.useReadyStock) === 1) {
-          const readyBag = await findReadyBagMatch({ l:item.l, w:item.w, color:item.color, handle:item.handle });
+          // المخزن المطلوب بيتحدد من الأوردر نفسه — كان بينادي من غير origin فبيروح دايمًا
+          // على المحلي، فالأوردر المستورد كان بيتطابق مع صنف محلي (وبياخد منفاخه).
+          const readyBag = await findReadyBagMatch({ l:item.l, w:item.w, color:item.color, handle:item.handle, origin:b.bag_origin });
           // في أوردرات الجاهز مخزن الشنط هو المرجع النهائي للمنفاخ، حتى لو
           // المستخدم كان كاتب قبلها منفاخ خاص بتصنيع جديد لنفس الطول والعرض.
           if (readyBag) item.g = readyBag.gusset;
