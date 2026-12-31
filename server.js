@@ -703,6 +703,7 @@ async function seedDefaultAppSettings() {
     ['ready_bag_make_unit', '1.2', 'تكلفة تصنيع القطعة في أمر تشغيل الشنط الجاهزة', 'تكاليف التصنيع واليد'],
     ['ready_bag_handle_unit', '1', 'تكلفة اليد للقطعة في أمر تشغيل الشنط الجاهزة', 'تكاليف التصنيع واليد'],
     ['ready_bag_handle_fix_unit', '0.10', 'تكلفة تركيب اليد للقطعة في أمر تشغيل الشنط الجاهزة', 'تكاليف التصنيع واليد'],
+    ['cut_batch_paper_on_order', getCachedSetting('cut_batch_paper_on_order', '1'), 'تحميل ورق دفعة القص على الأوردرات (1 = يتحمل على الأوردر بنصيب أوامر التشغيل / 0 = يفضل على دفعة القص بس)', 'تكاليف التصنيع واليد'],
     ['default_profit_margin', '35', 'نسبة الزيادة الافتراضية على التكلفة %', 'أسعار الورق الافتراضية'],
     ['default_price_kraft_brown', '50', 'سعر كيلو الكرافت البني الافتراضي', 'أسعار الورق الافتراضية'],
     ['default_price_kraft_white', '60', 'سعر كيلو الكرافت الأبيض الافتراضي', 'أسعار الورق الافتراضية'],
@@ -16032,6 +16033,86 @@ function normalizeCuttingBatchPlan(rawPlan={}, { paper={}, items=[], requestedSh
   };
 }
 
+
+// ===== ورق دفعة القص على الأوردرات =====
+// القرار: نصيب كل أمر تشغيل من ورق دفعة القص يتوزّع بعدد الأفرخ اللي أخدها، ويتحمّل على الأوردر
+// اللي أمر التشغيل مربوط بيه. كل تحميل بيتسجل في cost_history بمفتاح ثابت (دفعة + أمر تشغيل)
+// عشان التطبيق يحصل مرة واحدة بس، والتراجع يرجّع نفس الأرقام بالظبط.
+const CUT_BATCH_PAPER_SOURCE = 'cut-batch-paper';
+function cutBatchPaperOnOrderEnabled() {
+  return String(getCachedSetting('cut_batch_paper_on_order', '1')).trim() !== '0';
+}
+async function cutBatchPaperCostValue(batchId, jobs) {
+  const fromJobs = roundMoney((jobs || []).reduce((sum, job) => sum + num(job.cost_paper), 0));
+  if (fromJobs > 0) return fromJobs;
+  const batch = await getAsync(`SELECT cb.id, cb.total_kg, p.buy_price_kg FROM cutting_batches cb LEFT JOIN paper p ON p.id=cb.paper_id WHERE cb.id=?`, [num(batchId)]);
+  if (!batch) return 0;
+  return roundMoney(num(batch.total_kg) * num(batch.buy_price_kg));
+}
+async function applyCutBatchPaperCostToOrders(batchId, { revert = false, actor = 'system' } = {}) {
+  const id = num(batchId);
+  if (!id) return { batch_id: 0, applied: 0, reverted: 0, rows: [] };
+  const batch = await getAsync(`SELECT id, batch_code FROM cutting_batches WHERE id=?`, [id]);
+  if (!batch) throw new Error('دفعة القص غير موجودة');
+  const jobs = await allAsync(`SELECT id, order_id, order_label, qty, paper_sheets, cost_paper FROM production_orders WHERE cutting_batch_id=? ORDER BY id`, [id]);
+  const linkedJobs = jobs.filter(job => num(job.order_id) > 0);
+  if (!linkedJobs.length) return { batch_id: id, batch_code: batch.batch_code || '', paper_cost: 0, applied: 0, reverted: 0, rows: [] };
+  const paperCost = await cutBatchPaperCostValue(id, jobs);
+  const totalSheets = jobs.reduce((sum, job) => sum + Math.max(0, num(job.paper_sheets)), 0);
+  const totalQty = jobs.reduce((sum, job) => sum + Math.max(0, num(job.qty)), 0);
+  const shares = [];
+  let allocated = 0;
+  jobs.forEach((job, index) => {
+    const isLast = index === jobs.length - 1;
+    const weight = totalSheets > 0
+      ? Math.max(0, num(job.paper_sheets)) / totalSheets
+      : (totalQty > 0 ? Math.max(0, num(job.qty)) / totalQty : 0);
+    const share = isLast ? roundMoney(paperCost - allocated) : roundMoney(paperCost * weight);
+    allocated = roundMoney(allocated + share);
+    shares.push({ job, share });
+  });
+  const rows = [];
+  let applied = 0, reverted = 0;
+  for (const { job, share } of shares) {
+    const orderId = num(job.order_id);
+    if (orderId <= 0) continue;
+    const sourceRef = `batch:${id}:job:${num(job.id)}`;
+    const existing = await getAsync(`SELECT id, amount FROM cost_history WHERE order_id=? AND cost_field='cost_paper' AND source=? AND source_ref=? ORDER BY id ASC LIMIT 1`, [orderId, CUT_BATCH_PAPER_SOURCE, sourceRef]).catch(() => null);
+    if (revert) {
+      if (!existing) { rows.push({ job_id: num(job.id), order_id: orderId, share: 0, action: 'not-applied' }); continue; }
+      const amount = roundMoney(num(existing.amount));
+      await runAsync(`UPDATE orders SET cost_paper=MAX(0,COALESCE(cost_paper,0)-?) WHERE id=?`, [amount, orderId]);
+      await runAsync(`DELETE FROM cost_history WHERE id=?`, [num(existing.id)]);
+      reverted = roundMoney(reverted + amount);
+      rows.push({ job_id: num(job.id), order_id: orderId, share: amount, action: 'reverted' });
+      continue;
+    }
+    if (existing) { rows.push({ job_id: num(job.id), order_id: orderId, share: roundMoney(num(existing.amount)), action: 'already' }); continue; }
+    const batchLevel = await getAsync(`SELECT id FROM cost_history WHERE order_id=? AND cost_field='cost_paper' AND source=? AND source_ref=? LIMIT 1`, [orderId, CUT_BATCH_PAPER_SOURCE, `batch:${id}`]).catch(() => null);
+    if (batchLevel) { rows.push({ job_id: num(job.id), order_id: orderId, share: 0, action: 'covered-by-batch' }); continue; }
+    if (share <= 0) { rows.push({ job_id: num(job.id), order_id: orderId, share: 0, action: 'zero' }); continue; }
+    await runAsync(`UPDATE orders SET cost_paper=COALESCE(cost_paper,0)+? WHERE id=?`, [share, orderId]);
+    await addCostLog({
+      order_id: orderId, cost_field: 'cost_paper', amount: share,
+      source: CUT_BATCH_PAPER_SOURCE, source_ref: sourceRef,
+      notes: `ورق دفعة قص ${batch.batch_code || ('#' + id)} | أمر تشغيل #${num(job.id)} | ${Math.round(num(job.paper_sheets))} فرخ من ${Math.round(totalSheets)}`,
+      created_by: actor || 'system'
+    });
+    applied = roundMoney(applied + share);
+    rows.push({ job_id: num(job.id), order_id: orderId, share, action: 'applied' });
+  }
+  return { batch_id: id, batch_code: batch.batch_code || '', paper_cost: paperCost, applied, reverted, rows };
+}
+// تحميل/تراجع يدوي — بيرجّع نفس الرقم في ثانية لو محمد قال العكس.
+app.post('/cutting-batches/:id/order-paper-cost', authRequired, requirePerm('perm_manage_orders'), async (req, res) => {
+  try {
+    const id = num(req.params.id);
+    const revert = req.body?.revert === true || String(req.body?.revert ?? '') === '1' || String(req.body?.revert ?? '') === 'true';
+    const result = await applyCutBatchPaperCostToOrders(id, { revert, actor: req.user.full_name || req.user.username });
+    await recordAudit({ req, action: 'cutting-batch-order-paper-cost', entity_type: 'cutting_batch', entity_id: id, details: `${revert ? 'تراجع عن' : 'تحميل'} ورق دفعة القص على الأوردرات | ${revert ? result.reverted : result.applied} ج` });
+    res.json({ success: true, ...result });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm_cut_paper'), async (req, res) => {
   const reject = message => Object.assign(new Error(message), { statusCode: 400 });
   try {
@@ -16263,7 +16344,12 @@ app.post('/cutting-optimizer-production-orders', authRequired, requirePerm('perm
         const linkedOrder = await getAsync(`SELECT id, status FROM orders WHERE id=?`, [orderId]);
         if (!linkedOrder) throw reject('الأوردر المختار غير موجود');
         const orderPaperCost = roundMoney(productionPaperCost);
-        await runAsync(`UPDATE orders SET cost_paper=COALESCE(cost_paper,0)+?, paperGrammage=?, paper_type=?, paper_cut_done=1, last_cut_layout=?, last_cut_paper_label=?, last_cut_paper_id=? WHERE id=?`, [orderPaperCost, num(paper.grammage), paperTypeFromRow(paper), 'cutting_optimizer', paperLabelFull(paper), paperId, orderId]);
+        if (cutBatchPaperOnOrderEnabled()) {
+          await runAsync(`UPDATE orders SET cost_paper=COALESCE(cost_paper,0)+?, paperGrammage=?, paper_type=?, paper_cut_done=1, last_cut_layout=?, last_cut_paper_label=?, last_cut_paper_id=? WHERE id=?`, [orderPaperCost, num(paper.grammage), paperTypeFromRow(paper), 'cutting_optimizer', paperLabelFull(paper), paperId, orderId]);
+          await addCostLog({ order_id: orderId, cost_field: 'cost_paper', amount: orderPaperCost, source: CUT_BATCH_PAPER_SOURCE, source_ref: `batch:${cuttingBatchId}`, notes: `ورق دفعة قص ${cuttingBatchCode} | ${requestedSheets} فرخ`, created_by: creator });
+        } else {
+          await runAsync(`UPDATE orders SET paperGrammage=?, paper_type=?, paper_cut_done=1, last_cut_layout=?, last_cut_paper_label=?, last_cut_paper_id=? WHERE id=?`, [num(paper.grammage), paperTypeFromRow(paper), 'cutting_optimizer', paperLabelFull(paper), paperId, orderId]);
+        }
         if (String(linkedOrder.status || '') !== 'في القص') await runAsync(`UPDATE orders SET status=? WHERE id=?`, ['في القص', orderId]);
         orderLinkResult = { order_id: orderId, order_label: orderLabel, paper_cost: orderPaperCost };
       }
@@ -18466,24 +18552,34 @@ app.post('/link-cut-jobs-to-orders', authRequired, requirePerm('perm_manage_orde
     const rows = Array.isArray(req.body?.links) ? req.body.links : [];
     if (!rows.length) return res.status(400).json({ error: 'مفيش بيانات ربط' });
     const results = [];
+    const touchedBatchIds = new Set();
     for (const row of rows) {
       const orderId = num(row.order_id), jobId = num(row.job_id);
       if (!orderId || !jobId) continue;
       const order = await getAsync(`SELECT * FROM orders WHERE id=?`, [orderId]);
       const job = await getAsync(`SELECT * FROM production_orders WHERE id=?`, [jobId]);
       if (!order || !job) { results.push({ order_id: orderId, job_id: jobId, skipped: 'not-found' }); continue; }
+      if (num(job.cutting_batch_id) > 0) touchedBatchIds.add(num(job.cutting_batch_id));
       const label = String(row.order_label || '').trim() || `أوردر #${num(order.order_display_no) || orderId} - ${String(order.custName || '').trim()}`;
       await runAsync(`UPDATE production_orders SET order_id=?, order_label=? WHERE id=?`, [orderId, label, jobId]);
       if (!num(row.apply_cut)) { results.push({ order_id: orderId, job_id: jobId, linked: true, cut_applied: false }); continue; }
       const sheets = Math.max(0, Math.round(num(job.paper_sheets)));
       const allocations = JSON.stringify([{ paperId: num(job.paper_id), layoutKey: String(job.layout_key || 'singlePiece'), sheetsToUse: sheets, neededSheets: sheets, isActualCut: true }]);
       const nextStatus = String(row.status || order.status || 'في القص').trim() || 'في القص';
+      const manualPaperCost = cutBatchPaperOnOrderEnabled() ? 0 : roundMoney(num(row.cost_paper ?? job.cost_paper));
       await runAsync(`UPDATE orders SET paper_cut_done=1, last_cut_paper_id=?, last_cut_layout=?, last_cut_paper_label=?, last_cut_allocations=?, paperGrammage=?, cost_paper=COALESCE(cost_paper,0)+?, status=? WHERE id=?`,
-        [num(job.paper_id), String(job.layout_key || 'singlePiece'), String(job.paper_label || ''), allocations, num(job.paper_grammage) || num(order.paperGrammage), roundMoney(num(row.cost_paper ?? job.cost_paper)), nextStatus, orderId]);
-      results.push({ order_id: orderId, job_id: jobId, linked: true, cut_applied: true, sheets, cost_paper: roundMoney(num(row.cost_paper ?? job.cost_paper)), status: nextStatus });
+        [num(job.paper_id), String(job.layout_key || 'singlePiece'), String(job.paper_label || ''), allocations, num(job.paper_grammage) || num(order.paperGrammage), manualPaperCost, nextStatus, orderId]);
+      results.push({ order_id: orderId, job_id: jobId, linked: true, cut_applied: true, sheets, cost_paper: manualPaperCost, status: nextStatus });
+    }
+    let batchPaper = [];
+    if (cutBatchPaperOnOrderEnabled()) {
+      const batchIds = [...touchedBatchIds];
+      for (const batchId of batchIds) {
+        try { batchPaper.push(await applyCutBatchPaperCostToOrders(batchId, { actor: req.user.full_name || req.user.username })); } catch (err) { batchPaper.push({ batch_id: batchId, error: err.message }); }
+      }
     }
     await recordAudit({ req, action: 'link-cut-jobs-to-orders', entity_type: 'production_order', details: `ربط ${results.length} أمر تشغيل بأوردراتهم` });
-    res.json({ success: true, results });
+    res.json({ success: true, results, batch_paper_cost: batchPaper });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // تعديل اليد على أوامر تشغيل مفتوحة (قبل التنفيذ) — بيغيّر النوع ويسجّل النقص في رصيد اليد.
@@ -18525,7 +18621,7 @@ app.get('/cutting-batches/:id', authRequired, requirePerm('perm_view_artisans'),
     let items = [], plan = {};
     try { items = JSON.parse(String(batch.items_json || '[]')); } catch (_) {}
     try { plan = JSON.parse(String(batch.plan_json || '{}')); } catch (_) {}
-    const jobs = await allAsync(`SELECT id,qty,final_qty,waste_qty,length,width,gusset,color,handle,handle_type,layout_key,layout_label,status,production_date,completed_at,completed_by FROM production_orders WHERE cutting_batch_id=? ORDER BY id`, [id]);
+    const jobs = await allAsync(`SELECT id,qty,final_qty,waste_qty,length,width,gusset,color,handle,handle_type,layout_key,layout_label,status,production_date,completed_at,completed_by,order_id,order_label,paper_sheets,paper_kg,cost_paper,cost_cut,cost_make,cost_hand,cost_hand_fix,total_cost,unit_cost FROM production_orders WHERE cutting_batch_id=? ORDER BY id`, [id]);
     delete batch.items_json;
     delete batch.plan_json;
     res.json({ ...batch, items:Array.isArray(items)?items:[], plan:plan && typeof plan==='object'?plan:{}, jobs });
