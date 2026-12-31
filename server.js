@@ -11031,14 +11031,16 @@ async function findReadyBagMatch({ l=0, w=0, g=null, color='', handle='', origin
   const originKey = bagOriginKey(origin);
   const params = [num(l), num(w), String(color || '').trim(), String(handle || '').trim(), originKey];
   if (g !== null && g !== undefined && String(g).trim() !== '') {
-    return await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? AND ${BAG_ORIGIN_KEY_SQL}=? ORDER BY id DESC LIMIT 1`, [num(l), num(w), num(g), ...params.slice(2)]);
+    const exactWithGusset = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND gusset=? AND color=? AND handle=? AND ${BAG_ORIGIN_KEY_SQL}=? ORDER BY id DESC LIMIT 1`, [num(l), num(w), num(g), ...params.slice(2)]);
+    if (exactWithGusset) return exactWithGusset;
   }
   const exact = await getAsync(`SELECT * FROM bags WHERE length=? AND width=? AND color=? AND handle=? AND ${BAG_ORIGIN_KEY_SQL}=? ORDER BY total_qty DESC, id DESC LIMIT 1`, params);
   if (exact) return exact;
-  // المنفاخ خاص بالمقاس المسجل في مخزن الشنط. لو اللون/اليد المطلوبان غير موجودين
-  // نأخذ منفاخ نفس الطول والعرض من كتالوج المخزن، ثم يظل فحص الكمية مسؤولاً
-  // عن إظهار العجز للصنف المطلوب بدل الاحتفاظ بمنفاخ تصنيع قديم.
-  return await getAsync(`SELECT * FROM bags WHERE length=? AND width=? ORDER BY total_qty DESC, id DESC LIMIT 1`, [num(l), num(w)]);
+  // ممنوع نغيّر المخزن أو اللون أو اليد عند المطابقة: كان آخر سطر بيدور على أي صنف
+  // بنفس الطول والعرض بأكبر كمية من أي مخزن، فكان أوردر محلي بني بياخد باج مستورد أبيض.
+  // لو مفيش مطابق في نفس المخزن، بنرجّع null والسيرفر بيقول للمستخدم إن المقاس مش موجود
+  // في المخزن المطلوب بدل ما يطلع له صنف تاني.
+  return null;
 }
 
 // routes
