@@ -18554,6 +18554,25 @@ app.get('/production-jobs-summary', authRequired, requirePerm('perm_view_product
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// أداة إدارية: تصحيح خانة مصدر الشنطة على أوردر — تصحيح بيانات بس،
+// من غير أي حركة شنط ومن غير تغيير حالة الأوردر.
+app.post('/fix-order-bag-origin', authRequired, requirePerm('perm_manage_orders'), async (req, res) => {
+  try {
+    const orderId = num(req.body?.order_id);
+    if (!orderId) return res.status(400).json({ error: 'حدد الأوردر' });
+    const origin = bagOriginKey(req.body?.origin);
+    const order = await getAsync(`SELECT * FROM orders WHERE id=?`, [orderId]);
+    if (!order) return res.status(404).json({ error: 'الأوردر غير موجود' });
+    if (num(order.useReadyStock) !== 1) return res.status(400).json({ error: 'الأوردر مش من مخزن الشنط الجاهزة' });
+    const before = bagOriginKey(order.bag_origin ?? order.origin);
+    if (before === origin) return res.json({ success: true, changed: false, order_id: orderId, bag_origin: origin });
+    await runAsync(`UPDATE orders SET bag_origin=? WHERE id=?`, [origin, orderId]);
+    const after = await getAsync(`SELECT bag_origin, ready_stock_deducted, bag_returned_to_stock FROM orders WHERE id=?`, [orderId]);
+    const note = String(req.body?.note || '').trim().slice(0, 200);
+    await recordAudit({ req, action: 'fix-order-bag-origin', entity_type: 'order', entity_id: orderId, details: `تصحيح مصدر أوردر — كان مسجل ${before} والخصم اتعمل من ${origin}${note ? ' | ' + note : ''}` });
+    res.json({ success: true, changed: true, order_id: orderId, before, after: after.bag_origin, ready_stock_deducted: num(after.ready_stock_deducted), bag_returned_to_stock: num(after.bag_returned_to_stock) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 // أداة إدارية: تصحيح ربط دفعة قص بأوردر (نقل أثر القص من أوردر لأوردر + تصحيح أوامر التشغيل).
 app.post('/fix-cutting-link', authRequired, requirePerm('perm_manage_orders'), async (req, res) => {
   try {
