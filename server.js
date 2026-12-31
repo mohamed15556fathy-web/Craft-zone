@@ -13378,6 +13378,8 @@ app.get('/traders-order-options', authRequired, requireAnyPerm('perm_add_order',
 app.post('/save-order', authRequired, requirePerm('perm_add_order'), upload.array('designFiles'), async (req, res) => {
   try {
     const b = req.body || {};
+    // /save-order بيعمل أوردر جديد دايمًا. لو اتبعت id كان بيعمل أوردر مكرر بدل ما يعدّل.
+    if (num(b.id) > 0) return res.status(400).json({ error: 'لتعديل أوردر موجود استخدم /update-order — /save-order بيضيف أوردر جديد' });
     for (const f of (req.files || [])) {
       const name = String(f.originalname || '').trim();
       const mime = String(f.mimetype || '').trim().toLowerCase();
@@ -16625,13 +16627,24 @@ app.post('/add-bag', authRequired, requirePerm('perm_manage_bags'), async (req, 
   try {
     if (!canManageBags(req.user)) return res.status(403).json({ error: 'غير مصرح' });
     const b = req.body, editId = num(b.edit_id);
-    const cleanLength = num(b.l), cleanWidth = num(b.w), cleanHandle = normalizeReadyBagHandle(b.handle);
+    // تعديل جزئي: أي حقل مش مبعوت في التعديل بيفضل بقيمته الحالية.
+    // قبل كده كان بياخد الصفر، فأي تعديل ناقص (زي تغيير المخزن بس) كان بيصفّر الكمية والسعر.
+    const currentBag = editId ? await getAsync(`SELECT * FROM bags WHERE id=?`, [editId]) : null;
+    if (editId && !currentBag) return res.status(404).json({ error: 'الصنف غير موجود' });
+    const pickBag = (v, fb) => (v === undefined || v === null || v === '') ? fb : v;
+    const cleanLength = num(pickBag(b.l, currentBag?.length)), cleanWidth = num(pickBag(b.w, currentBag?.width));
+    const cleanGusset = num(pickBag(b.g, currentBag?.gusset));
+    const cleanColor = String(pickBag(b.color, currentBag?.color) || '').trim();
+    const cleanHandle = normalizeReadyBagHandle(pickBag(b.handle, currentBag?.handle));
+    const cleanQty = num(pickBag(b.qty, currentBag?.total_qty));
+    const cleanBuyPrice = num(pickBag(b.buy_price, currentBag?.buy_price));
+    const cleanSellPrice = num(pickBag(b.sell_price, currentBag?.sell_price));
     // تحقق على السيرفر: كان أي جسم فاضي بيتحفظ كصنف 0×0×0 بلون فاضي.
     if (!(cleanLength > 0 && cleanWidth > 0)) return res.status(400).json({ error: 'اكتب مقاس الشنطة (الطول والعرض)' });
-    if (num(b.g) < 0) return res.status(400).json({ error: 'الجنب لا يكون سالبًا' });
-    if (!String(b.color || '').trim()) return res.status(400).json({ error: 'اختار لون الشنطة' });
-    if (num(b.qty) < 0) return res.status(400).json({ error: 'الكمية لا تكون سالبة' });
-    if (num(b.buy_price) < 0 || num(b.sell_price) < 0) return res.status(400).json({ error: 'السعر لا يكون سالبًا' });
+    if (cleanGusset < 0) return res.status(400).json({ error: 'الجنب لا يكون سالبًا' });
+    if (!cleanColor) return res.status(400).json({ error: 'اختار لون الشنطة' });
+    if (cleanQty < 0) return res.status(400).json({ error: 'الكمية لا تكون سالبة' });
+    if (cleanBuyPrice < 0 || cleanSellPrice < 0) return res.status(400).json({ error: 'السعر لا يكون سالبًا' });
     if (cleanHandle === 'بيد' && isReadyBagNoHandleOnlySize(cleanLength, cleanWidth)) return res.status(400).json({ error: 'مقاس 10×10 و10×15 لا يركب له يد نهائيًا؛ احفظه بدون يد' });
     const cleanMinQty = readyBagMinimumForPolicy({ length: cleanLength, width: cleanWidth, handle: cleanHandle, minQty: b.min_qty });
     const cleanOrigin = normalizeBagOrigin(b.origin);
@@ -16643,8 +16656,8 @@ app.post('/add-bag', authRequired, requirePerm('perm_manage_bags'), async (req, 
         { table:'bags', criteria: criteriaEq('id', editId) },
         { table:'bags_history', criteria: criteriaEq('bag_id', editId) }
       ]);
-      await runAsync(`UPDATE bags SET length=?,width=?,gusset=?,color=?,handle=?,total_qty=?,min_qty=?,buy_price=?,sell_price=?,origin=? WHERE id=?`, [cleanLength, cleanWidth, num(b.g), b.color || '', cleanHandle, num(b.qty), cleanMinQty, num(b.buy_price), num(b.sell_price), nextOrigin, editId]);
-      const diffNote = describeDiff(old, { length: cleanLength, width: cleanWidth, gusset: num(b.g), color: b.color || '', handle: cleanHandle, total_qty: num(b.qty), min_qty: cleanMinQty, buy_price: num(b.buy_price), sell_price: num(b.sell_price), origin: nextOrigin });
+      await runAsync(`UPDATE bags SET length=?,width=?,gusset=?,color=?,handle=?,total_qty=?,min_qty=?,buy_price=?,sell_price=?,origin=? WHERE id=?`, [cleanLength, cleanWidth, cleanGusset, cleanColor, cleanHandle, cleanQty, cleanMinQty, cleanBuyPrice, cleanSellPrice, nextOrigin, editId]);
+      const diffNote = describeDiff(old, { length: cleanLength, width: cleanWidth, gusset: cleanGusset, color: cleanColor, handle: cleanHandle, total_qty: cleanQty, min_qty: cleanMinQty, buy_price: cleanBuyPrice, sell_price: cleanSellPrice, origin: nextOrigin });
       await runAsync(`INSERT INTO bags_history (bag_id,order_id,type,qty,color,handle,length,width,gusset,note) VALUES (?,?,?,?,?,?,?,?,?,?)`, [editId, null, 'edit', 0, b.color || '', cleanHandle, cleanLength, cleanWidth, num(b.g), diffNote]);
       await recordAudit({ req, action: 'update-bag', entity_type: 'bag', entity_id: editId, details: `تعديل صنف شنط ${cleanLength}×${cleanWidth}×${num(b.g)} | ${b.color || ''} | ${cleanHandle} | ${diffNote || 'بدون تغييرات'}`, can_undo: 1, undo_type: 'update-bag', undo_payload: undoPayload, touch_refs: bagTouchRefs([editId]) });
       return res.json({ success: true, updated: true });
