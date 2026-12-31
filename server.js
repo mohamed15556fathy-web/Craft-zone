@@ -16387,6 +16387,7 @@ app.post('/cut-plans', authRequired, requirePerm('perm_cutting_optimizer'), asyn
     for (const plan of incoming.slice(0, 6)) {
       const sheet = plan?.sheet || {};
       const items = Array.isArray(plan?.items) ? plan.items : [];
+      if (!items.length) { if (incoming.length === 1) return res.status(400).json({ error: 'خطة القص فاضية — مفيش مقاسات تحفظها' }); continue; }
       const isFillerRow = it => (it?.is_filler ?? it?.isFiller) ? true : false;
       const requiredPieces = items.filter(it => !isFillerRow(it)).reduce((sum, it) => sum + num(it.required ?? it.qty), 0);
       const extraPieces = items.filter(it => isFillerRow(it)).reduce((sum, it) => sum + num(it.completed), 0);
@@ -16621,6 +16622,12 @@ app.post('/add-bag', authRequired, requirePerm('perm_manage_bags'), async (req, 
     if (!canManageBags(req.user)) return res.status(403).json({ error: 'غير مصرح' });
     const b = req.body, editId = num(b.edit_id);
     const cleanLength = num(b.l), cleanWidth = num(b.w), cleanHandle = normalizeReadyBagHandle(b.handle);
+    // تحقق على السيرفر: كان أي جسم فاضي بيتحفظ كصنف 0×0×0 بلون فاضي.
+    if (!(cleanLength > 0 && cleanWidth > 0)) return res.status(400).json({ error: 'اكتب مقاس الشنطة (الطول والعرض)' });
+    if (num(b.g) < 0) return res.status(400).json({ error: 'الجنب لا يكون سالبًا' });
+    if (!String(b.color || '').trim()) return res.status(400).json({ error: 'اختار لون الشنطة' });
+    if (num(b.qty) < 0) return res.status(400).json({ error: 'الكمية لا تكون سالبة' });
+    if (num(b.buy_price) < 0 || num(b.sell_price) < 0) return res.status(400).json({ error: 'السعر لا يكون سالبًا' });
     if (cleanHandle === 'بيد' && isReadyBagNoHandleOnlySize(cleanLength, cleanWidth)) return res.status(400).json({ error: 'مقاس 10×10 و10×15 لا يركب له يد نهائيًا؛ احفظه بدون يد' });
     const cleanMinQty = readyBagMinimumForPolicy({ length: cleanLength, width: cleanWidth, handle: cleanHandle, minQty: b.min_qty });
     const cleanOrigin = normalizeBagOrigin(b.origin);
@@ -16683,6 +16690,9 @@ app.post('/add-handle', authRequired, requirePerm('perm_manage_handles'), async 
   try {
     if (!hasPerm(req.user, 'perm_manage_handles')) return res.status(403).json({ error: 'غير مصرح' });
     const color = String(req.body.color || '').trim(), handleType = normalizeHandleType(req.body.handle_type || req.body.type || 'مجدول'), qty = num(req.body.qty), buy = num(req.body.buy_price), minQty = num(req.body.min_qty), editId = num(req.body.edit_id);
+    if (!color) return res.status(400).json({ error: 'اختار لون اليد' });
+    if (qty < 0) return res.status(400).json({ error: 'الكمية لا تكون سالبة' });
+    if (buy < 0) return res.status(400).json({ error: 'السعر لا يكون سالبًا' });
     if (editId) {
       const old = await getAsync(`SELECT * FROM handles WHERE id=?`, [editId]);
       const undoPayload = await buildUndoPayloadFromDefs([
@@ -16725,6 +16735,8 @@ app.post('/add-paper', authRequired, requirePerm('perm_manage_paper'), async (re
     if (!canManageInventory(req.user)) return res.status(403).json({ error: 'غير مصرح' });
     const b = req.body, editId = num(b.edit_id);
     let movementPaperId = !editId ? num(b.movement_id || b.paper_id || b.stock_id) : 0;
+    if (!(num(b.length) > 0 && num(b.width) > 0 && num(b.grammage) > 0)) return res.status(400).json({ error: 'اكتب مقاس الورق والجرام' });
+    if (!editId && !movementPaperId && !String(b.color || '').trim()) return res.status(400).json({ error: 'اختار لون الورق' });
 
     // دعم الصفحة القديمة المخزنة في المتصفح: كانت ترسل المقاس واللون فقط،
     // فلو وجد كرافت وورق طبع بنفس المقاس قد تتحرك كمية الصنف الآخر.
@@ -19820,6 +19832,8 @@ app.post('/cash-adjustments', authRequired, requirePerm('perm_manage_cash_adjust
     const reason = String(body.reason || '').trim();
     const note = String(body.note || '').trim();
     if (rawAmount <= 0 && mode !== 'set') return res.status(400).json({ error: 'اكتب مبلغ صحيح' });
+    // تعيين الرصيد بمبلغ فاضي أو صفر كان بيصفّر الخزنة كلها (الفرق = سالب الرصيد الحالي) من غير أي تحقق.
+    if (mode === 'set' && rawAmount <= 0) return res.status(400).json({ error: 'اكتب الرصيد الجديد — مش مسموح تصفير السيولة بمبلغ فاضي أو صفر' });
     if (moneyTooLarge(rawAmount)) return res.status(400).json({ error: 'المبلغ أكبر من الحد المسموح' });
     const currentSummary = await getCashSummary({});
     const previousBalance = roundMoney(num(currentSummary.currentCash));
@@ -19850,6 +19864,8 @@ app.post('/cash-adjustments/:id', authRequired, requirePerm('perm_manage_cash_ad
     const reason = String(body.reason || '').trim();
     const note = String(body.note || '').trim();
     if (rawAmount <= 0 && mode !== 'set') return res.status(400).json({ error: 'اكتب مبلغ صحيح' });
+    // تعيين الرصيد بمبلغ فاضي أو صفر كان بيصفّر الخزنة كلها (الفرق = سالب الرصيد الحالي) من غير أي تحقق.
+    if (mode === 'set' && rawAmount <= 0) return res.status(400).json({ error: 'اكتب الرصيد الجديد — مش مسموح تصفير السيولة بمبلغ فاضي أو صفر' });
     const currentSummary = await getCashSummary({});
     const baseBalance = roundMoney(num(currentSummary.currentCash) - num(row.delta));
     let delta = 0;

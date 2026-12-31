@@ -560,6 +560,13 @@ async function loadCashLog() {
     : '<tr><td colspan="10">لا توجد تعديلات مسجلة</td></tr>';
 }
 async function saveCashAdjustment() {
+  const cashMode = String(cash_mode.value || "set");
+  const cashAmt = Number(String(cash_amount.value || "").replace(/[^0-9.\-]/g, ""));
+  if (!(cashAmt > 0)) return alert(cashMode === "set" ? "اكتب الرصيد الجديد" : "اكتب مبلغ صحيح");
+  const cashNow = Number(cashSummary?.currentCash || 0);
+  const cashAfter = cashMode === "set" ? cashAmt : cashMode === "add" ? cashNow + cashAmt : cashNow - cashAmt;
+  const cashLabel = cashMode === "set" ? "تعيين الرصيد إلى" : cashMode === "add" ? "زيادة الرصيد بـ" : "نقصان الرصيد بـ";
+  if (!confirm(`${cashLabel} ${money(cashAmt)} — الرصيد الحالي ${money(cashNow)}، هيبقى ${money(cashAfter)}. تنفيذ؟`)) return;
   const body = {
     mode: cash_mode.value,
     amount: cash_amount.value || 0,

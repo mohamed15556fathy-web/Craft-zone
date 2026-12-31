@@ -485,6 +485,12 @@ async function syncExecutionPartnerFromOrder(){
   };
   window.saveCashAdjustment = async function(){
     if (!canManageCurrentCash || !canEditCashRecords) return alert('غير مسموح لك بتعديل السيولة الحالية');
+    const cashMode = String(byId('cash_mode')?.value || 'set');
+    const cashAmt = Number(String(byId('cash_amount')?.value || '').replace(/[^0-9.\-]/g, ''));
+    if (!(cashAmt > 0)) return alert(cashMode === 'set' ? 'اكتب الرصيد الجديد' : 'اكتب مبلغ صحيح');
+    const cashNowTxt = String(byId('cashCurrent')?.textContent || '').trim();
+    const cashLabel = cashMode === 'set' ? 'تعيين الرصيد إلى' : cashMode === 'add' ? 'زيادة الرصيد بـ' : 'نقصان الرصيد بـ';
+    if (!confirm(`${cashLabel} ${cashAmt} ج${cashNowTxt ? ` — الرصيد الحالي ${cashNowTxt}` : ''}. تنفيذ؟`)) return;
     const body = {
       mode: byId('cash_mode')?.value || 'set',
       amount: byId('cash_amount')?.value || 0,
