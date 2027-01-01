@@ -7209,11 +7209,20 @@ function getPlateTierForOrder(order = {}) {
     const tier = getPlateTierFromDims(piece.cutWidth, piece.cutLength);
     return { sheetClass: 'pieceByPiece', zincCost: tier.zincCost, printCost: tier.printCost };
   }
-  const sheetClass = sheetClassForStage(order, 'breaking');
+  // بعض الأوردرات بيتبعت معاها وضع القص ('singlePiece') في خانة تصنيف الفرخ،
+  // ومفيش سعر باسمه، فكانت الزنكة والطباعة بيتحسبوا صفر. بنصنّف المقاس بنفسه
+  // (والمقاس فوق 100 سم بيطلع «فرخ كامل» زي حسابه بعد القص بالظبط).
+  const rawSheetClass = sheetClassForStage(order, 'breaking');
+  const sheetClass = ['quarter', 'half', 'full'].includes(rawSheetClass)
+    ? rawSheetClass
+    : (() => {
+        const cut = getOrderCutDimensions(order);
+        return sheetClassForDimensions(cut.cutWidth, cut.cutLength);
+      })();
   return {
     sheetClass,
-    zincCost: getCachedNumberSetting(`zinc_price_${sheetClass}`, ({ quarter:60, half:150, full:250 }[sheetClass] || 0), 0),
-    printCost: getCachedNumberSetting(`print_price_${sheetClass}`, ({ quarter:150, half:200, full:300 }[sheetClass] || 0), 0)
+    zincCost: getCachedNumberSetting(`zinc_price_${sheetClass}`, ({ quarter:60, half:150, full:250 }[sheetClass] || 250), 0),
+    printCost: getCachedNumberSetting(`print_price_${sheetClass}`, ({ quarter:150, half:200, full:300 }[sheetClass] || 300), 0)
   };
 }
 async function syncOrderAutoPlateCost(orderId, actor='system') {
