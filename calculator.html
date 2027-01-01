@@ -810,10 +810,19 @@ function computeCut(mode, d){
   };
 }
 function getPlateTier(option, d){
-  if(!option) return { size:'-', zincCost:0, printCost:0, rank:999 };
+  // لو مفيش فرخ بيسع القطعة (مقاس فوق 100 سم في وضع «حتة واحدة») مينفعش تطلع
+  // الزنكة والطباعة صفر: القطعة دي بتاخد فرخ كامل زي حسابها بعد القص بالظبط.
+  if(!option){
+    const fullTier = { size:'فرخ', zincCost:setting('zinc_price_full',250), printCost:setting('print_price_full',300), rank:3 };
+    if(d && Math.max(num(d.l), num(d.w)) >= setting('sheet_full_max_long',100)) return fullTier;
+    return { size:'-', zincCost:0, printCost:0, rank:999 };
+  }
   let mxW = Math.max(num(option.cutWidth), num(option.cutLength));
   let mxH = Math.min(num(option.cutWidth), num(option.cutLength));
   // مفيش زنكة أكبر من 70×100: التصنيف على مقاس «حته ف حته» (زنكة واحدة).
+  // القطعة نفسها فوق 100 سم = فرخ كامل في الوضعين (حتة واحدة وحتة ف حتة).
+  const pieceLong = d ? Math.max(num(d.l), num(d.w), option.usesFormCut ? num(d.form?.length) : 0) : 0;
+  if(pieceLong >= setting('sheet_full_max_long',100)) return { size:'فرخ', zincCost:setting('zinc_price_full',250), printCost:setting('print_price_full',300), rank:3 };
   if((mxW > setting('sheet_full_max_long',100) || mxH > setting('sheet_full_max_short',70)) && d && !option.usesFormCut){
     const pw = num(d.w) + num(d.g) + 2, pl = num(d.l) + (num(d.g)/2) + 2;
     mxW = Math.max(pw, pl); mxH = Math.min(pw, pl);
