@@ -207,7 +207,7 @@ function attachShortageExplanation(plan,items){
 }
 // كل خطة بتتحسب بتتحفظ على السيرفر كنسخة كاملة (كل مقاس وزيادته وتكلفته)
 // عشان تبقى قابلة للقراءة بعد كده من أي حد، مش بس من الشاشة المفتوحة.
-let planSaveTimer=null, lastSavedPlanSignature='';
+let planSaveTimer=null, lastSavedPlanSignature='', lastSavedPlanInfo=null, planSavePending=false;
 function planSnapshotOf(plan,items){
   const rows=(Array.isArray(plan?.items)&&plan.items.length?plan.items:(items||[])).map(item=>{
     const row=plan.perItem?.[item.id]||{};
@@ -228,17 +228,33 @@ function savePlansSnapshot(plans,items){
   if(!Array.isArray(plans)||!plans.length)return;
   const snapshots=plans.slice(0,3).map(plan=>planSnapshotOf(plan,items));
   const signature=JSON.stringify(snapshots.map(snapshot=>({sheet:snapshot.sheet.label,sheets:snapshot.totalSheets,cost:Math.round(snapshot.totalCost),items:snapshot.items.map(row=>[row.label,row.required,row.completed])})));
-  if(signature===lastSavedPlanSignature)return;
+  if(signature===lastSavedPlanSignature){planSavePending=false;updatePlanSaveInfo();return;}
+  planSavePending=true;updatePlanSaveInfo();
   clearTimeout(planSaveTimer);
   planSaveTimer=setTimeout(async()=>{
     try{
       const name=String(document.getElementById('templateName')?.value||'').trim();
-      await authFetch('/cut-plans',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,plans:snapshots})});
+      const resp=await authFetch('/cut-plans',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,plans:snapshots})});
       lastSavedPlanSignature=signature;
-    }catch(error){/* الحفظ مش لازم يعطل الشاشة */}
+      lastSavedPlanInfo={ids:(resp&&Array.isArray(resp.ids)?resp.ids:[]),at:new Date()};
+    }catch(error){lastSavedPlanInfo=null;/* الحفظ مش لازم يعطل الشاشة */}
+    planSavePending=false;updatePlanSaveInfo();
   },1200);
 }
-function renderPlans(plans,items){resultsWrap.innerHTML=plans.map((plan,index)=>renderPlan(plan,items,index)).join('');savePlansSnapshot(plans,items);}
+// سطر مرجعي: أي رقم على الشاشة لازم يبقى معروف هو من أنهي خطة محفوظة.
+function updatePlanSaveInfo(){
+  const el=document.getElementById('planSaveInfo');
+  if(!el)return;
+  if(planSavePending){el.textContent='⏳ الأرقام اللي قدامك بتتحفظ دلوقتي…';return;}
+  if(lastSavedPlanInfo&&lastSavedPlanInfo.ids&&lastSavedPlanInfo.ids.length){
+    const t=lastSavedPlanInfo.at;
+    const hh=String(t.getHours()).padStart(2,'0'),mm=String(t.getMinutes()).padStart(2,'0'),ss=String(t.getSeconds()).padStart(2,'0');
+    el.textContent='🧾 الأرقام دي من خطة محفوظة رقم '+lastSavedPlanInfo.ids.join(' / ')+' — آخر حفظ '+hh+':'+mm+':'+ss;
+  }else{
+    el.textContent='⚠️ الأرقام اللي قدامك مش محفوظة — احفظ الخطة الأول عشان يبقى ليها مرجع.';
+  }
+}
+function renderPlans(plans,items){resultsWrap.innerHTML='<div class="note" id="planSaveInfo" style="margin:0 0 10px"></div>'+plans.map((plan,index)=>renderPlan(plan,items,index)).join('');savePlansSnapshot(plans,items);updatePlanSaveInfo();}
 function renderPlan(plan,items,index){
   const displayItems=plan.items||items;
   const sizeStats=sizeSheetStats(plan,displayItems);
