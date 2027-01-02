@@ -298,10 +298,14 @@ function renderPerItemTable(plan,items,sizeStats=sizeSheetStats(plan,items)){
   const rows=all.filter(item=>!item.isFiller).map(item=>{
     const row=plan.perItem[item.id]||{},stat=sizeStats[item.id]||{};
     const extraItem=extraById[item.id],extraRow=extraItem?plan.perItem[extraItem.id]:null;
+    const extraStat=extraItem?sizeStats[extraItem.id]:null;
     const extraQty=extraRow?num(extraRow.completed):0;
     const pieces=num(row.completed)+extraQty;
     const theoretical=num(row.theoreticalCost)+(extraRow?num(extraRow.theoreticalCost):0);
-    const actual=num(row.actualCost)+(extraRow?num(extraRow.actualCost):0);
+    // التكلفة الفعلية = الأفرخ اللي المقاس بياكلها فعلًا × سعر الفرخ (متسقة مع عمود عدد الفرخ).
+    const sheetPrice=((num(plan.sheet.length)*num(plan.sheet.width)/10000)*num(plan.sheet.grammage)/1000)*num(plan.sheet.priceKg);
+    const sheetsForRow=num(stat.sheetsAllocated)+(extraStat?num(extraStat.sheetsAllocated):0);
+    const actual=sheetsForRow*sheetPrice;
     const perBag=pieces>0?actual/pieces:0;
     const perSheet=num(stat.bagsPerSheet)>0&&num(stat.bagsPerSheet)<num(stat.piecesPerSheet)?` (= ${fmt(stat.bagsPerSheet,2)} شنطة)`:'';
     const perSheetNote=`<div style="margin-top:3px;font-size:12px;color:#94a3b8">في الفرخ ${piecesPhrase(stat.piecesPerSheet)}${perSheet}</div>`;
