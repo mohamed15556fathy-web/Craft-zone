@@ -261,6 +261,21 @@ function renderPlan(plan,items,index){
 function modeText(counts){const bits=[];if(num(counts?.single))bits.push(`${fmt(counts.single,0)} حتة واحدة`);if(num(counts?.piece))bits.push(`${fmt(counts.piece,0)} حتة ف حتة`);return bits.join(' + ')||'-';}
 function sizeSheetStats(plan,items){
   const stats={};
+  // الأفرخ الحقيقية لكل مقاس: نصيبه من مساحة كل فرخ في الرسم × عدد مرات تكرار النموذج.
+  // الطريقة القديمة كانت بتفترض إن كل فرخ للمقاس لوحده، فمجموع العمود كان بيطلع أكبر
+  // من إجمالي الأفرخ (٢٠٧٥٠ مقابل ١٢٥٠٠) وبيضلّل في التسعير.
+  const areaById={};
+  for(const pattern of (plan.patterns||[])){
+    const rep=num(pattern.repetitions);
+    const used=(pattern.placements||[]).reduce((sum,rect)=>sum+num(rect.w)*num(rect.h),0);
+    if(!(rep>0)||!(used>0))continue;
+    for(const rect of (pattern.placements||[])){
+      areaById[rect.itemId]=(areaById[rect.itemId]||0)+rep*((num(rect.w)*num(rect.h))/used);
+    }
+  }
+  const allocated=Object.values(areaById).reduce((sum,v)=>sum+v,0);
+  const totalSheets=num(plan.totalSheets);
+  const scale=allocated>0&&totalSheets>0?totalSheets/allocated:1;
   for(const item of items){
     let best=null;
     for(const pattern of (plan.patterns||[])){
@@ -272,7 +287,7 @@ function sizeSheetStats(plan,items){
     const required=num(plan.perItem?.[item.id]?.requested,item.qty);
     const bagsPerSheet=best?best.bags:0;
     const usable=Number.isFinite(required)&&required>0&&required<1e9;
-    stats[item.id]={required:usable?required:0,piecesPerSheet:best?best.pieces:0,bagsPerSheet,sheetsNeeded:usable&&bagsPerSheet>0?Math.ceil((required-1e-9)/bagsPerSheet):0};
+    stats[item.id]={required:usable?required:0,piecesPerSheet:best?best.pieces:0,bagsPerSheet,sheetsNeeded:usable&&bagsPerSheet>0?Math.ceil((required-1e-9)/bagsPerSheet):0,sheetsAllocated:(areaById[item.id]||0)*scale};
   }
   return stats;
 }
@@ -290,7 +305,7 @@ function renderPerItemTable(plan,items,sizeStats=sizeSheetStats(plan,items)){
     const perBag=pieces>0?actual/pieces:0;
     const perSheet=num(stat.bagsPerSheet)>0&&num(stat.bagsPerSheet)<num(stat.piecesPerSheet)?` (= ${fmt(stat.bagsPerSheet,2)} شنطة)`:'';
     const perSheetNote=`<div style="margin-top:3px;font-size:12px;color:#94a3b8">في الفرخ ${piecesPhrase(stat.piecesPerSheet)}${perSheet}</div>`;
-    const sheetsCell=item.isFiller?`<span class="note">داخل نفس الأفرخ</span>${perSheetNote}`:`<b class="ok">${fmt(stat.sheetsNeeded,0)}</b>${perSheetNote}`;
+    const sheetsCell=item.isFiller?`<span class="note">داخل نفس الأفرخ</span>${perSheetNote}`:`<b class="ok">${fmt(stat.sheetsAllocated,0)}</b>${perSheetNote}`;
     const badge=item.isFiller?' <span class="badge">من المخزن</span>':'';
     const requiredCell=item.isFiller?'<span class="note">حشو</span>':fmt(item.qty,0);
     const remainingCell=item.isFiller?'<span class="note">—</span>':`<span class="${num(row.remaining)?'bad':'ok'}">${fmt(row.remaining,0)}</span>`;
